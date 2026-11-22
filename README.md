@@ -218,6 +218,17 @@ and **Data (CSV)**, plus the recent runs of every profile.
 
 Locust's own page is still available at http://localhost:8089/?locust=1 if you need its raw charts.
 
+### Navigating the app
+
+Every page has the same header: **Run a test**, **Test profiles** and **Tenant profiles**. Lists show one compact
+row per profile with its readiness and last outcome, one main action (**Run**, **Fix profile** or **Edit**) and a
+**•••** menu for the rest. **Fix profile** opens the exact step that needs attention; after saving you go back to
+**Run a test** with the same profile selected. Editors have step tabs (test profile: Basics, Tests, API scope,
+Load, tokens or Test data, Review; tenant profile: Basics, Connections, Certificates, Supported APIs, Review) and one
+**Save** control. Run histories use the same columns everywhere; *Failed requests* counts every failed request
+(HTTP errors, timeouts, connection failures), while the report's *5xx rate* counts server errors only.
+
+
 **Without the web UI:**
 
 ```bash
@@ -470,6 +481,7 @@ All in the working folder (`/data` in Docker), private and ignored by git:
 | `ob_web.py` | Web routes for the Tenant profiles, Test profiles and Run pages, consent callback and downloads |
 | `ob_brand.py` | Branding, and the style layer over Locust's own page (/?locust=1) |
 | `ob_tenants.html`, `ob_profiles.html`, `ob_run.html`, `ob_callback.html` | The pages (Run a test: start, live view, result) |
+| `ob_ui.js`, `ob_ui.css` | Shared page pieces: app header, page header, menus, run history table |
 | `report.py` | The Ozone Attestation report (HTML and Markdown): attestation summary, performance and schema conformance |
 | `attest_schema.py` | Schema conformance: validates responses against the official specifications (Schemathesis) |
 | `attest_integration.py` | Integration mode: Ozone Connect authentication, `o3-*` headers, the calls and the connection test |

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tenant profiles – Ozone Attestation</title>
 <link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="stylesheet" href="/ob-ui/ui.css">
+<script src="/ob-ui/ui.js"></script>
 <style>
 :root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -135,13 +137,11 @@ select{appearance:none;-webkit-appearance:none;padding-right:40px!important;curs
 background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%235a6678' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
 @media (prefers-color-scheme:dark){select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239aa8bd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}}
+.subh{font-size:16px;margin:26px 0 4px}
 </style>
 </head>
 <body>
-<header class="top"><div class="bar">
-  <div class="brand"><span id="brandMark" class="name">Ozone API</span><span class="sep"></span><span class="page" id="brandPage">Ozone Attestation · Tenant profiles</span></div>
-  <div class="actions" id="actions"></div>
-</div></header>
+<header class="top"></header>
 <main id="main"></main>
 <footer class="credit">Load generation powered by <a href="https://locust.io" target="_blank" rel="noopener" style="color:inherit">Locust</a> (MIT licence).</footer>
 <div id="toast"></div>
@@ -183,51 +183,48 @@ let META = null, tenants = [], W = null;   // W = wizard state {id, values, file
 const AREA_KEY = {AIS: "ais", PIS: "pis", CoF: "cof"};
 const fmtExpiry = s => s <= 0 ? "expired" : s < 3600 ? Math.round(s / 60) + " min" : s < 172800 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " days";
 
-// ------------------------------------------------------------------ header ----
-function setActions(nodes, page) {
-  const a = $("#actions"); a.innerHTML = ""; nodes.forEach(n => a.append(n));
-  $("#brandPage").textContent = "Ozone Attestation · " + page;
-}
-
 // ------------------------------------------------------------- tenant list ----
+const QS = new URLSearchParams(location.search);
+const FROM_RUN = QS.get("from") === "run", RUN_PROFILE = QS.get("profile") || "";
+function tenantRow(t) {
+  const modes = [t.scopes.includes("E2E") ? "E2E · UK OB v" + t.version : "", t.integration ? "Integration" : ""].filter(Boolean).join(" + ") || "No testing scope yet";
+  const status = t.complete ? el("div", {class: "st ok"}, "Ready", el("small", {}, modes))
+    : el("div", {class: "st warn", title: t.issues.join("\n")}, t.issues.length ? "Needs attention" : "Draft",
+        el("small", {}, (t.issues[0] || "Not finished yet") + (t.issues.length > 1 ? ` (+${t.issues.length - 1} more)` : "")));
+  return el("div", {class: "r"},
+    el("div", {style: "min-width:0"}, el("div", {class: "t"}, t.name),
+      el("div", {class: "s"}, [t.rs_host || t.oc_base_uri || "No URL yet", t.areas.join(" + ")].filter(Boolean).join(" · "))),
+    el("div", {class: "stc"}, status),
+    el("a", {class: "link lk", href: "/ob-profiles"}, t.profiles + " test profile" + (t.profiles === 1 ? "" : "s")),
+    el("div", {class: "ra"}, el("button", {class: "main", onclick: () => openWizard(t.id), "aria-label": "Edit " + t.name}, "Edit"),
+      UI.menu([{label: "Export", onclick: () => openExport(t)}, {label: "Delete", danger: true, onclick: () => deleteTenant(t)}], {name: "More actions for " + t.name})));
+}
 async function showList() {
   W = null; history.replaceState(null, "", "/ob-tenants");
-  setActions([el("button", {onclick: () => $("#dlgImport").showModal()}, "Import tenant profile"),
-    el("button", {class: "primary", onclick: () => openWizard(null)}, "New tenant profile"),
-    el("a", {class: "btn", href: "/ob-profiles"}, "Test profiles"), el("a", {class: "btn", href: "/ob-run"}, "Run a test →")], "Tenant profiles");
   tenants = (await api("/ob-tenants/api/tenants")).tenants;
   const m = $("#main"); m.innerHTML = "";
   if (META.open_to_network) m.append(el("div", {class: "banner"}, "This page holds tokens and keys, and Locust is reachable from other machines. Start Locust with --web-host 127.0.0.1 unless others need access."));
-  m.append(el("h1", {}, "Tenant profiles"), el("p", {class: "lede"}, "Each tenant profile is a financial institution in scope of the attestation: its URLs, certificates and the APIs it supports. Tests run from test profiles, which use a tenant profile."));
+  m.append(UI.pageHead({title: "Tenant profiles", sub: "The financial institutions in scope: their URLs, certificates and the APIs they support. Test profiles run against them.",
+    actions: [el("button", {onclick: () => $("#dlgImport").showModal()}, "Import"), el("button", {class: "primary", onclick: () => openWizard(null)}, "New tenant profile")]}));
   if (!tenants.length) {
     m.append(el("div", {class: "empty"}, el("p", {style: "margin:0 0 14px;font-size:15px"}, "No tenant profiles yet."),
       el("div", {class: "row", style: "justify-content:center"}, el("button", {class: "primary", onclick: () => openWizard(null)}, "Set up the first tenant profile"),
         el("button", {onclick: () => $("#dlgImport").showModal()}, "Import tenant profile"))));
     return;
   }
-  m.append(el("div", {class: "tlist"}, tenants.map(t => el("div", {class: "tcard"},
-    el("div", {class: "row", style: "justify-content:space-between;align-items:flex-start"}, el("h3", {}, t.name),
-      el("span", {class: "chip " + (t.complete ? "ok" : "warn"), title: t.issues.join("\n")}, t.complete ? "Ready" : t.issues.length ? "Needs attention" : "Draft")),
-    el("div", {class: "host"}, t.rs_host || t.oc_base_uri || "No resource server URL yet"),
-    el("div", {class: "meta"}, t.scopes.includes("E2E") ? el("span", {class: "chip"}, "UK OB v" + t.version) : "",
-      t.integration ? el("span", {class: "chip"}, "Integration · Ozone Connect") : "",
-      t.areas.map(a => el("span", {class: "chip"}, a + " · " + t.apis[a] + " API" + (t.apis[a] === 1 ? "" : "s"))),
-      el("span", {class: "chip"}, t.profiles + " test profile" + (t.profiles === 1 ? "" : "s"))),
-    el("div", {class: "foot"}, el("button", {class: "primary", onclick: () => openWizard(t.id)}, "Edit"),
-      el("button", {onclick: e => testTenant(t.id, e.target)}, "Test connection"),
-      el("button", {onclick: () => openExport(t)}, "Export"),
-      el("button", {class: "danger", onclick: () => deleteTenant(t)}, "Delete"))))));
+  m.append(el("div", {class: "rows"}, tenants.map(tenantRow)));
 }
 async function deleteTenant(t) {
   if (!confirm(`Delete the tenant profile “${t.name}”, with its certificates, its ${t.profiles} test profile(s) and their tokens? This can’t be undone.`)) return;
   await send("DELETE", "/ob-tenants/api/tenants/" + t.id); toast("Tenant profile deleted."); showList();
 }
 async function testTenant(id, btn) {
-  if (btn) btn.disabled = true;
+  if (btn) { btn.disabled = true; btn.textContent = "Testing…"; }
   try { const j = await send("POST", `/ob-tenants/api/tenants/${id}/test`);
-    if (!j.results.length) toast("Nothing to check yet.");
-    j.results.forEach(r => toast((r.ok ? "✓ " : "✗ ") + r.message, !r.ok));
-  } catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; }
+    if (W) { W.test = j.results; W.testAt = Date.now(); renderWizard(); }
+    else { if (!j.results.length) toast("Nothing to check yet."); j.results.forEach(r => toast((r.ok ? "✓ " : "✗ ") + r.message, !r.ok)); }
+  } catch (e) { if (W) { W.test = [{ok: false, message: e.message}]; renderWizard(); } else toast(e.message, true); }
+  finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "Test connection"; } }
 }
 let exportId = null;
 function openExport(t) { exportId = t.id; $("#expName").textContent = t.name; $("#expSecrets").checked = false; $("#dlgExport").showModal(); }
@@ -255,44 +252,71 @@ const visible = f => !f.show || Object.entries(f.show).every(([k, v]) => Array.i
 async function openWizard(id, startStep) {
   if (id) {
     const j = await api("/ob-tenants/api/tenants/" + id);
-    W = {id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials, step: startStep || "tenant", discovery: j.values.discovery || {}};
+    W = {id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials, step: startStep || (FROM_RUN ? "review" : "basics"), discovery: j.values.discovery || {}};
   } else {
     const values = Object.fromEntries(META.schema.map(f => [f.key, f.default]));
     if (!values.redirect_uri) values.redirect_uri = META.callback;   // approvals come straight back to this app
-    W = {id: null, values, files: {}, tokens: null, issues: [], credentials: null, step: "tenant", discovery: {}};
+    W = {id: null, values, files: {}, tokens: null, issues: [], credentials: null, step: "basics", discovery: {}};
   }
-  history.replaceState(null, "", "/ob-tenants#" + (id || "new"));
+  history.replaceState(null, "", location.pathname + location.search + "#" + (id || "new"));
   renderWizard();
 }
 async function persist(extra = {}) {
   const body = {values: W.values, discovery: W.discovery, ...extra};
   const j = W.id ? await send("PUT", "/ob-tenants/api/tenants/" + W.id, body) : await send("POST", "/ob-tenants/api/tenants", body);
-  if (!W.id) history.replaceState(null, "", "/ob-tenants#" + j.id);
+  if (!W.id) history.replaceState(null, "", location.pathname + location.search + "#" + j.id);
   Object.assign(W, {id: j.id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials});
 }
 async function go(stepId) {
-  try { if (W.step === "tenant" && !val("name").trim()) { toast("Give the tenant profile a name first.", true); return; }
-    await persist(); W.step = stepId; renderWizard(); window.scrollTo(0, 0);
+  try { if (W.step === "basics" && !val("name").trim()) { toast("Give the tenant profile a name first.", true); return; }
+    await persist(); W.step = groupOf(stepId); renderWizard(); window.scrollTo(0, 0);
   } catch (e) { toast(e.message, true); }
 }
 
+const GROUPS = [{id: "basics", title: "Basics", steps: ["tenant"]}, {id: "connections", title: "Connections", steps: ["addresses", "integration"]},
+  {id: "certificates", title: "Certificates", steps: ["certificates"]}, {id: "apis", title: "Supported APIs", steps: ["capabilities", "AIS", "PIS", "CoF"]},
+  {id: "review", title: "Review", steps: ["review"]}];
+const groupOf = id => (GROUPS.find(g => g.id === id || g.steps.includes(id)) || GROUPS[0]).id;
+const groups = () => { const on = steps().map(s => s.id); return GROUPS.map(g => ({...g, members: g.steps.filter(s => on.includes(s))})).filter(g => g.members.length); };
+const stepById = id => META.steps.find(s => s.id === id);
+
+function testOutcome() {
+  if (!W.test) return "";
+  const bad = W.test.filter(r => !r.ok);
+  return el("span", {class: "outcome " + (bad.length ? "bad" : "ok"), role: "status"},
+    !W.test.length ? "Nothing to check yet" : bad.length ? `✗ ${bad.length} of ${W.test.length} checks failed` : `✓ All ${W.test.length} checks passed`);
+}
+async function saveTenant(btn) {
+  try { btn.disabled = true; await persist(); }
+  catch (e) { toast(e.message, true); btn.disabled = false; return; }
+  if (FROM_RUN && !W.issues.length) { location.href = "/ob-run#" + RUN_PROFILE; return; }
+  toast(W.issues.length ? "Saved. Still missing:\n" + W.issues.join("\n") : "Saved."); renderWizard();
+}
 function renderWizard() {
-  const all = steps(); if (!all.find(s => s.id === W.step)) W.step = all[0].id;
-  const idx = all.findIndex(s => s.id === W.step), step = all[idx];
-  setActions([el("button", {onclick: async () => { try { if (W.id || val("name")) await persist(); } catch (e) {} showList(); }}, "← All tenant profiles"),
-    el("button", {onclick: async e => { await persist(); testTenant(W.id, e.target); }, disabled: !W.id && !val("name")}, "Test connection"),
-    el("button", {class: "primary", onclick: async () => { try { await persist(); toast("Saved."); renderWizard(); } catch (e) { toast(e.message, true); } }}, "Save")],
-    W.id ? "Edit tenant" : "New tenant profile");
+  const gs = groups(); W.step = groupOf(W.step); if (!gs.find(g => g.id === W.step)) W.step = gs[0].id;
+  const idx = gs.findIndex(g => g.id === W.step), g = gs[idx], isNew = !W.id;
+  const testBtn = el("button", {onclick: async e => { await persist(); testTenant(W.id, e.currentTarget); }, disabled: isNew && !val("name")}, "Test connection");
+  const sub = [W.discovery && W.discovery.issuer ? "E2E · UK OB v" + val("version") : "", ocOn() ? "Integration" : ""].filter(Boolean).join(" + ");
   const m = $("#main"); m.innerHTML = "";
-  const stepper = el("nav", {class: "stepper", "aria-label": "Steps"}, all.map((s, i) => el("button", {
-    class: "step" + (s.id === W.step ? " on" : "") + (i < idx ? " done" : ""), onclick: () => go(s.id),
-    disabled: !W.id && i > 0}, el("span", {class: "n"}, i < idx ? "✓" : String(i + 1)), s.title)));
-  const body = el("div", {}, el("h1", {}, (W.values.name || "New tenant profile") + " · " + step.title), el("p", {class: "lede"}, step.intro),
-    ...stepContent(step),
-    el("div", {class: "wfoot"}, idx > 0 ? el("button", {onclick: () => go(all[idx - 1].id)}, "← " + all[idx - 1].title) : el("span"),
-      idx < all.length - 1 ? el("button", {class: "primary", onclick: () => go(all[idx + 1].id)}, all[idx + 1].title + " →")
-        : el("button", {class: "primary", onclick: finish}, "Save tenant")));
-  m.append(el("div", {class: "wiz"}, stepper, body));
+  m.append(UI.pageHead({back: FROM_RUN ? {label: "Run a test", href: "/ob-run#" + RUN_PROFILE} : {label: "Tenant profiles", onclick: async () => { try { if (W.id || val("name")) await persist(); } catch (e) {} showList(); }},
+    title: W.values.name || "New tenant profile", sub,
+    actions: [testOutcome(), testBtn, isNew ? "" : el("button", {class: "primary", onclick: e => saveTenant(e.currentTarget)}, FROM_RUN ? "Save and return to Run" : "Save")]}));
+  if (W.test && W.test.some(r => !r.ok)) m.append(el("div", {class: "fixbox", role: "status"}, el("b", {}, "Connection test"),
+    el("ul", {}, W.test.map(r => el("li", {style: r.ok ? "color:var(--ok)" : ""}, (r.ok ? "✓ " : "✗ ") + r.message))),
+    el("div", {class: "row"}, el("button", {class: "link", onclick: () => { W.test = null; renderWizard(); }}, "Dismiss"))));
+  if (FROM_RUN && W.issues.length && W.step !== "review") m.append(el("div", {class: "fixbox"}, el("b", {}, "To fix before the test profile can run"), el("ul", {}, W.issues.map(i => el("li", {}, i)))));
+  m.append(el("nav", {class: "tabs", "aria-label": "Steps"}, gs.map((x, i) => el("button", {class: x.id === W.step ? "on" : "", "aria-current": x.id === W.step ? "step" : null,
+    onclick: () => go(x.id), disabled: isNew && i > 0}, x.title))));
+  const first = stepById(g.members[0]);
+  m.append(el("h2", {class: "steph"}, g.title), el("p", {class: "stepi"}, first.intro));
+  g.members.forEach((sid, i) => {
+    const s = stepById(sid);
+    if (i > 0 && sid === "integration") m.append(el("h3", {class: "subh"}, "Integration"), el("p", {class: "stepi"}, s.intro));
+    stepContent(s).forEach(n => m.append(n));
+  });
+  m.append(el("div", {class: "wfoot"}, idx > 0 ? el("button", {onclick: () => go(gs[idx - 1].id)}, "← " + gs[idx - 1].title) : el("span"),
+    idx < gs.length - 1 ? el("button", {class: isNew ? "primary" : "", onclick: () => go(gs[idx + 1].id)}, gs[idx + 1].title + " →")
+      : el("button", {class: "primary", onclick: finish}, isNew ? "Save tenant profile" : "Save and finish")));
 }
 
 function input(f) {
@@ -335,18 +359,27 @@ function stepContent(step) {
       credentialsCard(),
       group("Headers and other URLs", "", f.slice(at("oc_headers")))];
   }
-  if (step.id === "tenant") return [
-    el("section", {class: "card"}, el("h2", {}, "Tenant"), el("div", {class: "grid"}, fieldsOf("tenant").map(fieldNode)),
-      el("div", {class: "row", style: "padding:0 16px 16px"}, el("button", {class: "primary", onclick: fetchDiscovery}, "Fetch discovery document")),
+  if (step.id === "tenant") {
+    const d = W.discovery || {};
+    const status = W.discError ? el("span", {class: "outcome bad", role: "alert"}, W.discError)
+      : d.issuer ? el("span", {class: "outcome ok"}, "Fetched · " + UI.when(Date.parse(d.fetched) / 1000) + " · ",
+          el("button", {class: "link", "aria-expanded": String(!!W.showDisc), onclick: () => { W.showDisc = !W.showDisc; renderWizard(); }}, W.showDisc ? "Hide details" : "View details"))
+      : el("span", {class: "outcome"}, "Not fetched yet");
+    return [el("section", {class: "card"}, el("div", {class: "grid"}, fieldsOf("tenant").map(fieldNode)),
+      el("div", {class: "row", style: "padding:0 16px 16px;gap:14px"}, el("button", {class: d.issuer ? "" : "primary", onclick: fetchDiscovery}, d.issuer ? "Fetch again" : "Fetch discovery"), status),
       W.sslRetry ? el("div", {style: "padding:0 16px 16px"}, el("div", {class: "banner", style: "margin:0"},
         el("p", {style: "margin:0 0 10px"}, "The server’s certificate couldn’t be verified. If this financial institution uses self-signed certificates, accept them; you’ll find this setting under Certificates → TLS certificate verification."),
         el("button", {class: "primary", onclick: e => { W.values.ca_check = "Accept self-signed certificates"; W.sslRetry = false; fetchDiscovery(e); }},
           "Accept self-signed certificates and retry"))) : ""),
-    discoveryCard()];
+      d.issuer && W.showDisc ? discoveryCard() : ""];
+  }
   if (step.id === "addresses") {
     const oc = META.schema.find(f => f.key === "oc_enabled");
-    return [el("section", {class: "card"}, el("h2", {}, "URLs", el("small", {}, "from the discovery document unless you change them")),
-      el("div", {class: "grid"}, fieldsOf("addresses", f => f.kind !== "check").map(fieldNode))),
+    const urlGrid = el("div", {class: "grid"}, fieldsOf("addresses", f => f.kind !== "check").map(fieldNode));
+    const intOnly = ocOn() && !val("well_known") && !val("rs_host");
+    return [intOnly
+      ? el("section", {class: "card"}, el("details", {class: "disc", style: "border-top:0"}, el("summary", {}, "URLs for E2E testing", el("small", {}, "· not set up, this tenant profile is for integration testing only")), urlGrid))
+      : el("section", {class: "card"}, el("h2", {}, "URLs", el("small", {}, "from the discovery document unless you change them")), urlGrid),
       el("section", {class: "card"}, el("h2", {}, "Integration", el("small", {}, "optional")),
         el("div", {class: "scope"}, el("label", {}, el("input", {type: "checkbox", checked: ocOn(),
           onchange: e => { W.values.oc_enabled = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
@@ -412,18 +445,18 @@ function discoveryCard() {
       row("Client authentication", d.token_endpoint_auth_methods_supported), row("Response types", d.response_types_supported),
       row("Request object signing", d.request_object_signing_alg_values_supported), row("Scopes", d.scopes_supported)),
     el("div", {style: "padding:0 16px 16px"}, el("div", {class: "banner", style: "margin:0"},
-      "The resource server URL isn’t in the discovery document. " + (val("rs_host") ? "Suggested: " + val("rs_host") + " – check it on the URLs step." : "Enter it on the URLs step."))));
+      "The resource server URL isn’t in the discovery document. " + (val("rs_host") ? "Suggested: " + val("rs_host") + " – check it under Connections." : "Enter it under Connections."))));
 }
 async function fetchDiscovery(e) {
   const btn = e.target; btn.disabled = true;
   try {
     const j = await send("POST", "/ob-tenants/api/discover", {url: val("well_known"), ca_check: val("ca_check"), ca_file: val("ca_file")});
-    W.discovery = j.found; W.sslRetry = false; Object.assign(W.values, j.fill);
+    W.discovery = j.found; W.sslRetry = false; W.discError = ""; Object.assign(W.values, j.fill);
     if (!val("name").trim()) W.values.name = new URL(val("well_known")).hostname.split(".").slice(1, 3).join(" ") || "New tenant";
-    await persist(); renderWizard(); toast("Discovery document read.");
+    await persist(); renderWizard(); 
   } catch (err) {
-    if (/couldn.t be verified/i.test(err.message) && val("ca_check") !== "Accept self-signed certificates") { W.sslRetry = true; renderWizard(); }
-    else toast(err.message, true);
+    if (/couldn.t be verified/i.test(err.message) && val("ca_check") !== "Accept self-signed certificates") { W.sslRetry = true; W.discError = ""; renderWizard(); }
+    else { W.discError = err.message; renderWizard(); }
   } finally { btn.disabled = false; }
 }
 async function upload(key, file) {
@@ -525,18 +558,17 @@ function reviewContent() {
     el("section", {class: "card"}, el("h2", {}, W.issues.length ? "Still missing" : "Tenant profile complete"),
       el("div", {style: "padding:14px 16px"}, W.issues.length ? el("ul", {class: "issues"}, W.issues.map(i => el("li", {}, i)))
         : el("p", {style: "margin:0;color:var(--ok)"}, "Everything about this financial institution is set. Tokens, rates and test data are set in the test profile."),
-        el("div", {class: "row", style: "margin-top:12px"}, el("button", {onclick: async e => { await persist(); testTenant(W.id, e.target); }}, "Test connection"))))];
+        ""))];
 }
 async function finish() {
-  try { await persist({complete: true}); toast("Tenant profile “" + val("name") + "” saved. Create a test profile for it under Test profiles."); showList(); }
+  try { await persist({complete: true});
+    if (FROM_RUN && !W.issues.length) { location.href = "/ob-run#" + RUN_PROFILE; return; }
+    toast("Tenant profile “" + val("name") + "” saved. Create a test profile for it under Test profiles."); showList(); }
   catch (e) { toast(e.message, true); }
 }
 
 // -------------------------------------------------------------------- boot ----
-fetch("/ob-brand/info").then(r => r.json()).then(b => {
-  const mark = $("#brandMark"); mark.textContent = b.name;
-  if (b.logo) { mark.before(el("img", {src: "/ob-brand/logo?on=dark", alt: b.name_with_logo ? "" : b.name})); if (!b.name_with_logo) mark.remove(); }
-}).catch(() => {});
+UI.header("tenants");
 (async () => {
   try { META = await api("/ob-tenants/api/meta");
     const h = location.hash.slice(1);

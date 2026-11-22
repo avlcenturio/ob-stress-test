@@ -318,7 +318,7 @@ SCHEMA = [
     F("response_type", "addresses", "choice", "Response type", "code id_token", choices=["code id_token", "code"]),
     F("oc_enabled", "addresses", "check", "Integration testing", "No",
       "Also test the financial institution's integration with the platform (for Ozone: its Ozone Connect "
-      "implementation). Adds the Integration step and the Ozone Connect APIs."),
+      "implementation). Adds the Integration settings below and the Ozone Connect APIs."),
 
     F("ca_check", "certificates", "choice", "TLS certificate verification", CA_CHOICES[0],
       "How this tool checks the financial institution's server certificates. Choose 'Accept self-signed "
@@ -519,7 +519,7 @@ def validate_tenant(t, scope=None):
 def validate_e2e(t):
     issues = []
     if not t.get("rs_host"):
-        issues.append("Resource server is empty (URLs).")
+        issues.append("Resource server is empty (Connections).")
     areas = [a for a in AREAS if t.get("test_" + a.lower()) == "Yes"]
     if not areas:
         issues.append("No area selected (Supported APIs).")
@@ -527,7 +527,7 @@ def validate_e2e(t):
         if not keys_for("E2E", (t.get(a.lower() + "_endpoints") or "").split(",")):
             issues.append(f"{a}: no supported APIs ticked.")
     if t.get("client_auth") in ("client_secret_basic", "client_secret_post") and not t.get("client_secret"):
-        issues.append("Client secret is empty (URLs).")
+        issues.append("Client secret is empty (Connections).")
     if ca_mode(t.get("ca_check")) == CA_CHOICES[2] and not t.get("ca_file"):
         issues.append("CA file not uploaded (Certificates).")
     return issues
@@ -536,7 +536,7 @@ def validate_e2e(t):
 def validate_integration(t):
     issues = []
     if not oc_enabled(t):
-        return ["Integration testing isn't switched on (URLs)."]
+        return ["Integration testing isn't switched on (Connections)."]
     if not (t.get("oc_base_uri") or "").startswith(("http://", "https://")):
         issues.append("Ozone Connect base URL is empty or not a URL (Integration).")
     if not t.get("oc_aspsp_id"):
@@ -1099,20 +1099,20 @@ class AuthClient:
         missing = [k for k, v in d.items() if not v]
         if missing:
             raise FlowError("Missing " + ", ".join(m.replace("_", " ") for m in missing) +
-                            " (URLs). Fetch the discovery document or fill them in.")
+                            " (Connections). Fetch the discovery document or fill them in.")
         return d
 
     def _token_request(self, data):
         cid, method = self.t.get("client_id"), self.t.get("client_auth") or "tls_client_auth"
         if not cid:
-            raise FlowError("Client ID is empty (URLs).")
+            raise FlowError("Client ID is empty (Connections).")
         auth, data = None, {**data, "client_id": cid}
         if method == "tls_client_auth":
             if not self.cert:
                 raise FlowError("tls_client_auth needs the transport certificate and key (Certificates).")
         else:
             if not self.t.get("client_secret"):
-                raise FlowError(f"{method} needs the client secret (URLs).")
+                raise FlowError(f"{method} needs the client secret (Connections).")
             if method == "client_secret_basic":
                 # Authorization: Basic base64(client_id ":" client_secret), sent exactly as issued
                 auth = (cid, self.t["client_secret"])
