@@ -290,8 +290,10 @@ async function showRuns(p) {
 // ------------------------------------------------------------------ wizard ----
 const val = k => P.values[k] ?? "";
 const tenantAreas = () => P.tenant ? P.tenant.areas : [];
+const integration = () => !!(P.tenant && P.tenant.mode === "Integration");
+const standardLabel = t => t.mode === "Integration" ? "Integration · Ozone Connect" : "UK OB v" + t.version;
 const areasOn = () => tenantAreas().filter(a => val("run_" + AK[a]) === "Yes");
-const steps = () => META.steps.filter(s => !s.area || areasOn().includes(s.area));
+const steps = () => META.steps.filter(s => (!s.area || areasOn().includes(s.area)) && (!s.modes || s.modes.includes(integration() ? "Integration" : "E2E")));
 const visible = f => !f.show || Object.entries(f.show).every(([k, v]) => Array.isArray(v) ? v.includes(val(k)) : val(k) === v);
 const fieldsOf = (stepId, filter = () => true) => META.schema.filter(f => f.step === stepId && visible(f) && filter(f));
 
@@ -338,7 +340,7 @@ function renderWizard() {
     class: "step" + (s.id === P.step ? " on" : "") + (i < idx ? " done" : ""), onclick: () => go(s.id), disabled: !P.id && i > 0},
     el("span", {class: "n"}, i < idx ? "✓" : String(i + 1)), s.title)));
   const body = el("div", {}, el("h1", {}, (val("name") || "New test profile") + " · " + step.title),
-    el("p", {class: "lede"}, step.intro + (P.tenant && step.id !== "profile" ? "  Tenant profile: " + P.tenant.name + " (UK OB v" + P.tenant.version + ")." : "")),
+    el("p", {class: "lede"}, step.intro + (P.tenant && step.id !== "profile" ? "  Tenant profile: " + P.tenant.name + " (" + standardLabel(P.tenant) + ")." : "")),
     ...stepContent(step),
     el("div", {class: "wfoot"}, idx > 0 ? el("button", {onclick: () => go(all[idx - 1].id)}, "← " + all[idx - 1].title) : el("span"),
       idx < all.length - 1 ? el("button", {class: "primary", onclick: () => go(all[idx + 1].id)}, all[idx + 1].title + " →")
@@ -388,7 +390,8 @@ function stepContent(step) {
     const t = P.tenant;
     return [el("section", {class: "card"}, el("h2", {}, "Profile"), el("div", {class: "grid"}, fieldsOf("profile").map(fieldNode)),
       t ? el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:13px"},
-        `${t.name} · resource server ${t.rs_host || "(not set)"} · UK OB v${t.version} · supports ${t.areas.join(", ") || "nothing yet"}`) : "")];
+        t.mode === "Integration" ? `${t.name} · Integration · Ozone Connect ${t.oc_base_uri || "(not set)"} · supports ${t.areas.join(", ") || "nothing yet"}`
+          : `${t.name} · resource server ${t.rs_host || "(not set)"} · UK OB v${t.version} · supports ${t.areas.join(", ") || "nothing yet"}`) : "")];
   }
   if (step.id === "tests") {
     const suites = META.schema.filter(f => f.step === "tests" && f.kind === "check");
@@ -414,7 +417,7 @@ function stepContent(step) {
   }
   if (step.id === "load") {
     const multi = areasOn().length > 1;
-    const f = fieldsOf("load", x => !x.show_multi && !(x.show_pis && !areasOn().includes("PIS")));
+    const f = fieldsOf("load", x => !x.show_multi && !(x.show_pis && (!areasOn().includes("PIS") || integration())));
     const mix = fieldsOf("load", x => x.show_multi && multi && areasOn().includes({mix_ais: "AIS", mix_pis: "PIS", mix_cof: "CoF"}[x.key]));
     const card = el("section", {class: "card"}, el("h2", {}, "Load"), el("div", {class: "grid"}, f.map(fieldNode)),
       el("div", {class: "total"}, el("b", {id: "totalRps"}), el("span", {id: "totalNote"})));
@@ -424,6 +427,8 @@ function stepContent(step) {
     setTimeout(updateTotal);
     return res;
   }
+  if (step.id === "ocdata") return [el("section", {class: "card"}, el("h2", {}, "Test data", el("small", {}, "the context Ozone Connect receives with each call")),
+    el("div", {class: "grid"}, fieldsOf("ocdata", f => areasOn().includes("PIS") || !f.key.startsWith("oc_") || !/debtor|amount|currency|creditor/.test(f.key)).map(fieldNode)))];
   if (step.area) return areaContent(step.area);
   if (step.id === "review") return reviewContent();
   return [];
@@ -562,8 +567,11 @@ function reviewContent() {
     ["Scope", areasOn().join(", ") || "–", "scope"],
     ["Load", `${u} users · ramp up ${val("spawn_rate")}/s · ${r} req/s each · ≈ ${Math.round(u * r * 10) / 10} req/s total` +
       (areasOn().length > 1 ? " · mix " + areasOn().map(a => a + " " + val("mix_" + AK[a])).join(" / ") : ""), "load"],
-    ...areasOn().map(a => [a, `${(val(AK[a] + "_tests") || "").split(",").filter(Boolean).length} APIs · ${val(AK[a] + "_source")}` +
-      (val(AK[a] + "_source") === "Consent flow" ? ` · ${(P.tokens && P.tokens[a] || []).length} token(s)` : ""), a])];
+    ...(integration()
+      ? [...areasOn().map(a => [a, `${(val(AK[a] + "_tests") || "").split(",").filter(k => k.startsWith("oc-")).length} Ozone Connect APIs`, "scope"]),
+         ["Test data", `customer ${val("oc_psu") || "–"} · ${(val("oc_account_ids") || "").split(/[\s,]+/).filter(Boolean).length} account(s)`, "ocdata"]]
+      : areasOn().map(a => [a, `${(val(AK[a] + "_tests") || "").split(",").filter(Boolean).length} APIs · ${val(AK[a] + "_source")}` +
+      (val(AK[a] + "_source") === "Consent flow" ? ` · ${(P.tokens && P.tokens[a] || []).length} token(s)` : ""), a]))];
   return [el("section", {class: "card"}, el("h2", {}, "Summary"), el("div", {class: "review"}, rows.map(([t, v, s]) => el("div", {class: "sec"},
       el("b", {}, t), el("div", {class: "vals"}, v), el("button", {class: "link", onclick: () => go(s)}, "Edit"))))),
     el("section", {class: "card"}, el("h2", {}, P.issues.length ? "Still to do before running" : "Ready to run"),

@@ -776,11 +776,12 @@ def details_html(ctx):
     if not rc:
         return ""
     e = html.escape
-    meta = [("Tenant profile", rc.get("tenant")), ("Test profile", rc.get("profile")),
+    mode = {"Integration": f"Integration · {rc.get('platform') or 'Ozone'} Connect ({rc.get('authentication') or 'no authentication'})",
+            "E2E": "E2E · as a TPP"}.get(rc.get("mode") or "")
+    meta = [("Testing mode", mode), ("Tenant profile", rc.get("tenant")), ("Test profile", rc.get("profile")),
             ("Standard", rc.get("standard")), ("Areas tested", ", ".join(rc.get("areas") or []))]
     meta_html = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in meta if v)
-    urls = "".join(f"<tr><th>{e(u['label'])}</th><td><a href=\"{e(u['url'])}\">{e(u['url'])}</a></td></tr>"
-                   for u in rc.get("urls") or [])
+    urls = "".join(f"<tr><th>{e(u['label'])}</th><td>{e(u['url'])}</td></tr>" for u in rc.get("urls") or [])
     return (f"<section class=\"details\"><dl class=\"meta\">{meta_html}</dl>"
             + (f"<table class=\"urls\"><caption>Tenant profile URLs</caption><tbody>{urls}</tbody></table>" if urls else "")
             + "</section>")
@@ -823,6 +824,14 @@ SCHEMA_NOTE = ("Every validated response is checked against the official UK Open
                "performance results.")
 
 
+SCHEMA_NOTE_OC = ("Integration mode: every validated response from the bank's Ozone Connect implementation is checked "
+                  "against the Ozone Connect specification it implements: the status code must be documented for the "
+                  "endpoint, the content type must be one the specification allows, and the JSON body must match the "
+                  "response schema: required fields, types, formats and code lists. Ozone itself validates these "
+                  "responses, so a non-conforming response can fail a TPP's request in production. Validation runs "
+                  "after each response has been timed, so it doesn't affect the performance results.")
+
+
 def suite_rows(ctx):
     """One row per suite in this run: (title, status, text)."""
     rows = []
@@ -843,12 +852,14 @@ def schema_html(ctx, number):
     e = html.escape
     sc = ctx.get("schema") or {}
     a = ctx["schema_assess"]
-    specs = "".join(f"<li><a href=\"{e(s['url'])}\">{e(s['title'])} v{e(s['release'])}</a> "
-                    f"<span class=\"note\">({e(s['file'])})</span></li>" for s in (sc.get("specs") or {}).values())
+    specs = "".join((f"<li><a href=\"{e(s['url'])}\">{e(s['title'])} v{e(s['release'])}</a> " if s.get("url") else
+                     f"<li>{e(s['title'])} v{e(s['release'])} ")
+                    + f"<span class=\"note\">({e(s['file'])})</span></li>" for s in (sc.get("specs") or {}).values())
     mode = ("Every response was validated." if sc.get("mode") == "every" else
             f"Sampled: every response for the first {sc.get('sampling', {}).get('full_per_endpoint', 25)} calls of "
             f"each endpoint, then one in {sc.get('sampling', {}).get('every_nth', 20)}.")
-    parts = [f"<h2>{number}. Schema conformance</h2><p class=\"note\">{e(SCHEMA_NOTE)}</p>"
+    note = SCHEMA_NOTE if not (sc.get("standard") or "").startswith("Ozone Connect") else SCHEMA_NOTE_OC
+    parts = [f"<h2>{number}. Schema conformance</h2><p class=\"note\">{e(note)}</p>"
              f"<p class=\"note\"><b>Specifications:</b></p><ul class=\"obs\">{specs}</ul>"
              f"<p class=\"note\"><b>Responses validated:</b> {sc.get('validated', 0):,}. {e(mode)}</p>"]
     if not sc.get("validated"):

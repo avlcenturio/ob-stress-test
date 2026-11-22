@@ -21,6 +21,7 @@ from datetime import datetime
 
 from locust import HttpUser, between, constant_throughput, events
 
+import attest_integration
 import attest_schema
 import ob_brand
 import ob_core as core
@@ -154,6 +155,9 @@ def configure(environment):
     c = Cfg()
     c.tid, c.t = pid, t   # tokens are stored per test profile
     c.weights = t.get("weights") or {}
+    c.mode = t.get("mode") or "E2E"
+    if c.mode == "Integration":
+        return configure_integration(environment, c, t)
     c.host = t["rs_host"].rstrip("/")
     c.areas = [a for a in core.AREAS if t.get("test_" + a.lower()) == "Yes"]
     c.paths = {a: core.api_path(t, a) for a in core.AREAS}
@@ -228,6 +232,31 @@ def configure(environment):
     if "schema" in c.suites:
         mode = "every" if (t.get("schema_mode") or "").startswith("Every") else "sampled"
         c.schema = attest_schema.SchemaRecorder(attest_schema.SchemaChecker(t.get("version"), c.paths), mode, c.areas)
+    c.ready = True
+    return c, float(tps_raw)
+
+
+def configure_integration(environment, c, t):
+    """Integration mode: the bank's Ozone Connect, called directly the way Ozone calls it."""
+    o = environment.parsed_options
+    c.integration = attest_integration.Runtime(t)
+    c.host = c.integration.host
+    c.areas = [a for a in core.INTEGRATION_AREAS if t.get("test_" + a.lower()) == "Yes"]
+    c.eps = {a: set(filter(None, (t.get(a.lower() + "_endpoints") or "").split(","))) for a in core.AREAS}
+    mix = {"AIS": t.get("mix_ais"), "PIS": t.get("mix_pis")}
+    c.mix = {a: max(float(mix[a] or 0), 0.0) for a in c.areas} if len(c.areas) > 1 else {c.areas[0]: 1.0}
+    if not any(c.mix.values()):
+        c.mix = {a: 1.0 for a in c.areas}
+    c._rr = {a: 0.0 for a in c.mix}
+    c.cert, c.verify = c.integration.auth.cert, c.integration.auth.verify
+    c.paths = {a: c.integration.paths[a] for a in c.areas}
+    c.suites = [s for s, on in (("performance", t.get("suite_performance", "Yes") == "Yes"),
+                                ("schema", t.get("suite_schema") == "Yes")) if on]
+    c.schema = None
+    if "schema" in c.suites:
+        mode = "every" if (t.get("schema_mode") or "").startswith("Every") else "sampled"
+        c.schema = attest_schema.SchemaRecorder(attest_integration.schema_checker(t, c.areas), mode, c.areas)
+    tps_raw = (getattr(o, "ob_user_tps", "") or "").strip() or t.get("user_tps") or "0"
     c.ready = True
     return c, float(tps_raw)
 
@@ -335,6 +364,11 @@ class OpenBankingUser(HttpUser):
         self.client.base_url = cfg.host
         self.client.cert, self.client.verify = cfg.cert, cfg.verify
         self.role = next_role()
+        if getattr(cfg, "integration", None) is not None:
+            self.tasks = cfg.integration.tasks(self.role, cfg.eps[self.role], cfg.weights.get(self.role))
+            if not self.tasks:
+                return report_config_problem(self, f"{self.role}: no Ozone Connect APIs with a weight above 0")
+            return
         cls, eps = type(self), cfg.eps[self.role]
         wt = lambda key, default: int((cfg.weights.get(self.role) or {}).get(key, default))
         tasks = []

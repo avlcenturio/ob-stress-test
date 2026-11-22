@@ -1,0 +1,4705 @@
+openapi: 3.0.1
+
+info:
+  title: Ozone Bank Connect - OBIE AIS APIs
+  contact:
+    name: Ozone Financial Technology Limited
+  description: |
+    This document provides the OAS3 specification for AIS APIs for Ozone Bank Connect.
+
+    These APIs should be implemented by an ASPSP so that Ozone
+    can expose these end-points to TPPs.
+
+    #### Version
+    Version 2025.50 \
+    Version 2025.29 For OBIE \
+    Version 2025.26 for OBIE \
+    Version 2025.08 for OBIE \
+    Version 2025.06.0 for BOBF \
+    Version 2025.03.0 for KSA \
+    Version 2024.46 for OBIE \
+    Version 2024.28 For CDR \
+    Version 2024.28 \
+    Version 2024.22 \
+    Version 2024.19 \
+    Version 2024.07.0 For BG \
+    Version 2023.50 \
+    Version 2023.14.1
+
+    #### Document Structure
+    The documentation contains a number of references of the form `XXX-999-999`. These are references
+    to test case numbers in the Ozone test harness that ASPSPs may use to test their Bank Connect implementations.
+
+    We recognise that building a Bank Connector is not a small task. In designing these APIs, we have
+    considered that different Banks will have different capabilities for pulling out data from their
+    systems of record, the depth to which field validations may be possible etc.
+
+    We have provided alternatives where possible and indicated these within `Optionality` sections in the API operation.
+
+    Finally, we have categories validations into `must`, `should` and `may` to provide some prioritisation of validations
+    that ASPSPs should implement.
+
+    #### Changes in Release 2025.29
+    * Removed `non-OBIE` schemas to simplify the spec and ensure full alignment with `OBIE` standards.
+
+    #### Changes in Release 2025.08
+    * Make product field in AccountResponse as optional in Obie
+      * Also make all the nested fields under product field as optional
+
+    #### Changes in Release 2025.03.0
+    * Added `branchName` and `branchNumber` to GenericTransaction for KSA.
+
+    #### Changes in Release 2024.47
+    * Added MultiAuth in GenericAccount schema. This is to support all other hubs that are not OBIE. OBIE will not use this field.
+
+    #### Changes in Release 2024.46
+    * Made `accountIds` mandatory in GET offers API.
+
+    * Updated descriptions and enums across the spec for OBIE.
+
+    * Removed unused schemas across the spec.
+
+    * Removed multiAuth from ObieAccount and GenericAccount schema.
+
+    #### Changes in Release 2024.28
+    * Introduced oneOf OBIE schemas for account, balance, transaction, customer, direct-debits, standing order, scheduled payment, offers and statements.
+
+    * Introduced proprietaryBankTransactionCode in GenericTransaction schema as we will be deprecating proprietoryBankTransactionCode soon.
+
+    * In CdrProduct schema, introduces fields in empty objects of additionalInformation, cardArt, bundles, features, constraints, eligibility, fees, depositRates and lendingRates.
+
+    * For CDR, Added support for the following error codes - ERR_ACCOUNT_PERM_UNAVAILABLE and ERR_ACCOUNT_TEMP_UNAVAILABLE
+
+    #### Changes in Release 2024.25
+    * Introduced a new API /consent/event/{operation}
+
+    * This API will be used to send notification for any updated consent.
+
+    #### Changes in Release 2024.22
+    * Introduced a new API POST /decrypt
+
+    * Added new optional field propagateError (boolean) in error object
+
+    #### Changes in Release 2024.19
+    * Introduced new fields as per CDR ScheduledPayment v2 requiremnts. More details available in the Field Mapping Page.
+
+    * In CdrScheduledPayment schema,Added
+      - data.scheduledPayments[].paymentSet[].to.digitalWallet to following api's
+      - Fetch scheduled payments
+      - Fetch the scheduled payments specified by the account id
+
+    #### Changes in Release 2024.07.0
+    * Introduced new API GET /accounts/{accountId}/transactions/{transactionId}.
+
+    * Introduced new fields in Accounts, Balances and Transactions API according to BG Field Mapping Page.Please refer the mapping page for more details.
+
+    #### Changes in Release 2023.50
+    * Added API for fetching transaction by statementId in bank-connect.
+
+    #### Changes in Release 2023.49
+
+    * In Customer schema,Updated the following:
+      * data.verifiedClaims[].verification.evidence[].documentDetails.issuer.address changed to data.verifiedClaims[].verification.evidence[].documentDetails.issuer.address[] - It is now an array.
+      * data.verifiedClaims[].verification.evidence[].record.source.Name changed to data.verifiedClaims[].verification.evidence[].record.source.name
+      * data.verifiedClaims[].verification.evidence[].record.source.Address changed to data.verifiedClaims[].verification.evidence[].record.source.address[] - It is now an array.
+      * data.verifiedClaims[].verification.evidence[].record.source.CountryCode changed to data.verifiedClaims[].verification.evidence[].record.source.countryCode
+      * data.verifiedClaims[].verification.evidence[].record.source.Jurisdiction changed to data.verifiedClaims[].verification.evidence[].record.source.jurisdiction
+      * data.verifiedClaims[].claims.address changed to data.verifiedClaims[].claims.address[] - It is now an array.
+
+    * Introduced the following:
+      * New Fields as per KSA V2 Requirements. More details available in the Field Mapping Page.
+
+    * In Transaction schema, Updated the following:
+      * data[].chargeAmount.Amount changed to data[].chargeAmount.amount
+      * data[].chargeAmount.Currency changed to data[].chargeAmount.currency
+      * data[].chargeAmount.ChargeIncluded changed to data[].chargeAmount.chargeIncluded
+
+    * In Transaction schema, Introduced the following:
+      * Introduced a new array and kept it optional - data[].creditorAgent.postalAddressList[]
+      * Introduced a new array and kept it optional - data[].debtorAgent.postalAddressList[]
+      * For creditorAgent and debtorAgent, we use schema called Agent and Agent is used in multiple APIs.
+
+    * In Beneficiary Schema,
+      * Introduced supplementaryData object
+      * Introduced postalAddressList[] in servicer
+
+    * In Standing Order Schema,
+      * Introduced paymentPurposeCode
+
+  version: Version 2.3 Release 2023.14.1/ Version V3.2-patch2 2023.5.10 For CDR/ Version 2023.49 For SAMA / Version 2024.07.0 For BG / Version 2024.19 for CDR/ Version 2024.28 for CDR/ Version 2024.46 for OBIE/ Version 2025.03.0 for KSA/ Version 2025.06.0 for BOBF / Version 2025.08 for OBIE / Version 2025.26 for OBIE/ Version 2025.29 For OBIE
+
+servers:
+  - url: https://<your-ozone-connect-server>
+
+tags:
+  - name: accounts
+    description: |
+      APIs that should be implemented by ASPSPs to expose `accounts` information to TPPs.
+
+  - name: balances
+    description: |
+      APIs that should be implemented by ASPSPs to expose `balances` information to TPPs.
+
+  - name: transactions
+    description: |
+      APIs that should be implemented by ASPSPs to expose `transactions` information to TPPs.
+
+  - name: customer
+    description: |
+      APIs that should be implemented by ASPSPs to expose `customer` information to TPPs.
+
+  - name: direct-debits
+    description: |
+      APIs that should be implemented by ASPSPs to expose `direct debit` information to TPPs.
+
+  - name: scheduled-payments
+    description: |
+      APIs that should be implemented by ASPSPs to expose `scheduled payment` information to TPPs.
+
+  - name: standing-orders
+    description: |
+      APIs that should be implemented by ASPSPs to expose `standing order` information to TPPs.
+
+  - name: offers
+    description: |
+      APIs that should be implemented by ASPSPs to expose `offer` information to TPPs.
+
+  - name: products
+    description: |
+      APIs that should be implemented by ASPSPs to expose `product` information to TPPs.
+
+  - name: statement
+    description: |
+      APIs that should be implemented by ASPSPs to expose `statement` information to TPPs.
+
+  - name: beneficiaries
+    description: |
+      APIs that should be implemented by ASPSPs to expose `beneficiary` information to TPPs.
+
+  - name: consent notification
+    description: |
+      APIs that should be implemented by ASPSPs to handle consent notification events.
+
+  - name: decryption
+    description: |
+      APIs that should be implemented by ASPSPs to handle decryption operations.
+
+paths:
+
+  /consent/event/{operation}:
+    post:
+      tags:
+       - consent notification
+      summary:  Send notification for updated consent to Bank
+      description: |
+        Used by PASP to get a notification for updated consent.
+
+      operationId: notifyBank
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: operation
+          in: path
+          description: Post or Patch operation
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        description: |
+          An end-point to get the decrypted data by passing an encrpted value.
+
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotifyGetRequest"
+
+      responses:
+        "201":
+          description: |
+            Indicates the successful notification of data
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /decrypt:
+    post:
+      tags:
+       - decryption
+      summary: Get decrypted data
+      description: |
+        Used by PASP to get a decrypted data.
+
+      operationId: getDecryptedData
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+      requestBody:
+        description: |
+          An end-point to get the decrypted data by passing an encrpted value.
+
+        required: true
+        content:
+          application/json:
+            schema:
+               $ref: "#/components/schemas/decryptData"
+
+
+      responses:
+        "201":
+          description: |
+            Indicates the successful decryption of data
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /accounts:
+    get:
+      tags:
+        - accounts
+      summary: Fetch accounts
+      description: |
+
+        ###### ACC-010-010
+
+        The API must return all the accounts specified by the `accountIds` query parameter.
+
+        ###### ACC-010-140
+
+        If one or more specified accountIds does not exist or cannot be retrieved the call should continue to return other accounts.
+
+        ###### ACC-010-150
+
+        If no accounts are found, the call must return a success status code `200` with an empty `data` array.
+
+        ## Optionality
+        This end-point is mandatory. Ozone calls it for account list requests.
+
+      operationId: findAccounts
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### ACC-010-020
+              If the `accountsIds` query parameter is not supplied.
+
+            - ###### ACC-010-040
+              The `o3-psu-identifier` header parameter is not specified.
+
+            - ###### ACC-010-050
+              Both the `accountIds` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            - ###### ACC-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### ACC-010-070, ACC-010-080, ACC-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### ACC-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}:
+    get:
+      tags:
+        - accounts
+      summary: Fetch the account specified by the account id
+
+      description: |
+        ###### ACC-020-010
+
+        The API must return the account specified by the `accountId` path parameter.
+
+        ## Optionality
+        This end-point is mandatory. Ozone calls it for single-account requests.
+
+      operationId: findByAccountId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### ACC-020-020
+              The account corresponding to the `accountId` query parameter does not exist or is under a bar
+
+            - ###### ACC-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __should__ be failed with a status of `400` under the following error conditions:
+
+            - ###### ACC-020-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+            - ###### ACC-020-050
+              If both the `accountId` and `o3-psu-identifier` header are not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### ACC-020-070, ACC-020-080, ACC-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### ACC-020-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /balances:
+    get:
+      tags:
+        - balances
+      summary: Fetch balances
+      operationId: findBalancesByAccountIds
+      description: |
+
+        ###### BAL-010-010
+
+        The API must return all the balances for accounts specified by the `accountIds` query parameter.
+
+        ###### BAL-010-140
+
+        If one or more specified accountIds does not exist or cannot be retrieved the call should continue to return balances of other accounts.
+
+        ###### BAL-010-150
+
+        If no accounts are found, the call must return a success status code `200` with an empty `data` array.
+
+        ###### BAL-010-110
+
+        If the `balanceType` is specified, the ASPSP must return the specified balance type only.
+
+        ###### BAL-010-120
+        If the `balanceType` is not specified, the ASPSP may return more than one balance record for each account. Each row would represent a balance of a different type.
+
+        ## Optionality
+        At least one of `/balances` or `/accounts/:accountId/balances` must be implemented.
+
+        If not implemented, Ozone will use the `/accounts/:accountId/balances` end-point.
+
+        However, that is not as performant an alternative and ASPSPs are encouraged to implement this end-point.
+
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+        - name: balanceType
+          in: query
+          description: Type of balance to be returned
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalancesResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BAL-010-020
+              If the `accountsIds` query parameter is not supplied
+
+            - ###### BAL-010-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+            - ###### BAL-010-050
+              Both the `accountIds` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            - ###### BAL-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            - ###### BAL-010-130
+              The `balanceType` query parameter has an unexpected value or is not supported by the connector.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BAL-010-070, BAL-010-080, BAL-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### BAL-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/balances:
+    get:
+      tags:
+        - balances
+      summary: Fetch the balances for the account specified by the account id.
+      operationId: findBalancesByAccountId
+
+      description: |
+        ###### BAL-020-010
+
+        Retrieves the balance for account specified by the `accountId` parameter.
+
+        ###### BAL-020-110
+
+        If the `balanceType` is specified, the ASPSP must return the specified balance type only.
+
+        ###### BAL-020-120
+        If the balanceType is not specified, the ASPSP may return more than one balance record for each account. Each row would represent a balance of a different type.
+
+        ## Optionality
+        At least one of `/balances` or `/accounts/:accountId/balances` must be implemented.
+
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+
+        - name: balanceType
+          in: query
+          description: Type of balance to be returned
+          schema:
+            type: string
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalancesResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BAL-020-020
+              The balance for account corresponding to the `accountId` query parameter does not exist or is under a bar
+
+            - ###### BAL-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            - ###### BAL-020-130
+              The `balanceType` query parameter has an unexpected value or is not supported by the connector.
+
+            The operation __should__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BAL-020-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+            - ###### BAL-020-050
+              Both the `accountId` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BAL-020-070, BAL-020-080, BAL-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### BAL-020-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /transactions:
+    get:
+      tags:
+        - transactions
+      summary: Fetch transactions
+      description: |
+        One of the `psuIdentifier` header parameter or `accountIds` query parameter would always be specified.
+
+        The field `creditDebitIndicator` should contain "Credit" if it is incoming transaction / adding money to account, or "Debit" if it is outgoing transaction / paying someone.
+
+        The term `creditor` refers to the one receiving the money. So, when the account holder is the one sending the money, the field `creditorAccount` needs to contain the information about the receiving side, and the field `creditorAgent` needs to contain the information about the financial institution that serves the creditor.
+
+        The term `debtor` refers to the one sending the money. So, when the account holder is the one receiving the money, the field `debtorAccount` needs to contain the information about the sender, and the field `debtorAgent` needs to contain information about the financial institution that serves the debtor.
+
+        For the field `balance`, “Credit” is 0 or positive balance and “Debit” is when customer has negative balance on their account. The `amount` in the `balance` field is always a positive value.
+
+        `transactionInformation` should match up with the narration (description) seen on the direct channels and statements.
+
+        Populate `bankTransactionCode` when using ISO codes in direct channels. Populate `proprietaryBankTransactionCode` when not using ISO codes in direct channels.
+
+        `currencyExchange` section is used where Forex transactions are made off pre-negotiated treasury or forex contracts with "call off" rates. Usually only used with mid to high-end corporate accounts
+
+        Most of those fields are optional, the bank would typically provide those they are included on the online transactions or statements.
+
+        For e.g. CreditorAgent / PostalAddress is typically found on inward foreign remittances (on SWIFT messages)
+
+        General rule of thumb: shouldn't have to compute data / find data from multiple systems because the information expected is what would "match" the direct channels. If there are situations where data is not readily available, chances are that that information is already stretching beyond regulatory needs.
+
+        ###### TXN-010-010
+        Retrieves all the transactions for the accounts specified.
+
+        If `accountIds` is specified, transactions for the specified accounts.
+
+        If only `psuIdentifier` is specified, return transactions for all the accounts for the PSU.
+
+        ###### TXN-010-011
+        Retrieves the transactions for the list of accounts specified, either as accountIds in the query params, or the psuIdentified in the header, starting from the specified valid `fromBookingDateTime` query parameter, until today.
+
+        ###### TXN-010-012
+        Retrieves the transactions for the account specified, starting from the begining, and ending at the specified valid `toBookingDateTime` query parameter.
+
+        ###### TXN-010-013
+        Retrieves the transactions for the account specified, starting from the the specified valid `fromBookingDateTime` query parameter, and ending at the specified valid `toBookingDateTime` query parameter.
+
+        ###### TXN-010-020
+        If one or more specified accountIds does not exist or cannot be retrieved, the call should continue to return transactions for other accounts.
+
+        ## Optionality
+        At least one of `/transactions` or `/accounts/:accountId/transactions` must be implemented.
+
+        ## Optionality
+        At least one of `/transactions` or `/accounts/:accountId/transactions` must be implemented.
+
+        If not implemented, Ozone will use the `/accounts/:accountId/transactions` end-point.
+
+        However, that is not as performant an alternative and ASPSPs are encouraged to implement this end-point.
+
+      operationId: findTransactions
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+        - $ref: "#/components/parameters/pagination-page"
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+        - $ref: "#/components/parameters/transaction-status"
+        - $ref: "#/components/parameters/transaction-fromBookingDateTime"
+        - $ref: "#/components/parameters/transaction-toBookingDateTime"
+        - $ref: "#/components/parameters/transaction-creditDebitIndicator"
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### TXN-010-020
+              If one or more specified accountIds does not exist or cannot be retrieved, the call should continue to return transactions for other accounts.
+
+            - ###### TXN-010-040
+              If the `o3-psu-identifier` header parameter is not specified.
+
+            - ###### TXN-010-050
+              Both the `accountIds` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            - ###### TXN-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            - ###### TXN-010-170
+              The `fromBookingDateTime` is not in ISO Date format
+
+            - ###### TXN-010-180
+              The `toBookingDateTime` is not in ISO Date format
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### TXN-010-070, TXN-010-080, TXN-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### TXN-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/transactions:
+    get:
+      tags:
+        - transactions
+      summary: Fetch transactions for the account specified by the accountId
+      description: |
+        For details on the data to be returned in the response, refer to the `/transactions` endpoint documentation above.
+
+        ###### TXN-020-010
+        Retrieves all the transactions for the account specified by the `accountId` in the URL.
+
+        ###### TXN-020-011
+        Retrieves the transactions for the account specified, starting from the specified valid `fromBookingDateTime` query parameter, until today.
+
+        ###### TXN-020-012
+        Retrieves the transactions for the account specified, starting from the begining, and ending at the specified valid `toBookingDateTime` query parameter.
+
+        ###### TXN-020-013
+        Retrieves the transactions for the account specified, starting from the the specified valid `fromBookingDateTime` query parameter, and ending at the specified valid `toBookingDateTime` query parameter.
+
+        ###### TXN-020-020
+        If the account does not exist or is under a bar, then the ASPSP should return an error with status 400.
+
+        ## Optionality
+        At least one of `/transactions` or `/accounts/:accountId/transactions` must be implemented.
+
+      operationId: findTransactionsByAccountId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+        - $ref: "#/components/parameters/pagination-page"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+          example: abc-123
+
+        - $ref: "#/components/parameters/transaction-status"
+        - $ref: "#/components/parameters/transaction-fromBookingDateTime"
+        - $ref: "#/components/parameters/transaction-toBookingDateTime"
+        - $ref: "#/components/parameters/transaction-creditDebitIndicator"
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### TXN-020-020
+              If the account does not exist or is under a bar, then the ASPSP should return an error with status 400.
+
+            - ###### TXN-020-040
+              If the `o3-psu-identifier` header parameter is not specified.
+
+            - ###### TXN-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            - ###### TXN-020-050
+              Both the `accountId` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            - ###### TXN-020-170
+              The `fromBookingDateTime` is not in ISO Date format
+
+            - ###### TXN-020-180
+              The `toBookingDateTime` is not in ISO Date format
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### TXN-020-070, TXN-020-080, TXN-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### TXN-020-100
+              The API consumer is not authorised.
+
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/transactions/{transactionId}:
+    get:
+      tags:
+        - transactions
+      summary: Fetch transaction for the account specified by the accountId and transactionId
+      description: |
+        For details on the data to be returned in the response, refer to the `/transactions` endpoint documentation above.
+
+        ###### TXN-020-010
+        Retrieves  the transaction for the account specified by the `accountId` and `transactionId` in the URL.
+
+        ###### TXN-020-011
+        Retrieves the transaction for the account specified, starting from the specified valid `fromBookingDateTime` query parameter, until today.
+
+        ###### TXN-020-012
+        Retrieves the transaction for the account specified, starting from the begining, and ending at the specified valid `toBookingDateTime` query parameter.
+
+        ###### TXN-020-013
+        Retrieves the transactions for the account specified, starting from the the specified valid `fromBookingDateTime` query parameter, and ending at the specified valid `toBookingDateTime` query parameter.
+
+        ###### TXN-020-020
+        If the account does not exist or is under a bar, then the ASPSP should return an error with status 400.
+
+        ## Optionality
+        At least one of `/transactions` or `/accounts/:accountId/transactions` must be implemented.
+
+      operationId: findTransactionsByAccountIdAndTransactionId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+        - $ref: "#/components/parameters/pagination-page"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+          example: abc-123
+
+        - name: transactionId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+          example: abc-123
+        - $ref: "#/components/parameters/transaction-status"
+        - $ref: "#/components/parameters/transaction-fromBookingDateTime"
+        - $ref: "#/components/parameters/transaction-toBookingDateTime"
+        - $ref: "#/components/parameters/transaction-creditDebitIndicator"
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### TXN-020-020
+              If the account does not exist or is under a bar, then the ASPSP should return an error with status 400.
+
+            - ###### TXN-020-040
+              If the `o3-psu-identifier` header parameter is not specified.
+
+            - ###### TXN-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            - ###### TXN-020-050
+              Both the `accountId` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            - ###### TXN-020-170
+              The `fromBookingDateTime` is not in ISO Date format
+
+            - ###### TXN-020-180
+              The `toBookingDateTime` is not in ISO Date format
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### TXN-020-070, TXN-020-080, TXN-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### TXN-020-100
+              The API consumer is not authorised.
+
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/statements/{statementId}/transactions:
+    get:
+      tags:
+        - transactions
+      summary: "Get Transactions for given statement id"
+      description: |
+        Retrieves all the transactions for the account specified by the `accountId` and `statementId` in the URL.
+      operationId: "FindTransactionsByAccountsAccountIdStatementsStatementId"
+      parameters:
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: accountId of the statement to be queried
+          required: true
+          schema:
+            type: string
+
+        - name: statementId
+          in: path
+          description: statementId of the statement to be queried
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionByStatementId"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### TXN-020-020
+              If the account does not exist or is under a bar, then the ASPSP should return an error with status 400.
+
+            - ###### TXN-020-040
+              If the `o3-psu-identifier` header parameter is not specified.
+
+            - ###### TXN-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            - ###### TXN-020-050
+              Both the `accountId` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### TXN-020-070, TXN-020-080, TXN-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### TXN-020-100
+              The API consumer is not authorised.
+      security:
+        - bearerAuth: []
+
+  /direct-debits:
+    get:
+      tags:
+        - direct-debits
+      summary: Fetch direct debits
+      description: |
+
+        ###### DBT-010-010
+
+        The API must return all the direct debits specified by the `accountIds` query parameter.
+
+        ###### DBT-010-020
+
+        If the `accountsIds` query parameter is not specified.
+
+        ###### DBT-010-140
+
+        If one or more specified accountIds does not exist or cannot be retrieved the call should continue to return other accounts.
+
+        ###### DBT-010-150
+
+        If no accounts are found, the call must return a success status code `200` with an empty `data` array.
+
+        ## Optionality
+        At least one of `/direct-debits` or `/accounts/:accountId/direct-debits` must be implemented.
+
+        If not implemented, Ozone will use the `/accounts/:accountId/direct-debits` end-point.
+        However, that is not as performant an alternative and ASPSPs are encouraged to implement this end-point.
+
+      operationId: findDirectDebits
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### DBT-010-020
+              If the `accountsIds` query parameter is not specified.
+
+            - ###### DBT-010-040
+              If the `o3-psu-identifier` header parameter is not specified.
+
+            - ###### DBT-010-050
+              Both the `accountIds` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            - ###### DBT-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### DBT-010-070, DBT-010-080, DBT-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### DBT-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/direct-debits:
+    get:
+      tags:
+        - direct-debits
+      summary: Fetch the direct debits specified by the account id
+
+      description: |
+        ###### DBT-020-010
+
+        Retrieves the direct debits specified by the `accountId` parameter.
+
+        ## Optionality
+        At least one of `/direct-debits` or `/accounts/:accountId/direct-debits` must be implemented.
+
+      operationId: findDirectDebitByAccountId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectDebitsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### DBT-020-020
+              The account corresponding to the `accountId` query parameter does not exist or is under a bar
+
+            - ###### DBT-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __should__ be failed with a status of `400` under the following error conditions:
+
+            - ###### DBT-020-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+            - ###### DBT-020-050
+              Both the `accountId` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### DBT-020-070, DBT-020-080, DBT-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### DBT-020-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /scheduled-payments:
+    get:
+      tags:
+        - scheduled-payments
+      summary: Fetch scheduled payments
+      description: |
+
+        ###### FDP-010-010
+
+        The API must return all the scheduled payments specified by the `accountIds` query parameter.
+
+        ###### FDP-010-020
+
+        If the `accountsIds` query parameter is not specified.
+
+        ###### FDP-010-050
+
+        Both the `accountsIds` and `o3-psu-identifier` are not specified.
+
+        ###### FDP-010-140
+
+        If one or more specified accountIds does not exist or cannot be retrieved the call should continue to return other accounts.
+
+        ###### FDP-010-150
+
+        If no accounts are found, the call must return a success status code `200` with an empty `data` array.
+
+        ## Optionality
+        At least one of `/scheduled-payments` or `/accounts/:accountId/scheduled-payments` must be implemented.
+
+        If not implemented, Ozone will use the `/accounts/:accountId/scheduled-payments` end-point.
+        However, that is not as performant an alternative and ASPSPs are encouraged to implement this end-point.
+
+      operationId: findScheduledPayments
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledPaymentsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### FDP-010-020
+              If the `accountsIds` query parameter is not specified.
+
+            - ###### FDP-010-040
+              If the `o3-psu-identifier` header is not specified.
+
+            - ###### FDP-010-050
+              Both the `accountIds` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            - ###### FDP-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### FDP-010-070, FDP-010-080, FDP-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### FDP-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/scheduled-payments:
+    get:
+      tags:
+        - scheduled-payments
+      summary: Fetch the scheduled payments specified by the account id
+
+      description: |
+        ###### FDP-020-010
+
+        Retrieves the scheduled payments  specified by the `accountId` parameter.
+
+        ## Optionality
+        At least one of `/scheduled-payments` or `/accounts/:accountId/scheduled-payments` must be implemented.
+
+      operationId: findScheduledPaymentByAccountId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledPaymentsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### FDP-020-020
+              The account corresponding to the `accountId` query parameter does not exist or is under a bar
+
+            - ###### FDP-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __should__ be failed with a status of `400` under the following error conditions:
+
+            - ###### FDP-020-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+            - ###### FDP-020-050
+              Both the `accountId` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### FDP-020-070, FDP-020-080, FDP-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### FDP-020-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /standing-orders:
+    get:
+      tags:
+        - standing-orders
+      summary: Fetch standing orders
+      description: |
+
+        ###### STO-010-010
+
+        The API must return all the standing orders specified by the `:accountIds` query parameter.
+
+        ###### STO-010-020
+
+        If the `accountsIds` query parameter is not specified, the API must return all the standing orders for
+        the PSU identified by the `o3-psu-identifier` header.
+
+        ###### STO-010-030
+
+        If one or more specified accountIds does not exist or cannot be retrieved the call should continue to return other accounts.
+
+        ###### STO-010-040
+
+        If no accounts are found, the call must return a success status code `200` with an empty `data` array.
+
+        ## Optionality
+        At least one of `/standing-orders` or `/accounts/:accountId/standing-orders` must be implemented.
+
+        If not implemented, Ozone will use the `/accounts/:accountId/standing-orders` end-point.
+        However, that is not as performant an alternative and ASPSPs are encouraged to implement this end-point.
+
+      operationId: findStandingOrders
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingOrdersResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### STO-010-020
+              If the `accountsIds` query parameter is not specified.
+
+            - ###### STO-010-040
+              If the `o3-psu-identifier` header is not specified.
+
+            - ###### STO-010-050
+              Both the `accountIds` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            - ###### STO-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### STO-010-070, STO-010-080, STO-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### STO-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/standing-orders:
+    get:
+      tags:
+        - standing-orders
+      summary: Fetch the standing orders specified by the account id
+
+      description: |
+        ###### STO-020-010
+
+        Retrieves the standing orders specified by the `accountId` parameter.
+
+        ## Optionality
+        At least one of `/standing-orders` or `/accounts/:accountId/standing-orders` must be implemented.
+
+      operationId: findStandingOrderByAccountId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingOrdersResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### STO-020-020
+              The account corresponding to the `accountId` query parameter does not exist or is under a bar
+
+            - ###### STO-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __should__ be failed with a status of `400` under the following error conditions:
+
+            - ###### STO-020-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+            - ###### STO-020-050
+              The ASPSP should fail the call if the `accountId` does not refer to an account that
+              is accessible by a the PSU identified by the `o3-psu-identifier` header.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### STO-020-060, STO-020-070, STO-020-080
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### STO-020-090
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /customer:
+    get:
+      tags:
+        - customer
+      summary: Fetch customer
+      description: |
+
+        ###### CUS-010-040
+
+        The API must return the customer for the PSU identified by the `o3-psu-identifier` header.
+
+        ###### CUS-010-190
+
+        If no customer is found, the call must return a success status code `200` with an empty `data` object.
+
+        ## Optionality
+
+      operationId: findCustomer
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - name: o3-psu-identifier
+          in: header
+          schema:
+            type: string
+          required: true
+          description: A Base64 encoded representation of the psuIdentifier JSON object.
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### CUS-010-040
+              The `o3-psu-identifier` header parameter are not specified.
+
+            - ###### CUS-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### CUS-010-070, CUS-010-080, CUS-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### CUS-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/customer:
+    get:
+      tags:
+        - customer
+      summary: Fetch the customers specified by the account id
+      description: |
+
+        ###### CUS-020-040
+
+        The API must return the customer for the PSU identified by the `o3-psu-identifier` header.
+
+        ###### CUS-020-190
+
+        If no customer is found, the call must return a success status code `200` with an empty `data` object.
+
+        ## Optionality
+
+      operationId: findCustomerByAccountId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - name: o3-psu-identifier
+          in: header
+          schema:
+            type: string
+          required: true
+          description: A Base64 encoded representation of the psuIdentifier JSON object.
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+          example: abc-123
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomersResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### CUS-020-040
+              The `o3-psu-identifier` header parameter are not specified.
+
+            - ###### CUS-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### CUS-020-070, CUS-020-080, CUS-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### CUS-020-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /offers:
+    get:
+      tags:
+        - offers
+      summary: Fetch offers
+      operationId: findOffers
+      description: |
+        ###### OFF-010-010
+
+        The API must return all the offers for accounts consented to by the psu - identifed by the `o3-psu-identifier` header.
+
+        ###### OFF-010-020
+        If the PSU identifed by `o3-psu-identifier` header exists but has no offers, the call must return a success status code 200 with an empty data array.
+
+        ###### OFF-010-030
+
+        If the PSU identified by `o3-psu-identifier` header does not exist, the call must return a success status code 200 with an empty data array.
+
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - name: o3-psu-identifier
+          in: header
+          schema:
+            type: string
+          required: true
+          description: A Base64 encoded representation of the psuIdentifier JSON object.
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffersResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            ###### OFF-010-040
+
+            The `o3-psu-identifier` header parameter is not specified.
+
+            ###### OFF-010-030
+
+            The `o3-aspsp-id` header is missing or has an unexpected value
+
+            ###### OFF-010-060
+            The o3-api-uri header is missing or has an unexpected value
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### OFF-010-060, OFF-010-070, OFF-010-080
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### OFF-010-090
+              The API consumer is not authorised
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/offers:
+    get:
+      tags:
+        - offers
+      summary: Fetch the offers for the account specified by the account id.
+      operationId: findOffersByAccountId
+
+      description: |
+        ###### OFF-020-010
+
+        Retrieves the offers for account specified by the `accountId` parameter.
+
+        ## Optionality
+
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - name: o3-psu-identifier
+          in: header
+          schema:
+            type: string
+          required: true
+          description: A Base64 encoded representation of the psuIdentifier JSON object.
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+          example: abc-123
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffersResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+              ###### OFF-020-020
+              The account corresponding to the `accountId` query parameter does not exist or is under a bar.
+
+              ###### OFF-020-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+              ###### OFF-020-050
+              The ASPSP should fail the call if the `accountId` does not refer to an account that
+              is accessible by the PSU identified by the `o3-psu-identifier` header.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+              ###### OFF-020-060, OFF-020-070, OFF-020-080
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+              ###### OFF-020-090
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /beneficiaries:
+    get:
+      tags:
+        - beneficiaries
+      summary: Fetch beneficiaries
+      description: |
+
+        ###### BEN-010-010
+
+        The API must return all the beneficiaries specified by the `accountIds` query parameter.
+
+        ###### BEN-010-020
+
+        If the `accountsIds` query parameter is not specified, the API must return all the beneficiaries for
+        the PSU identified by the `o3-psu-identifier` header.
+
+        ###### BEN-010-140
+
+        If one or more specified accountIds does not exist or cannot be retrieved the call should continue to return other accounts.
+
+        ###### BEN-010-150
+
+        If no accounts are found, the call must return a success status code `200` with an empty `data` array.
+
+        ## Optionality
+        At least one of `/beneficiaries` or `/accounts/:accountId/beneficiaries` must be implemented.
+
+      operationId: findBeneficiaries
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BeneficiariesResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BEN-010-020
+              If the `accountsIds` query parameter is not specified.
+
+            - ###### BEN-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            - ###### BEN-010-040
+              The `o3-psu-identifier` is not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BEN-010-070, BEN-010-080, BEN-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### BEN-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/beneficiaries:
+    get:
+      tags:
+        - beneficiaries
+      summary: Fetch the beneficiaries specified by the account id
+
+      description: |
+        ###### BEN-020-010
+
+        Retrieves the beneficiaries specified by the `accountId` parameter.
+
+        ###### BEN-020-020
+
+        The account corresponding to the `accountId` query parameter does not exist or is under a bar
+
+        ## Optionality
+        At least one of `/beneficiaries` or `/accounts/:accountId/beneficiaries` must be implemented.
+
+      operationId: findBeneficiariesByAccountId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: Id of the account to be queried
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BeneficiariesResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BEN-020-020
+              If the `accountsId` query parameter is not specified.
+
+            - ###### BEN-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __should__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BEN-020-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+            - ###### BEN-020-050
+              Both the `accountId` query parameter and the `o3-psu-identifier` header parameter are not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BEN-020-060, BEN-020-070, BEN-020-080
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### BEN-020-100
+            The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /customer/beneficiaries:
+    get:
+      tags:
+        - beneficiaries
+      summary: Fetch the beneficiaries specified by the `o3-psu-identifier` header
+
+      description: |
+        ###### BEN-030-010
+
+        Retrieves the beneficiaries specified by the `o3-psu-identifier` header
+
+      operationId: findBeneficiariesByCustomerId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BeneficiariesResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BEN-030-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __should__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BEN-030-040
+              The ASPSP should fail the call if the `o3-psu-identifier` header is not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### BEN-030-070, BEN-030-080, BEN-030-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### BEN-030-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+      security:
+        - bearerAuth: []
+
+  /products:
+    get:
+      tags:
+        - products
+      summary: Fetch products.
+      description: |
+
+        The API must return all the products that are provided by the ASPSP.
+
+        If no products are found, the call must return a success status code `200` with an empty `data` array.
+
+        It should be noted that the TPP calling the standards based API may not do so under a consent. The PSU is not identifiable and the `o3-consent-id` and `o3-psu-identifier` headers should not be expected.
+
+        ## Optionality
+        This end-point must be implemented by ASPSPs that would like to expose APIs to the BOBF (Bahrain) standard.
+
+      operationId: findProducts
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        # - $ref: '#/components/parameters/consentId'
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            -  ###### PRD-010-040
+              The `o3-psu-identifier` header parameter is not specified.
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-010-070, PRD-010-080, PRD-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### PRD-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /products/{productId}:
+    get:
+      tags:
+        - products
+      summary: Fetch product details by product id. Currently used for CDR standards.
+      description: |-
+        Obtain detailed information on a single product offered openly to the market.
+
+        Obsolete versions: [v1](includes/obsolete/get-product-detail-v1.html) [v2](includes/obsolete/get-product-detail-v2.html) [v3](includes/obsolete/get-product-detail-v3.html)
+      operationId: getProductDetail
+      parameters:
+        - description: ID of the specific product requested
+          explode: false
+          in: path
+          name: productId
+          required: true
+          schema:
+            type: string
+          style: simple
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductsResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-020-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-020-070, PRD-020-080, PRD-020-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### PRD-020-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /statement/accounts:
+    get:
+      tags:
+        - statement
+      summary: Fetch statement accounts.
+      description: |
+
+        ###### STT-010-010
+
+        The API must return all the statements specified by the `:accountIds` query parameter.
+
+        ###### STT-010-020
+
+        If the `accountsIds` query parameter is not specified, the API must return all the statements for
+        the PSU identified by the `o3-psu-identifier` header.
+
+        ###### STT-010-030
+
+        If one or more specified accountIds does not exist or cannot be retrieved the call should continue to return other accounts.
+
+        ###### STT-010-040
+
+        If no accounts are found, the call must return a success status code `200` with an empty `data` array.
+
+      operationId: findStatement
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # query parameters
+        - name: accountIds
+          in: query
+          description: Comma separated ids of the accounts to be returned
+          schema:
+            type: string
+            minimum: 1
+          required: true
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-010-070, PRD-010-080, PRD-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### PRD-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/statements:
+    get:
+      tags:
+        - statement
+      summary: Fetch statement by accountId.
+      description: |
+        ###### STT-020-010
+
+        Retrieves the statements specified by the `accountId` parameter.
+
+      operationId: findStatementByAccountId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: accountId of the statement to be queried
+          required: true
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-010-070, PRD-010-080, PRD-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### PRD-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /accounts/{accountId}/statements/{statementId}:
+    get:
+      tags:
+        - statement
+      summary: Fetch statement by accountId.
+      description: |
+        ###### STT-030-010
+
+        Retrieves the statements specified by the `accountId` parameter.
+
+      operationId: findStatementByStatementId
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: accountId
+          in: path
+          description: accountId of the statement to be queried
+          required: true
+          schema:
+            type: string
+
+        - name: statementId
+          in: path
+          description: statementId of the statement to be queried
+          required: true
+          schema:
+            type: string
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementResponse"
+        "400":
+          description: |
+            The operation __must__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-010-030
+              The `o3-aspsp-id` header is missing or has an unexpected value
+
+            The operation __may__ be failed with a status of `400` under the following error conditions:
+
+            - ###### PRD-010-070, PRD-010-080, PRD-010-090
+              One or more of the mandatory header parameters is not specified or has an unexpected value
+              - `o3-api-uri`,
+              - `o3-api-operation`,
+              - `o3-ozone-interaction-id`
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+        "401":
+          description: |
+            The operation __must__ be failed with a status of `401` under the following error conditions:
+
+            - ###### PRD-010-100
+              The API consumer is not authorised.
+
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+components:
+  schemas:
+
+    NotifyGetRequest:
+      type: object
+      description: |
+
+        A consent in its current state.
+
+        If the consent has been authorised, then it can be expected that the ASPSP
+        would have patched in `accountIds` and `psuIdentifier` fields.
+
+        Additionally, the ASPSP may also patch in an arbitrary set of fields along with consent
+        in the `supplementaryInformation` field.
+
+      properties:
+        id:
+          type: string
+          description: |
+            A unique identifier for the consent in uuid-v4 format.
+
+            This is distinct from the ConsentId that is communicated back to PSUs and TPPs.
+
+        consentType:
+          $ref: "#/components/schemas/ConsentType"
+
+        status:
+          type: string
+
+        consentBody:
+          properties:
+            CreationDateTime:
+              type: string
+              format: date-time
+              description: An ISO date-time representing when the consent was created
+
+            StatusUpdateDateTime:
+              type: string
+              format: date-time
+              description: An ISO date-time representing when the consent status was last updated
+          required:
+            - CreationDateTime
+            - StatusUpdateDateTime
+          additionalProperties: true
+
+        tpp:
+          $ref: "#/components/schemas/TPP"
+
+        psuIdentifiers:
+          $ref: "#/components/schemas/PSUIdentifiers"
+
+        accountIds:
+          $ref: "#/components/schemas/AccountIds"
+
+      required:
+        - id
+        - consentBody
+        - consentType
+        - tpp
+        - status
+
+      additionalProperties: false
+
+    ConsentType:
+      type: string
+      description: |
+        The type of the consent that is being patched.
+
+    TPP:
+      type: object
+      description: |
+        The TPP record as held by Ozone.
+
+        If Ozone TPP Connect has been integrated into a directory, the `directoryRecord`
+        provides the TPP's directory record as held by Ozone.
+      properties:
+        clientId:
+          type: string
+        orgId:
+          type: string
+        softwareStatementId:
+          type: string
+        directoryRecord:
+          additionalProperties: true
+
+    PSUIdentifiers:
+      type: object
+      description: |
+        The PSU that is associated with this consent.
+
+        The `PSUIdentifiers` object may have artitrary custom fields that an ASPSP may use to
+        identify the PSU.
+
+        However, all `PSUIdentifiers` must have a mandatory `userId` field that provides a unique
+        user id for the PSU.
+
+        The consent is initially created without a PSU identified.
+
+        The value must be specified once the consent is authorised.
+
+      properties:
+        userId:
+          type: string
+
+      required:
+        - userId
+
+      additionalProperties: true
+
+    AccountIds:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      description: |-
+        An array of account ids associated with the consent. The array must be populated once consent has been authorised.
+        For payment consents, the array must always have one element - the debtor account from which the payment will be made
+        For CBPII consents, the array must always have one element - the account for which CoF requests will be answered
+        For AIS requests, the array may contain multiple values, representing each of the payment accounts for which an AIS service will be provided.
+
+    decryptData:
+      type: object
+      description: Pass the encrypted string
+      required:
+       - encryptedString
+      properties:
+        encryptedString:
+          type: string
+
+    #
+    # Schemas for Accounts
+    #
+    AccountsResponse:
+      type: object
+      example:
+        data:
+          - id: string
+            currency: GBP
+            status: Pending
+            servicer:
+              schemeName: string
+              identification: string
+            accountNumbers:
+              - name: string
+                schemeName: string
+                identification: string
+                secondaryIdentification: string
+            product:
+              id: string
+              productName: string
+              bundleName: string
+
+        meta: {}
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieAccount"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    AccountResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/ObieAccount"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieAccount:
+      type: object
+      description: |
+        A descriptor for an account.
+        This is a composite object that may be expanded in the future to support
+        additional account types for new API standards and account types.
+      properties:
+        id:
+          type: string
+        product:
+          $ref: "#/components/schemas/ObieProductIdentifier"
+        businessCustomer:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerIdentifier"
+        customers:
+          description: "This filed is required for OBIE"
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerIdentifier"
+          minimum: 1
+        status:
+          description: |
+            Specifies the status of account resource in code form.
+          type: string
+          enum:
+            - Deleted
+            - Disabled
+            - Enabled
+            - Pending
+            - ProForma
+        statusUpdateDateTime:
+          description: "Date and time at which the resource status was updated."
+          type: string
+          format: date-time
+        currency:
+          $ref: "#/components/schemas/TCurrency"
+        accountType:
+          description: |
+            * Specifies the type of account
+            * Business and Personal enums are applicable for 3.1.11 as well as 4.0
+          type: string
+          enum:
+            - Personal
+            - Business
+        accountSubType:
+          description: |
+            * Specifies the sub type of account (product family group) using ISO 20022 values.
+            * ChargeCard, CreditCard, CurrentAccount, EMoney, Loan, Mortgage, PrePaidCard, Savings enums are applicable for 3.1.11
+
+            * CACC, CARD, CASH, CHAR, CISH, COMM, CPAC, LLSV, LOAN, MGLD, MOMA, NREX, ODFT, ONDP, OTHR, SACC, SLRY, SVGS, TAXE, TRAN, TRAS, VACC, NFCA, MORT, WALT enums are applicable for version 4.0
+          type: string
+          enum:
+            - ChargeCard
+            - CreditCard
+            - CurrentAccount
+            - EMoney
+            - Loan
+            - Mortgage
+            # Upstream 2025.50 has a typo here ("PrePaidCardSavings"); the description above lists PrePaidCard and Savings.
+            - PrePaidCard
+            - Savings
+            - CACC
+            - CARD
+            - CASH
+            - CHAR
+            - CISH
+            - COMM
+            - CPAC
+            - LLSV
+            - LOAN
+            - MGLD
+            - MOMA
+            - NREX
+            - ODFT
+            - ONDP
+            - OTHR
+            - SACC
+            - SLRY
+            - SVGS
+            - TAXE
+            - TRAN
+            - TRAS
+            - VACC
+            - NFCA
+            - MORT
+            - WALT
+        description:
+          description: "Specifies the description of the account type."
+          type: string
+        nickName:
+          description: "The nickname of the account, assigned by the account owner in order to provide an additional means of identification of the account."
+          type: string
+        openingDate:
+          description: "Date on which the account and related basic services are effectively operational for the account owner"
+          type: string
+          format: date-time
+        maturityDate:
+          description: "Maturity date of the account"
+          type: string
+          format: date-time
+        switchStatus:
+          description: "Specifies the switch status for the account, in a coded form."
+          type: string
+          x-namespaced-enum:
+            - UK.CASS.NotSwitched
+            - UK.CASS.SwitchCompleted
+        accountNumbers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieAccountNumber1"
+          minimum: 1
+
+        statementFrequencyAndFormat:
+          type: array
+          items:
+            type: object
+            description: Frequency and format of statments for an account
+            properties:
+              frequency:
+                description: >-
+                  For a full description see `ExternalDateFrequency1Code`
+                  [here](https://github.com/OpenBankingUK/External_internal_CodeSets)
+                type: string
+                enum:
+                  - YEAR
+                  - DAIL
+                  - INDA
+                  - MNTH
+                  - QURT
+                  - MIAN
+                  - TEND
+                  - MOVE
+                  - WEEK
+              communicationMethod:
+                description: >-
+                  For a full description see `ExternalCommunicationFormat1Code`
+                  [here](https://github.com/OpenBankingUK/External_internal_CodeSets)
+                type: string
+                enum:
+                  - EMAL
+                  - FAXI
+                  - FILE
+                  - ONLI
+                  - POST
+              format:
+                description: >-
+                  For a full description see `ExternalDocumentFormat1Code`
+                  [here](https://github.com/OpenBankingUK/External_internal_CodeSets)
+                type: string
+                enum:
+                  - DPDF
+                  - DXML
+                  - SDHS
+                  - WORD
+                  - XSLT
+                  - DCSV
+              deliveryAdress:
+                $ref: '#/components/schemas/ObiePostalAddress'
+
+        servicer:
+          $ref: "#/components/schemas/ObieAgent"
+
+      required:
+        - id
+        - accountNumbers
+      additionalProperties: false
+
+    CustomersResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieCustomer"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    CustomerResponse:
+      type: object
+      description: |
+        A descriptor for customer.
+      properties:
+        data:
+          $ref: "#/components/schemas/ObieCustomer"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    Contact:
+      type: object
+      properties:
+        email:
+          type: string
+        phone:
+          type: string
+        mobile:
+          type: string
+
+    ContactExtendedObie:
+      allOf:
+        - $ref: "#/components/schemas/Contact"
+        - type: object
+          properties:
+            address:
+              type: array
+              items:
+                $ref: "#/components/schemas/ObiePostalAddress"
+
+    ObieProductIdentifier:
+      type: object
+      properties:
+        id:
+          description: Optional field.
+          type: string
+        productName:
+          description: Optional field.
+          type: string
+        bundleName:
+          description: Optional field to indicate if this account is part of a bundle that is providing additional benefit for to the customer
+          type: string
+
+    CustomerIdentifier:
+      type: object
+      properties:
+        id:
+          type: string
+        customerName:
+          type: string
+      required:
+        - id
+        - customerName
+
+    ObieCustomer:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          description: "A unique and immutable identifier used to identify the customer resource."
+        number:
+          type: string
+          description: "Number assigned by an agent to identify its customer."
+        customerType:
+          type: string
+          description: "The values should be either of Delegate, Joint or Sole"
+          enum:
+            - Delegate
+            - Joint
+            - Sole
+        customerName:
+          type: string
+          description: "Name by which a party is known and which is usually used to identify that party."
+        fullLegalName:
+          type: string
+          description: "Specifies a character string with a maximum length of 350 characters."
+        legalStructure:
+          description: Legal standing of the party.
+          type: string
+          x-namespaced-enum:
+            - UK.OB.CIC
+            - UK.OB.CIO
+            - UK.OB.Charity
+            - UK.OB.CoOp
+            - UK.OB.GeneralPartnership
+            - UK.OB.Individual
+            - UK.OB.LimitedLiabilityPartnership
+            - UK.OB.LimitedPartnership
+            - UK.OB.PrivateLimitedCompany
+            - UK.OB.PublicLimitedCompany
+            - UK.OB.ScottishLimitedPartnership
+            - UK.OB.Sole
+        lei:
+          $ref: "#/components/schemas/LEI"
+        beneficialOwnership:
+          type: boolean
+        accountRole:
+          type: string
+          description: "A party’s role with respect to the related account."
+          x-namespaced-enum:
+            - UK.OB.Administrator
+            - UK.OB.Beneficiary
+            - UK.OB.CustodianForMinor
+            - UK.OB.Granter
+            - UK.OB.LegalGuardian
+            - UK.OB.OtherParty
+            - UK.OB.PowerOfAttorney
+            - UK.OB.Principal
+            - UK.OB.Protector
+            - UK.OB.RegisteredShareholderName
+            - UK.OB.SecondaryOwner
+            - UK.OB.SeniorManagingOfficial
+            - UK.OB.Settlor
+            - UK.OB.SuccessorOnDeath
+        contact:
+          $ref: "#/components/schemas/ContactExtendedObie"
+        relationships:
+          $ref: '#/components/schemas/OBPartyRelationships1'
+
+    OBPartyRelationships1:
+      type: object
+      description: The Party's relationships with other resources.
+      properties:
+        account:
+          type: object
+          required:
+            - related
+            - id
+          description: "Relationship to the Account resource."
+          properties:
+            related:
+              description: "Absolute URI to the related resource."
+              type: string
+              format: uri
+            id:
+              description: "Unique identification as assigned by the ASPSP to uniquely identify the related resource."
+              type: string
+              minLength: 1
+              maxLength: 40
+
+    #
+    # Schemas related to Balances
+    #
+    BalancesResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieBalance"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieBalance:
+      type: object
+      description: |
+        A descriptor for Balance.
+      properties:
+        accountId:
+          type: string
+        creditDebitIndicator:
+          $ref: "#/components/schemas/BalanceCreditDebitEnum"
+        balanceType:
+          description: |
+            * ClosingAvailable, ClosingBooked, ClosingCleared, Expected, ForwardAvailable, Information, InterimAvailable, InterimBooked, InterimCleared, OpeningAvailable, OpeningBooked, OpeningCleared, PreviouslyClosedBooked and TotalBalance enums are applicable for version 3.1.11
+            * CLAV, CLBD, FWAV, INFO, ITAV, ITBD, OPAV, OPBD, PRCD, XPCD enums are applicable for version 4.0
+          type: string
+          enum:
+            - ClosingAvailable
+            - ClosingBooked
+            - ClosingCleared
+            - Expected
+            - ForwardAvailable
+            - Information
+            - InterimAvailable
+            - InterimBooked
+            - InterimCleared
+            - OpeningAvailable
+            - OpeningBooked
+            - OpeningCleared
+            - PreviouslyClosedBooked
+            - TotalBalance
+            - CLAV
+            - CLBD
+            - FWAV
+            - INFO
+            - ITAV
+            - ITBD
+            - OPAV
+            - OPBD
+            - PRCD
+            - XPCD
+        timestamp:
+          type: string
+          format: "date-time"
+        amount:
+          $ref: "#/components/schemas/AmountExtended"
+        creditLines:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreditLine"
+        localAmount:
+            $ref: "#/components/schemas/AmountExtended"
+      required:
+        - accountId
+        - balanceType
+        - amount
+
+    CreditLine:
+      type: object
+      properties:
+        included:
+          description: "This field is required for OBIE"
+          type: boolean
+        amount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        creditLineType:
+          type: string
+          description: For OBIE - The value should be either of Available, Credit, Emergency, Pre-Agreed, Temporary
+
+    #
+    # Schemas related to Transactions
+    #
+
+    TransactionResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/ObieTransaction"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    TransactionsResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieTransaction"
+        meta:
+          $ref: "#/components/schemas/PaginatedMeta"
+
+    ObieTransaction:
+      type: object
+      description: |
+        A descriptor for transaction.
+      properties:
+        accountId:
+          type: string
+        transactionId:
+          type: string
+        transactionReference:
+          description: "Unique reference for the transaction."
+          type: string
+        statementReference:
+          type: array
+          items:
+            type: string
+        creditDebitIndicator:
+          $ref: "#/components/schemas/CreditDebitEnum"
+        status:
+          description: |
+            * Booked, Pending and Rejected enums are applicable for version 3.1.11.
+            * BOOK, FUTR, INFO, PDNG are applicable for version 4.0.
+          type: string
+          enum:
+            - Booked
+            - Pending
+            - Rejected
+            - BOOK
+            - FUTR
+            - INFO
+            - PNDG
+        transactionMutability:
+          description: "Specifies the Mutability of the Transaction record."
+          type: string
+          enum:
+            - Mutable
+            - Immutable
+        bookingDateTime:
+          description: "This field is required for OBIE"
+          type: string
+          format: date-time
+        valueDateTime:
+          type: string
+          format: date-time
+        transactionInformation:
+          type: string
+        merchantAddress:
+          description: "Information that locates and identifies a specific address for a transaction entry, that is presented in free format text"
+          type: string
+        categoryPurposeCode:
+          $ref: '#/components/schemas/ExternalCategoryPurpose1Code'
+        paymentPurposeCode:
+          $ref: '#/components/schemas/OBPaymentPurposeCode'
+        amount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        chargeAmount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        currencyExchange:
+          $ref: "#/components/schemas/CurrencyExchange"
+        bankTransactionCode:
+          $ref: "#/components/schemas/BankTransactionCode"
+        proprietaryBankTransactionCode:
+          $ref: "#/components/schemas/ProprietoryBankTransactionCode"
+        extendedProprietaryBankTransactionCodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExtendedProprietaryBankTransactionCode"
+        balance:
+          $ref: "#/components/schemas/TransactionBalance"
+        merchantDetails:
+          $ref: "#/components/schemas/MerchantDetails"
+        creditorAgent:
+          $ref: "#/components/schemas/ObieAgentExtended"
+        creditorAccount:
+          $ref: "#/components/schemas/ObieAccountNumber2"
+        debtorAgent:
+          $ref: "#/components/schemas/ObieAgentExtended"
+        debtorAccount:
+          $ref: "#/components/schemas/ObieAccountNumber2"
+        cardInstrument:
+          $ref: "#/components/schemas/CardInstrument"
+        supplementaryData:
+          type: object
+        ultimateCreditor:
+          $ref: "#/components/schemas/ObieAgentExtended"
+        ultimateDebtor:
+          $ref: "#/components/schemas/ObieAgentExtended"
+
+    CardInstrument:
+      type: object
+      properties:
+        cardSchemeName:
+          description: For OBIE the value should be either of AmericanExpress, Diners, Discover, MasterCard, VISA
+          type: string
+        authorizationType:
+          description: For OBIE the value should be either of ConsumerDevice, Contactless, None, PIN
+          type: string
+        name:
+          type: string
+        identification:
+          type: string
+      required:
+        - cardSchemeName
+
+    OBPaymentPurposeCode:
+      title: "OBPaymentPurposeCode:"
+      description: |
+        A Category code, related to the type of services or goods that corresponds to the underlying purpose of the payment.
+        The Purpose Codes can be based on either:
+        * The SARIE IPS Message Implementation Guide - Section 21.4 - Category Purpose Codes
+        * The ISO20022 External code sets
+
+        For OBIE - the values should be
+        [ BKDF, BKFE, BKFM, BKIP, BKPP, CBLK, CDCB, CDCD, CDCS, CDDP, CDOC, CDQC, ETUP, FCOL, MTUP, ACCT, CASH, COLL, CSDB, DEPT, INTC, LIMA, NETT, BFWD, CCIR, CCPC, CCPM, CCSM, CRDS, CRPR, CRSP, CRTL, EQPT, EQUS, EXPT, EXTD, FIXI, FWBC, FWCC, FWSB, FWSC, MARG, MBSB, MBSC, MGCC, MGSC, OCCC, OPBC, OPCC, OPSB, OPSC, OPTN, OTCD, REPO, RPBC, RPCC, RPSB, RPSC, RVPO, SBSC, SCIE, SCIR, SCRP, SHBC, SHCC, SHSL, SLEB, SLOA, SWBC, SWCC, SWPT, SWSB, SWSC, TBAS, TBBC, TBCC, TRCP, AGRT, AREN, BEXP, BOCE, COMC, CPYR, GDDS, GDSV, GSCB, LICF, MP2B, POPE, ROYA, SCVE, SERV, SUBS, SUPP, TRAD, CHAR, COMT, MP2P, ECPG, ECPR, ECPU, EPAY, CLPR, COMP, DBTC, GOVI, HLRP, HLST, INPC, INPR, INSC, INSU, INTE, LBRI, LIFI, LOAN, LOAR, PENO, PPTI, RELG, RINP, TRFD, FORW, FXNT, ADMG, ADVA, BCDM, BCFG, BLDM, BNET, CBFF, CBFR, CCRD, CDBL, CFEE, CGDD, CORT, COST, CPKC, DCRD, DSMT, DVPM, EDUC, FACT, FAND, FCPM, FEES, GOVT, ICCP, IDCP, IHRP, INSM, IVPT, MCDM, MCFG, MSVC, NOWS, OCDM, OCFG, OFEE, OTHR, PADD, PTSP, RCKE, RCPT, REBT, REFU, RENT, REOD, RIMB, RPNT, RRBN, RVPM, SLPI, SPLT, STDY, TBAN, TBIL, TCSC, TELI, TMPG, TPRI, TPRP, TRNC, TRVC, WEBI, ANNI, CAFI, CFDI, CMDT, DERI, DIVD, FREX, HEDG, INVS, PRME, SAVG, SECU, SEPI, TREA, UNIT, FNET, FUTR, ANTS, CVCF, DMEQ, DNTS, HLTC, HLTI, HSPC, ICRF, LTCF, MAFC, MARF, MDCS, VIEW, CDEP, SWFP, SWPP, SWRS, SWUF, ADCS, AEMP, ALLW, ALMY, BBSC, BECH, BENE, BONU, CCHD, COMM, CSLP, GFRP, GVEA, GVEB, GVEC, GVED, GWLT, HREC, PAYR, PEFC, PENS, PRCP, RHBS, SALA, SSBE, LBIN, LCOL, LFEE, LMEQ, LMFI, LMRK, LREB, LREV, LSFL, ESTX, FWLV, GSTX, HSTX, INTX, NITX, PTXP, RDTX, TAXS, VATX, WHLD, TAXR, B112, BR12, TLRF, TLRR, AIRB, BUSB, FERB, RLWY, TRPT, CBTV, ELEC, ENRG, GASB, NWCH, NWCM, OTLC, PHON, UBIL, WTER ]
+
+      type: "string"
+      minLength: 1
+      maxLength: 4
+      pattern: "^[A-Z]{3,4}$"
+
+    CommonPostalAddress:
+      type: object
+      properties:
+        addressType:
+          type: string
+          description: |
+            * For Ksa Version 2 enums should be KSAOB.Business, KSAOB.Correspondence, KSAOB.Residential.
+            * For OBIE, Business, Correspondence, DeliveryTo, MailTo, POBox, Postal, Residential, Statement values are applicable for version 3.1.11
+            * For OBIE, BIZZ, DLVY, MLTO, PBOX, ADDR, HOME, CORR, STAT values are applicable for version 4.0
+        department:
+          type: string
+        subDepartment:
+          type: string
+        streetName:
+          type: string
+          description: Identifies the street name or road.
+        buildingNumber:
+          type: string
+          description: Identifies the building number.
+        postCode:
+          type: string
+          description: Identifies the postal code; a unique code assigned to a specific geographic area for efficient mail sorting and delivery purposes.
+        townName:
+          type: string
+        countrySubDivision:
+          type: string
+        country:
+          type: string
+          description: Indicates the country code in which the address is located (References ISO 3166-1 alpha-2).
+          pattern: ^[A-Z]{2,2}$
+        addressLine:
+          type: array
+          items:
+            type: string
+            minItems: 0
+            maxItems: 7
+        unitNumber:
+          type: string
+          description: Identifies the unit or apartment number.
+        floorNumber:
+          type: string
+          description: Identifies the building floor number.
+        poBox:
+          type: string
+          description: Identifies the POBox.
+        district:
+          type: string
+          description: Identifies the district of a city.
+
+    ObiePostalAddress:
+      allOf:
+        - $ref: "#/components/schemas/CommonPostalAddress"
+        - type: object
+          properties:
+            buildingName:
+              description: Name of a referenced building.
+              type: string
+            room:
+              description: "Information that locates and identifies a room to form part of an address"
+              type: string
+            townLocationName:
+              description: "Name of a built-up area, with defined boundaries, and a local government."
+              type: string
+            careOf:
+              description: "The 'care of' address is used whenever sending mail to a person or organisation who does not actually live or work at the address. They will receive the mail for the individual."
+              type: string
+              minLength: 1
+              maxLength: 140
+
+    MerchantDetails:
+      type: object
+      properties:
+        merchantName:
+          type: string
+        merchantCategoryCode:
+          type: string
+
+    TransactionBalance:
+      type: object
+      properties:
+        amount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        creditDebitIndicator:
+          $ref: "#/components/schemas/CreditDebitEnum"
+        balanceType:
+          description: |
+            * ClosingAvailable, ClosingBooked, ClosingCleared, Expected, ForwardAvailable, Information, InterimAvailable, InterimBooked, InterimCleared, OpeningAvailable, OpeningBooked, OpeningCleared, PreviouslyClosedBooked and TotalBalance enums are applicable for version 3.1.11
+            * CLAV, CLBD, FWAV, INFO, ITAV, ITBD, OPAV, OPBD, PRCD, XPCD enums are applicable for version 4.0
+          type: string
+      required:
+        - amount
+        - creditDebitIndicator
+        - balanceType
+
+    ProprietoryBankTransactionCode:
+      type: object
+      properties:
+        code:
+          type: string
+        issuer:
+          type: string
+      required:
+        - code
+
+    BankTransactionCode:
+      type: object
+      description: |
+        subCode is mandatory in other APIs sets like OBIE
+      properties:
+        code:
+          type: string
+        subCode:
+          type: string
+      required:
+        - code
+
+    CurrencyExchange:
+      type: object
+      properties:
+        sourceCurrency:
+          $ref: "#/components/schemas/TCurrency"
+        targetCurrency:
+          $ref: "#/components/schemas/TCurrency"
+        unitCurrency:
+          $ref: "#/components/schemas/TCurrency"
+        exchangeRate:
+          type: string
+        contractIdentification:
+          type: string
+        quotationDate:
+          type: string
+          format: date-time
+        instructedAmount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+      required:
+        - sourceCurrency
+        - exchangeRate
+
+    OBActiveOrHistoricCurrencyAndAmount_8:
+      type: "object"
+      required:
+        - "amount"
+        - "currency"
+      properties:
+        amount:
+          $ref: "#/components/schemas/OBActiveCurrencyAndAmount_SimpleType"
+        currency:
+          $ref: "#/components/schemas/ActiveOrHistoricCurrencyCode_1"
+    ActiveOrHistoricCurrencyCode_1:
+      description: "A 3 character alphabetic code allocated to a currency under an international currency identification scheme, as described in the latest edition of the international standard ISO 4217 'Codes for the representation of currencies and funds'."
+      type: "string"
+      pattern: "^[A-Z]{3,3}$"
+      example: "SAR"
+    OBActiveCurrencyAndAmount_SimpleType:
+      description: "A number of monetary units specified in an active currency where the unit of currency is explicit and compliant with ISO 4217."
+      type: "string"
+      pattern: "^\\d{1,13}$|^\\d{1,13}\\.\\d{1,5}$"
+
+    ExternalCategoryPurpose1Code:
+      description: >-
+        Enumeration of codes that outlines the type of purpose behind a
+        transaction, payment or risk.
+         For all enum values see `ExternalCategoryPurpose1Code` [here](https://github.com/OpenBankingUK/External_Internal_CodeSets)
+      type: string
+      enum:
+        - BONU
+        - CASH
+        - CBLK
+        - CCRD
+        - CGWV
+        - CIPC
+        - CONC
+        - CORT
+        - DCRD
+        - DIVI
+        - DVPM
+        - EPAY
+        - FCDT
+        - FCIN
+        - FCOL
+        - GOVT
+        - GP2P
+        - HEDG
+        - ICCP
+        - IDCP
+        - INTC
+        - INTE
+        - LBOX
+        - LOAN
+        - MP2B
+        - MP2P
+        - OTHR
+        - PENS
+        - RPRE
+        - RRCT
+        - RVPM
+        - SALA
+        - SECU
+        - SSBE
+        - SUPP
+        - SWEP
+        - TAXS
+        - TOPG
+        - TRAD
+        - TREA
+        - VATX
+        - VOST
+        - WHLD
+        - ZABA
+
+    ExtendedProprietaryBankTransactionCode:
+      allOf:
+        - $ref: "#/components/schemas/ProprietoryBankTransactionCode"
+        - type: object
+          properties:
+            description:
+              description: "Description of the code and its usage on the ASPSP channel"
+              type: string
+
+    ObieAgent:
+      type: object
+      properties:
+        schemeName:
+          description: "Name of the identification scheme, in a coded form as published in an external list. The value should be UK.OB.BICFI"
+          type: string
+        identification:
+          description: "Unique and unambiguous identification of the servicing institution."
+          type: string
+        name:
+          description: |
+            * Name by which an agent is known and which is usually used to identify that agent.
+            * Only applicable for version 4.0
+          type: string
+
+    ObieAgentExtended:
+      allOf:
+        - $ref: "#/components/schemas/ObieAgent"
+        - type: object
+          properties:
+            postalAddress:
+              $ref: "#/components/schemas/ObiePostalAddress"
+            lei:
+              $ref: "#/components/schemas/LEI"
+
+    ObieAccountNumber:
+      type: object
+      properties:
+        schemeName:
+          description: "Name of the identification scheme, in a coded form as published in an external list."
+          type: string
+          x-namespaced-enum:
+            - UK.OBIE.BBAN
+            - UK.OBIE.IBAN
+            - UK.OBIE.PAN
+            - UK.OBIE.Paym
+            - UK.OBIE.SortCodeAccountNumber
+            - UK.OBIE.Wallet
+        identification:
+          description: "Unique and unambiguous identification of the servicing institution."
+          type: string
+        name:
+          description: "Name by which an agent is known and which is usually used to identify that agent."
+          type: string
+        secondaryIdentification:
+          description: "This is secondary identification of the account, as assigned by the account servicing institution."
+          type: string
+
+    ObieAccountNumber1:
+      allOf:
+        - $ref: "#/components/schemas/ObieAccountNumber"
+        - type: object
+          properties:
+            lei:
+              $ref: "#/components/schemas/LEI"
+
+    ObieAccountNumber2:
+      allOf:
+        - $ref: "#/components/schemas/ObieAccountNumber"
+        - type: object
+          properties:
+            proxy:
+              $ref: "#/components/schemas/Proxy"
+
+    Proxy:
+      description: >-
+        Specifies an alternate assumed name for the identification of the
+        account.
+        It is applicable for version 4.0
+      type: object
+      required:
+        - identification
+        - code
+      properties:
+        identification:
+          description: "Identification used to indicate the account identification under another specified name"
+          type: string
+          minLength: 1
+          maxLength: 2048
+        code:
+          $ref: '#/components/schemas/OBExternalProxyAccountType1Code'
+        type:
+          type: string
+          description: "Type of the proxy identification."
+          minLength: 1
+          maxLength: 35
+
+    OBExternalProxyAccountType1Code:
+      description: >-
+        Specifies the external proxy account type code, as published in the
+        proxy account type external code set.<br> For more information and a
+        full list of values see `ExternalProxyAccountType1Code`
+        [here](https://github.com/OpenBankingUK/External_Internal_CodeSets)
+      type: string
+      enum:
+        - TELE
+        - EMAL
+        - DNAM
+        - CINC
+        - COTX
+        - COID
+        - CUST
+        - DRLC
+        - EIDN
+        - EWAL
+        - PVTX
+        - LEIC
+        - MBNO
+        - NIDN
+        - CCPT
+        - SHID
+        - SOSE
+        - TOKN
+        - UBIL
+        - VIPN
+        - BIID
+
+    #
+    # Schemas related to Direct Debits
+    #
+
+    DirectDebitsResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieDirectDebit"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieDirectDebitStatusEnum:
+      description: |
+        * Active and Inactive enums are applicable for version 3.1.11
+        * ACTV, CANC, EXPI, SUSP enums are applicable for version 4.0
+      type: string
+      enum:
+        - Active
+        - Inactive
+        - ACTV
+        - CANC
+        - EXPI
+        - SUSP
+
+    ObieDirectDebit:
+      type: object
+      description: |
+        A descriptor for direct debit.
+      properties:
+        accountId:
+          type: string
+        directDebitId:
+          type: string
+        directDebitStatusCode:
+          $ref: "#/components/schemas/ObieDirectDebitStatusEnum"
+        name:
+          type: string
+        previousPaymentDateTime:
+          type: string
+          format: date-time
+        previousPaymentAmount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        mandateIdentification:
+          description: "Unique identification, as assigned by the creditor, to unambiguously identify the mandate. This is used for OBIE older versions except 4.0"
+          type: string
+        mandateRelatedInformation:
+          $ref: "#/components/schemas/OBMandateRelatedInformation1"
+
+    OBMandateRelatedInformation1:
+      type: object
+      description: "Provides further details of the mandate signed between the creditor  and the debtor."
+      properties:
+        mandateIdentification:
+          description: "Unique identification, as assigned by the creditor, to unambiguously identify the mandate."
+          type: string
+        classification:
+          description: Type of mandate instruction.
+          type: string
+          enum:
+            - FIXE
+            - USGB
+            - VARI
+        categoryPurposeCode:
+          $ref: '#/components/schemas/ExternalCategoryPurpose1Code'
+        firstPaymentDateTime:
+          description: "The date on which the first payment for a recurrent credit transfer will be made."
+          type: string
+          format: date-time
+        recurringPaymentDateTime:
+          description: "The date on which the first recurring payment for a Standing Order schedule will be made."
+          type: string
+          format: date-time
+        finalPaymentDateTime:
+          description: "The date on which the final payment for a recurrent credit transfer will be made."
+          type: string
+          format: date-time
+        frequency:
+          $ref: '#/components/schemas/OBFrequency6'
+        reason:
+          description: "Reason for the setup of the credit transfer mandate."
+          type: string
+          maxLength: 256
+          minLength: 1
+
+    ObieRemittanceInformation:
+      type: object
+      description: >-
+        Information supplied to enable the matching of an entry with the items
+        that the transfer is intended to settle, such as commercial invoices in
+        an accounts' receivable system
+      properties:
+        structured:
+          type: array
+          items:
+            $ref: '#/components/schemas/OBRemittanceInformationStructured'
+        unstructured:
+          type: array
+          description: >-
+            Information supplied to enable the matching/reconciliation of an
+            entry with the items that the payment is intended to settle, such as
+            commercial invoices in an accounts' receivable system, in an
+            unstructured form.
+          items:
+            type: string
+            maxLength: 140
+            minLength: 1
+
+    OBRemittanceInformationStructured:
+      type: object
+      properties:
+        referredDocumentInformation:
+          type: array
+          items:
+            $ref: '#/components/schemas/OBReferredDocumentInformation'
+        referredDocumentAmount:
+          description: 'Provides details on the amounts of the referred document.'
+          type: string
+        creditorReferenceInformation:
+          description: 'Reference information provided by the creditor to allow the identification of the underlying documents.'
+          type: object
+          properties:
+            code:
+              $ref: '#/components/schemas/ExternalCreditorReferenceType1Code'
+            issuer:
+              description: 'Entity that assigns the identification.'
+              type: string
+              minLength: 1
+              maxLength: 35
+            reference:
+              description: 'Unique reference, as assigned by the creditor, to unambiguously refer to the payment transaction.'
+              type: string
+              minLength: 1
+              maxLength: 35
+        invoicer:
+          $ref: '#/components/schemas/Identification_3'
+        invoicee:
+          $ref: '#/components/schemas/Identification_4'
+        taxRemittance:
+          description: 'Provides remittance information about a payment made for tax-related purposes.'
+          type: string
+          maxLength: 140
+          minLength: 1
+        additionalRemittanceInformation:
+          description: 'Additional information, in free text form, to complement the structured remittance information.'
+          type: array
+          items:
+            type: string
+            maxLength: 140
+            minLength: 1
+          maxItems: 3
+    OBReferredDocumentInformation:
+      type: object
+      properties:
+        code:
+          $ref: '#/components/schemas/ExternalDocumentType1Code'
+        issuer:
+          description: 'dentification of the issuer of the reference document type.'
+          type: string
+          maxLength: 140
+          minLength: 1
+        number:
+          description: 'Identification of the type specified for the referred document line.'
+          type: string
+          maxLength: 35
+          minLength: 1
+        relatedDate:
+          description: 'Date associated with the referred document line.'
+          type: string
+          format: date-time
+        lineDetails:
+          description: 'Set of elements used to provide the content of the referred document line.'
+          type: array
+          items:
+            type: string
+
+    Identification_3:
+      description: >-
+        Identification of the organisation issuing the invoice, when it is different from the creditor or ultimate creditor
+      type: string
+      example: '80200112344562'
+      minLength: 1
+      maxLength: 256
+    Identification_4:
+      description: >-
+        dentification of the party to whom an invoice is issued, when it is different from the debtor or ultimate debtor.
+      type: string
+      example: '80200112344562'
+      minLength: 1
+      maxLength: 256
+
+    ExternalDocumentType1Code:
+      type: string
+      minLength: 1
+      maxLength: 4
+      description: >-
+        Specifies the document type as published in an external document type
+        code list. For more information see `ExternalDocumentType1Code` in *ISO_External_CodeSet*
+        [here](https://github.com/OpenBankingUK/External_Internal_CodeSets)
+      enum:
+        - CINV
+        - CNFA
+        - CONT
+        - CREN
+        - DEBN
+        - DISP
+        - DNFA
+        - HIRI
+        - INVS
+        - MSIN
+        - PROF
+        - PUOR
+        - QUOT
+        - SBIN
+        - SPRR
+        - TISH
+
+    ExternalCreditorReferenceType1Code:
+      type: string
+      minLength: 1
+      maxLength: 4
+      description: "Specifies the type of creditor reference as published in an external creditor reference type code set. For more information see `ExternalCreditorReferenceType1Code` in *ISO_External_CodeSet* [here](https://github.com/OpenBankingUK/External_Internal_CodeSets)"
+      enum:
+        - DISP
+        - FXDR
+        - PUOR
+        - RPIN
+        - RADM
+        - SCOR
+
+    OBFrequency6:
+      description: "Regularity with which credit transfer instructions are to be created and processed"
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          description: '`OBFrequency6Code` on External Codeset Repo'
+          type: string
+          enum:
+            - ADHO
+            - YEAR
+            - DAIL
+            - FRTN
+            - INDA
+            - MNTH
+            - QURT
+            - MIAN
+            - WEEK
+        countPerPeriod:
+          description: "Number of instructions to be created and processed during the specified period."
+          type: string
+        pointInTime:
+          description: " Exact2NumericText - Further information on the exact point in time the event should take place"
+          type: string
+          maxLength: 2
+
+    #
+    # Schemas related to Scheduled Payments
+    #
+
+    ScheduledPaymentsResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieScheduledPayment"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieScheduledPayment:
+      type: object
+      description: |
+         A descriptor for scheduled payment.
+      properties:
+        accountId:
+          type: string
+        scheduledPaymentId:
+          type: string
+        scheduledPaymentDateTime:
+          type: string
+          format: date-time
+        scheduledType:
+          type: string
+          description: "The value should be either Arrival or Execution."
+          enum:
+            - Arrival
+            - Execution
+        reference:
+          type: string
+        debtorReference:
+          type: string
+        instructedAmount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        creditorAgent:
+          $ref: "#/components/schemas/ObieAgentExtended"
+        creditorAccount:
+          $ref: "#/components/schemas/ObieAccountNumber2"
+
+    #
+    # Schemas related to Standing Orders
+    #
+
+    StandingOrdersResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieStandingOrder"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieStandingOrder:
+      type: object
+      description: |
+        A descriptor for standing order.
+      properties:
+        accountId:
+          type: string
+        standingOrderId:
+          type: string
+        standingOrderStatusCode:
+          description: |
+            * Active and Inactive enums are applicable for version 3.1.11
+            * ACTV, CANC, EXPI, SUSP enums are applicable for version 4.0
+          type: string
+          enum:
+            - Active
+            - Inactive
+            - ACTV
+            - CANC
+            - EXPI
+            - SUSP
+        nextPaymentDateTime:
+          type: string
+          format: date-time
+        lastPaymentDateTime:
+          type: string
+          format: date-time
+        mandateRelatedInformation:
+          $ref: "#/components/schemas/OBMandateRelatedInformation1"
+        firstPaymentAmount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        nextPaymentAmount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        lastPaymentAmount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        finalPaymentAmount:
+          $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        creditorAgent:
+          $ref: "#/components/schemas/ObieAgentExtended"
+        creditorAccount:
+          $ref: "#/components/schemas/ObieAccountNumber2"
+        supplementaryData:
+          description: "Additional information that can not be captured in the structured fields and/or any other specific block."
+          type: object
+        remittanceInformation:
+            $ref: "#/components/schemas/ObieRemittanceInformation"
+
+    #
+    # Schemas related to Offers
+    #
+    OffersResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieOffer"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieOffer:
+      type: object
+      description: |
+        A descriptor for offer.
+      properties:
+        accountId:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Amount"
+        description:
+          type: string
+        endDateTime:
+          type: string
+          format: date-time
+        fee:
+          $ref: "#/components/schemas/Amount"
+        offerid:
+          type: string
+        offerType:
+          type: string
+        rate:
+          type: string
+        startDateTime:
+          type: string
+          format: date-time
+        term:
+          type: string
+        url:
+          type: string
+        value:
+          type: string
+      required:
+        - accountId
+
+    #
+    # Schemas related to Products
+    #
+    ProductsResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieProduct"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieProduct:
+      type: object
+      description: |
+        A descriptor for an product.
+        This is a composite object that may be expanded in the future to support
+        additional account types for new API standards and product types.
+      properties:
+        Type:
+          type: string
+          enum:
+            - ObieProduct
+        ProductName:
+          description: The name of the Product used for marketing purposes from a customer perspective. I.e. what the customer would recognise.
+          type: string
+          minLength: 1
+          maxLength: 350
+        ProductId:
+          description: The unique ID that has been internally assigned by the financial institution to each of the current account banking products they market to their retail and/or small to medium enterprise (SME) customers.
+          type: string
+          minLength: 1
+          maxLength: 40
+        AccountId:
+          description: A unique and immutable identifier used to identify the account resource. This identifier has no meaning to the account owner.
+          type: string
+          minLength: 1
+          maxLength: 40
+        SecondaryProductId:
+          description: Any secondary Identification which  supports Product Identifier to uniquely identify the current account banking products.
+          type: string
+          minLength: 1
+          maxLength: 70
+        ProductType:
+          description: "Product type : Personal Current Account, Business Current Account"
+          type: string
+          enum:
+            - BusinessCurrentAccount
+            - CommercialCreditCard
+            - Other
+            - PersonalCurrentAccount
+            - SMELoan
+        MarketingStateId:
+          description: Unique and unambiguous identification of a  Product Marketing State.
+          type: string
+          minLength: 1
+          maxLength: 35
+        OtherProductType:
+          type: object
+        BCA:
+          type: object
+        PCA:
+          type: object
+      additionalProperties: true
+
+    #
+    # Schemas related to Statements
+    #
+    StatementResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieStatement"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieStatement:
+      type: object
+      description: |
+        A descriptor for statement.
+      properties:
+        accountId:
+          type: string
+        statementId:
+          type: string
+        statementReference:
+          type: string
+        statementType:
+          type: string
+        startDateTime:
+          type: string
+          format: date-time
+        endDateTime:
+          type: string
+          format: date-time
+        creationDateTime:
+          type: string
+          format: date-time
+        statementDescription:
+          type: array
+          items:
+            type: string
+        statementBenefit:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementBenefit"
+        statementFee:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementFeeIntereset"
+        statementInterest:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementFeeIntereset"
+        statementAmount:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementAmount"
+        statementDateTime:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementDateTime"
+        statementRate:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementRate"
+        statementValue:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementValue"
+        totalValue:
+          $ref: "#/components/schemas/Amount"
+
+      required:
+        - accountId
+        - creationDateTime
+        - statementType
+        - startDateTime
+        - endDateTime
+
+    StatementBenefit:
+      type: object
+      properties:
+        amount:
+          $ref: "#/components/schemas/Amount"
+        benefitType:
+          type: string
+      required:
+        - benefitType
+        - amount
+
+    StatementFeeIntereset:
+      type: object
+      properties:
+        amount:
+          $ref: "#/components/schemas/Amount"
+        creditDebitIndicator:
+          $ref: "#/components/schemas/CreditDebitEnum"
+        description:
+          type: string
+        frequency:
+          type: string
+        rate:
+          type: string
+        rateType:
+          type: string
+        type:
+          type: string
+      required:
+        - creditDebitIndicator
+        - type
+        - amount
+
+    StatementAmount:
+      type: object
+      properties:
+        amount:
+          $ref: "#/components/schemas/Amount"
+        localAmount:
+          $ref: "#/components/schemas/Amount"
+        creditDebitIndicator:
+          $ref: "#/components/schemas/CreditDebitEnum"
+        type:
+          type: string
+      required:
+        - creditDebitIndicator
+        - type
+        - amount
+
+    StatementDateTime:
+      type: object
+      properties:
+        dateTime:
+          type: string
+          format: date-time
+        type:
+          type: string
+      required:
+        - dateTime
+        - type
+
+    StatementValue:
+      type: object
+      properties:
+        type:
+          type: string
+        value:
+          type: string
+      required:
+        - value
+        - type
+
+    StatementRate:
+      type: object
+      properties:
+        type:
+          type: string
+        rate:
+          type: string
+      required:
+        - rate
+        - type
+
+    TransactionByStatementId:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieTransaction"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    #
+    # Common types
+    #
+
+    BeneficiariesResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObieBeneficiary"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObieBeneficiary:
+      type: object
+      description: |
+        A descriptor for beneficiary.
+      properties:
+        accountId:
+          type: string
+        beneficiaryId:
+          type: string
+        beneficiaryType:
+          type: string
+          description: "The value should be either of Trusted and Ordinary"
+          enum:
+            - Trusted
+            - Ordinary
+        reference:
+          type: string
+        servicer:
+          $ref: "#/components/schemas/ObieAgentExtended"
+        creditorAccount:
+          $ref: "#/components/schemas/ObieAccountNumber2"
+        supplementaryData:
+          type: object
+
+    TCurrency:
+      type: string
+      pattern: "^[A-Z]{3,3}$"
+
+    LEI:
+      description: >-
+        Only used for OBIE. Legal entity identification as an alternate identification for a party.
+        Legal Entity Identifier is a code allocated to a party as described in
+        ISO 17442 "Financial Services - Legal Entity Identifier (LEI)".
+        LEI is only applicable for version 4.0
+      type: string
+      pattern: ^[0-9]{4}[0]{2}[A-Z0-9]{12}[0-9]{2}
+
+    CreditDebitEnum:
+      type: string
+      description: This field is required for OBIE
+        "Credit" if it is incoming transaction / adding money to account
+        "Debit" if it is outgoing transaction / paying someone else
+      enum:
+        - Credit
+        - Debit
+
+    BalanceCreditDebitEnum:
+      type: string
+      description: |
+        Indicates whether the balance is a credit or a debit balance.
+        Usage: A zero balance is considered to be a credit balance.
+      enum:
+        - Credit
+        - Debit
+
+    Amount:
+      type: object
+      description: |
+        This is mandatory in OBIE
+      properties:
+        amount:
+          type: string
+          pattern: '^\d{1,13}$|^\d{1,13}.\d{1,5}$'
+        currency:
+          $ref: "#/components/schemas/TCurrency"
+        chargeIncluded:
+          type: "boolean"
+
+      required:
+        - amount
+        - currency
+
+    AmountExtended:
+      allOf:
+        - $ref: "#/components/schemas/OBActiveOrHistoricCurrencyAndAmount_8"
+        - type: object
+          properties:
+            subType:
+              description: |
+                * The amount in the domestic or base accounting currency.
+                * The values should be BaseCurrency or LocalCurrency otherwise Default is BaseCurrency (BCUR) if not specified.
+                * BaseCurrency and LocalCurrency enums are applicable for version 3.1.11 and BCUR and LCUR enums are applocable for version 4.0
+              type: string
+              enum:
+                - BaseCurrency
+                - LocalCurrency
+                - BCUR
+                - LCUR
+
+    Meta:
+      type: object
+      properties:
+        totalPages:
+          type: number
+          description: |
+            The number of expected pages for the query.
+
+        totalRecords:
+          type: number
+          description: |
+            The total number of records in the full set.
+
+    PaginatedMeta:
+      type: object
+      properties:
+        paginated:
+          type: boolean
+          description: |
+            `true` if the response is paginated.
+
+            `false` if the response returns all matching data elements.
+
+            If not specified, a non-paginated response is assumed.
+
+        totalPages:
+          type: number
+          description: |
+            The number of expected pages for the query.
+
+        totalRecords:
+          type: number
+          description: |
+            The total number of records in the full set.
+
+    Error:
+      type: object
+      properties:
+        errorCode:
+          type: string
+          description: Error code identifying the problem occured
+        errorMessage:
+          type: string
+          description: Message describing what problem has occured
+        propagateError:
+          type: boolean
+          description: optional field if error needs to be propagated
+
+
+  parameters:
+    aspspId:
+      name: o3-aspsp-id
+      in: header
+      schema:
+        type: string
+      required: true
+      description: Identifier for the ASPSP that the request is targetted to
+
+    callerOrgId:
+      name: o3-caller-org-id
+      in: header
+      schema:
+        type: string
+      description: An identifier for the organization calling the API
+
+    callerClientId:
+      name: o3-caller-client-id
+      in: header
+      schema:
+        type: string
+      description: An identifier for the OIDC clientId calling the API
+
+    callerSoftwareStatementId:
+      name: o3-caller-software-statement-id
+      in: header
+      schema:
+        type: string
+      description: An identifier for the software statement calling the API
+
+    apiUri:
+      name: o3-api-uri
+      in: header
+      schema:
+        type: string
+      required: true
+      description: The parameterised URL of the API being called by the caller
+
+    apiOperation:
+      name: o3-api-operation
+      in: header
+      schema:
+        type: string
+      required: true
+      description: The API operation carried out by the caller (e.g. GET, POST, PUT, DELETE, PATCH)
+
+    consentId:
+      name: o3-consent-id
+      in: header
+      schema:
+        type: string
+      description: The consentId for which this call is being made
+
+    callerInteractionId:
+      name: o3-caller-interaction-id
+      in: header
+      schema:
+        type: string
+      description: The interaction ID passed in by the caller, if any
+
+    ozoneInteractionId:
+      name: o3-ozone-interaction-id
+      in: header
+      schema:
+        type: string
+      required: true
+      description: An interaction ID generated by Ozone if the caller did not send in one. If the callerInteractionId is specified, this takes the same value.
+
+    psuIdentifier:
+      name: o3-psu-identifier
+      in: header
+      schema:
+        type: string
+      required: true
+      description: A Base64 encoded representation of the psuIdentifier JSON object.
+
+    transaction-status:
+      name: status
+      in: query
+      description: |
+        If specified, the API should only return transactions that match the specified `status`.
+
+        If this parameter is not specified, then all transactions irrespective of the status should be returned.
+
+        This functionality is only required for Berlin Group APIs.
+
+        ### Optionality
+        This parameter is optional to support.
+
+        If not supported by the ASPSP and the parameter is provided, ASPSPs must return an error.
+
+      schema:
+        type: string
+
+    transaction-fromBookingDateTime:
+      name: fromBookingDateTime
+      in: query
+      description: |
+        If specified, the API should only return transactions which have a `bookingDateTime` that occours on or after the specified date-time.
+      schema:
+        type: string
+        format: date
+
+    transaction-toBookingDateTime:
+      name: toBookingDateTime
+      in: query
+      description: |
+        If specified, the API should only return transactions which have a `bookingDateTime` that occours on or before the specified date-time.
+      schema:
+        type: string
+        format: date
+
+    transaction-creditDebitIndicator:
+      name: creditDebitIndicator
+      in: query
+      description: |
+        If specified, the API should only return transactions that match the specified `creditDebitIndicator`.
+
+        If this parameter is not specified, then all transactions irrespective of the status should be returned.
+
+        This functionality is only required for Berlin Group & OBIE APIs.
+
+        This query parameter can be used in the following ways:
+         - If Credit or Debit has to be passed:
+            - `creditDebitIndicator=Credit` or `creditDebitIndicator=Debit`
+
+         - If both Credit and Debit have to be passed, it can be done in 2 ways:
+             - `creditDebitIndicator=Credit&creditDebitIndicator=Debit` or
+             - `creditDebitIndicator=Credit,Debit`
+
+        ### Optionality
+        This parameter is required for Berlin Group & OBIE APIs.
+
+        If not supported by the ASPSP and the parameter is provided, ASPSPs must return an error.
+      schema:
+        $ref: "#/components/schemas/CreditDebitEnum"
+
+    pagination-page:
+      name: page
+      in: query
+      description: |
+        The page of results to be returned.
+
+        If the `page` parameter is not specified, the ASPSP may return either:
+        - a complete set of unpaginated data. The `paginated` flag is set to `false`.
+        - the first page of paginated data. The `paginated` flag is set to `true`. Optionally,
+          number of pages are indicated in the `totalPages` attribute.
+
+        ### Optionality
+        This parameter is optional to support.
+
+        If not supported by the ASPSP and the parameter is provided, ASPSPs must return an error.
+
+      schema:
+        type: number
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

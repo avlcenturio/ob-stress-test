@@ -136,8 +136,10 @@ def register(app, environment):
         t = core.get_tenant(p["tenant"]) if p.get("tenant") in tenant_ids else None
         return {"id": pid, "values": p, "tokens": core.token_overview(pid), "issues": issues,
                 "tenant": ({"id": p["tenant"], "name": t.get("name"), "rs_host": t.get("rs_host"), "version": t.get("version"),
+                            "mode": core.tenant_mode(t), "oc_base_uri": t.get("oc_base_uri", ""),
                             "redirect_uri": t.get("redirect_uri", ""),
-                            "areas": [a for a in core.AREAS if t.get("test_" + a.lower()) == "Yes"],
+                            "areas": [a for a in (core.INTEGRATION_AREAS if core.tenant_mode(t) == "Integration" else core.AREAS)
+                                      if t.get("test_" + a.lower()) == "Yes"],
                             "supported": {a: [k for k in (t.get(a.lower() + "_endpoints") or "").split(",") if k]
                                           for a in core.AREAS}} if t else None)}
 

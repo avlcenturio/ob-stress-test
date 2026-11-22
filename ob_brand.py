@@ -282,7 +282,7 @@ LOCUST_JS = """
         [users, ramp, f, host].forEach(function (i) { if (i) i.closest('.MuiFormControl-root').style.display = 'none'; });
         form.querySelectorAll('.MuiAccordion-root').forEach(function (a) { a.style.display = 'none'; });
         summary(form, tbox, t);
-        var probs = t.issues || []; hint(tbox, !probs.length ? (t.areas.join(' + ') + ' · UK OB v' + t.version) : ('Not ready to run: ' + probs.join(' ')), probs.length > 0);
+        var probs = t.issues || []; hint(tbox, !probs.length ? (t.areas.join(' + ') + (t.mode === 'Integration' ? ' · Integration · Ozone Connect' : ' · UK OB v' + t.version)) : ('Not ready to run: ' + probs.join(' ')), probs.length > 0);
       };
       sel.value = chosen || (tenants.filter(function (t) { return t.ready; })[0] || tenants[0] || {}).id || '';
       sel.addEventListener('change', function () { tpsTouched = false; apply(); });

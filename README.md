@@ -4,6 +4,13 @@ Evidence that a financial institution's UK Open Banking APIs (v3.1 and v4.0) are
 financial institution once, define reusable test profiles, generate tokens through the real consent flow, choose the
 tests to include, and get one **Ozone Attestation report** with a verdict per test, all from the browser.
 
+Two **testing modes**, set per tenant profile:
+
+| Mode | What is tested | How |
+|---|---|---|
+| **E2E** | The public UK Open Banking APIs, end to end (TPP → platform → bank) | As a TPP: real consents approved at the bank, tokens, OBIE calls |
+| **Integration** | The financial institution's side of its integration with the platform. For Ozone: the bank's **Ozone Connect** implementation | Called directly, the way the Ozone platform calls it: same authentication, `o3-*` headers and payment envelopes; no consents needed |
+
 | Test | What it checks | Judged against |
 |---|---|---|
 | **Performance** | Throughput, response times and error rate under load (built on [Locust](https://locust.io)) | Open Banking Limited (OBL) Operational Guidelines benchmarks |
@@ -261,6 +268,30 @@ the run's other files.
 To cover every endpoint, tick the APIs to call in *Scope* and run long enough for each to be called (the report shows
 any that weren't). Run with a single process (the default); validation results aren't collected from distributed workers.
 
+### Integration mode (Ozone Connect)
+
+Choose **Testing mode → Integration** on the tenant profile. The **Integration** step holds how to reach the bank's side:
+
+| Setting | |
+|---|---|
+| Platform in scope | Ozone |
+| Ozone Connect base URL, AIS and PIS base paths | e.g. `https://ozone-connect.bank.example` + `/obie` |
+| Provider ID | Sent as `o3-aspsp-id` / `o3-provider-id` |
+| Authentication | As the platform supports: **None**; **JWT auth** (signed JWT in `Authorization`: PS256/RS256/ES256/HS256/none, iss, sub, aud, validity, kid, extra claims, optional `x-cert-dn`); **OAuth2 client credentials** (token endpoint or discovery URL, `client_secret_basic`, `private_key_jwt` or `tls_client_auth`, scope). mTLS (transport certificate and key under *Certificates*) works with any of them |
+| Custom headers | Sent with every call, e.g. an API key (stored as a secret) |
+| Other URLs in scope | Anything else that is part of the integration, `Label \| URL` per line; checked by *Test connection* and listed in the report |
+
+*Supported APIs* then lists the Ozone Connect endpoints (accounts, per-account data, transactions with paging and single
+transactions, statements, bulk endpoints, customer, products; payments, payment status and details, payment-consent
+validation). In the test profile, a **Test data** step replaces the token steps: the customer (PSU identifiers, sent
+Base64-encoded in `o3-psu-identifier`), the account IDs, the calling TPP's IDs, an optional consent ID, the transaction
+window and the payment details. Every call carries the `o3-*` headers Ozone sends; payments are wrapped the way Ozone
+forwards them (`paymentType`, the TPP's original request and headers, the TPP).
+
+Performance and schema conformance work the same way in both modes; in Integration mode schema conformance checks
+the Ozone Connect specification (see [`specs/`](specs/README.md)). Running both modes against the same bank shows how
+much time the platform adds, and whether data that conforms to Ozone Connect still conforms to the public standard.
+
 ### How response times are measured
 
 Each response time runs from sending the request until the last byte of the response arrives, as seen
@@ -422,6 +453,7 @@ All in the working folder (`/data` in Docker), private and ignored by git:
 | `ob_tenants.html`, `ob_profiles.html`, `ob_callback.html` | The pages |
 | `report.py` | The Ozone Attestation report (HTML and Markdown): attestation summary, performance and schema conformance |
 | `attest_schema.py` | Schema conformance: validates responses against the official specifications (Schemathesis) |
+| `attest_integration.py` | Integration mode: Ozone Connect authentication, `o3-*` headers, the calls and the connection test |
 | `specs/` | The official UK Open Banking OpenAPI specifications used for schema conformance ([details](specs/README.md)) |
 | `brand/` | `brand.json` (name, colours, font) and the logos |
 | `Dockerfile`, `docker-compose*.yml`, `healthcheck.py` | Docker image and deployment |

@@ -242,8 +242,11 @@ $("#importGo").onclick = async () => {
 
 // ------------------------------------------------------------------ wizard ----
 const val = k => W.values[k] ?? "";
-const areasOn = () => META.areas.filter(a => val("test_" + AREA_KEY[a]) === "Yes");
-const steps = () => META.steps.filter(s => !s.area || areasOn().includes(s.area));
+const mode = () => val("mode") === "Integration" ? "Integration" : "E2E";
+const modeAreas = () => mode() === "Integration" ? META.areas.filter(a => a !== "CoF") : META.areas;
+const areasOn = () => modeAreas().filter(a => val("test_" + AREA_KEY[a]) === "Yes");
+const steps = () => META.steps.filter(s => (!s.area || areasOn().includes(s.area)) && (!s.modes || s.modes.includes(mode())));
+const catalog = area => META.endpoints[area].filter(e => (e.mode || "E2E") === mode());
 const visible = f => !f.show || Object.entries(f.show).every(([k, v]) => Array.isArray(v) ? v.includes(val(k)) : val(k) === v);
 
 async function openWizard(id, startStep) {
@@ -319,6 +322,11 @@ const fieldNode = f => el("div", {class: "field" + (f.wide || f.kind === "textar
 const fieldsOf = (stepId, filter = () => true) => META.schema.filter(f => f.step === stepId && visible(f) && filter(f));
 
 function stepContent(step) {
+  if (step.id === "tenant" && mode() === "Integration") return [
+    el("section", {class: "card"}, el("h2", {}, "Tenant"), el("div", {class: "grid"}, fieldsOf("tenant").map(fieldNode)))];
+  if (step.id === "integration") return [
+    el("section", {class: "card"}, el("h2", {}, "Integration", el("small", {}, "the financial institution’s side of the integration with " + (val("platform") || "Ozone"))),
+      el("div", {class: "grid"}, fieldsOf("integration").map(fieldNode)))];
   if (step.id === "tenant") return [
     el("section", {class: "card"}, el("h2", {}, "Tenant"), el("div", {class: "grid"}, fieldsOf("tenant").map(fieldNode)),
       el("div", {class: "row", style: "padding:0 16px 16px"}, el("button", {class: "primary", onclick: fetchDiscovery}, "Fetch discovery document")),
@@ -331,7 +339,7 @@ function stepContent(step) {
     el("div", {class: "grid"}, fieldsOf("addresses").map(fieldNode)))];
   if (step.id === "certificates") return [el("section", {class: "card"}, el("h2", {}, "Certificates"), el("div", {class: "grid"}, fieldsOf("certificates").map(fieldNode)))];
   if (step.id === "capabilities") {
-    const checks = META.schema.filter(f => f.step === "capabilities" && f.kind === "check");
+    const checks = META.schema.filter(f => f.step === "capabilities" && f.kind === "check" && modeAreas().map(a => "test_" + AREA_KEY[a]).includes(f.key));
     return [el("section", {class: "card"}, el("h2", {}, "API areas this financial institution supports"),
       el("div", {class: "scope"}, checks.map(f => el("label", {}, el("input", {type: "checkbox", checked: val(f.key) === "Yes",
         onchange: e => { W.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}), el("div", {}, el("b", {}, f.label), el("span", {}, f.hint))))),
@@ -384,21 +392,23 @@ function areaContent(area) {
     endpointList(area))];
 }
 function endpointList(area) {
-  const key = AREA_KEY[area] + "_endpoints";
-  const chosen = new Set((val(key) || "").split(",").filter(Boolean));
-  const save = () => { W.values[key] = META.endpoints[area].filter(e => chosen.has(e.key)).map(e => e.key).join(","); };
-  const groups = [...new Set(META.endpoints[area].map(e => e.group))];
+  const key = AREA_KEY[area] + "_endpoints", cat = catalog(area);
+  const chosen = new Set((val(key) || "").split(",").filter(k => cat.some(e => e.key === k)));
+  const save = () => { W.values[key] = cat.filter(e => chosen.has(e.key)).map(e => e.key).join(","); };
+  if (!chosen.size && !W.cleared?.[area]) { cat.filter(e => e.on).forEach(e => chosen.add(e.key)); save(); }   // first time in this mode: the defaults
+  const groups = [...new Set(cat.map(e => e.group))];
   const list = el("div", {class: "eplist"}, groups.map(g => el("div", {class: "group"}, el("h4", {}, g),
-    META.endpoints[area].filter(e => e.group === g).map(e => {
+    cat.filter(e => e.group === g).map(e => {
       const missing = e.needs && !chosen.has(e.needs);
       const row = el("label", {class: "ep" + (chosen.has(e.key) ? "" : " off")},
-        el("input", {type: "checkbox", checked: chosen.has(e.key), onchange: ev => { ev.target.checked ? chosen.add(e.key) : chosen.delete(e.key); save(); renderWizard(); }}),
+        el("input", {type: "checkbox", checked: chosen.has(e.key), onchange: ev => { ev.target.checked ? chosen.add(e.key) : chosen.delete(e.key);
+          if (!chosen.size) W.cleared = {...(W.cleared || {}), [area]: true}; save(); renderWizard(); }}),
         el("span", {class: "m " + e.method}, e.method),
         el("span", {class: "path"}, e.path, e.desc ? el("small", {}, e.desc) : ""), el("span"));
       return row;
     }))));
-  const all = on => { META.endpoints[area].forEach(e => on ? chosen.add(e.key) : chosen.delete(e.key)); save(); renderWizard(); };
-  return el("div", {}, el("div", {class: "eptools"}, el("b", {}, "Supported · " + chosen.size + " of " + META.endpoints[area].length),
+  const all = on => { W.cleared = {...(W.cleared || {}), [area]: !on}; cat.forEach(e => on ? chosen.add(e.key) : chosen.delete(e.key)); save(); renderWizard(); };
+  return el("div", {}, el("div", {class: "eptools"}, el("b", {}, "Supported · " + chosen.size + " of " + cat.length),
     el("div", {class: "row"}, el("button", {class: "link", onclick: () => all(true)}, "Select all"), el("button", {class: "link", onclick: () => all(false)}, "Clear"))),
     list, el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:12px"}, "Tick everything the financial institution offers. Which of these a test calls, and how often, is chosen in the test profile."));
 }
@@ -450,7 +460,7 @@ function reviewContent() {
   const show = k => { const f = META.schema.find(x => x.key === k); const v = val(k);
     if (!v) return null; if (f.kind === "secret") return f.label + ": ••••" + String(v).slice(-4);
     if (f.kind === "file") { const s = W.files[k] || {}; return f.label + ": " + (s.ok ? "✓ " : s.ok === false ? "✗ " : "") + (s.summary || v); }
-    if (f.kind === "endpoints") return (v.split(",").filter(Boolean).length) + " endpoints ticked";
+    if (f.kind === "endpoints") { const cat = catalog(f.step); return cat.filter(e => v.split(",").includes(e.key)).length + " endpoints ticked"; }
     if (f.kind === "check") return v === "Yes" ? f.label : null;
     return f.label + ": " + v; };
   return [el("section", {class: "card"}, el("h2", {}, "Summary"), el("div", {class: "review"}, all.map(s => el("div", {class: "sec"},

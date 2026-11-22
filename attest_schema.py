@@ -52,7 +52,12 @@ def spec_source(version, area):
 
 
 def _template_regex(template):
-    return re.compile("^" + re.sub(r"\\\{[^}]+\\\}", r"[^/]+", re.escape(template)) + "$")
+    """Path template -> regex. Accepts OpenAPI {param} and Express-style :param segments, and a trailing slash."""
+    t = template.rstrip("/") or "/"
+    rx = re.escape(t)
+    rx = re.sub(r"\\\{[^}]+\\\}", r"[^/]+", rx)
+    rx = re.sub(r":[A-Za-z_][A-Za-z0-9_]*", r"[^/]+", rx)
+    return re.compile("^" + rx + "/?$")
 
 
 class SchemaChecker:
@@ -63,13 +68,27 @@ class SchemaChecker:
         self.api_paths = api_paths            # area -> "/open-banking/v3.1/aisp" etc.
         self._schemas, self._routes = {}, {}
         self._lock = threading.Lock()
+        self.release = spec_release(self.version)
+        self.standard = "UK Open Banking"
+        self.sources = {a: spec_source(self.version, a) for a in api_paths}
+
+    @classmethod
+    def for_specs(cls, specs, api_paths, standard):
+        """Any specifications: specs = {area: {"file", "release", "title", "url"}} (file relative to this folder)."""
+        c = cls("3.1", api_paths)
+        c.sources, c.standard = specs, standard
+        c.release = " / ".join(dict.fromkeys(s["release"] for s in specs.values()))
+        return c
+
+    def title(self, area):
+        return self.sources.get(area, {}).get("title") or SPEC_TITLES.get(area, area)
 
     def _load(self, area):
         with self._lock:
             if area in self._schemas:
                 return
             import schemathesis
-            path = os.path.join(HERE, spec_source(self.version, area)["file"])
+            path = os.path.join(HERE, self.sources[area]["file"])
             schema = schemathesis.openapi.from_path(path)
             routes = []
             for template, methods in (schema.raw_schema.get("paths") or {}).items():
@@ -80,22 +99,29 @@ class SchemaChecker:
             routes.sort(key=lambda r: (-r[2].count("/"), r[2].count("{")))
             self._schemas[area], self._routes[area] = schema, routes
 
-    def area_of(self, path):
-        for area, prefix in self.api_paths.items():
+    def areas_of(self, path):
+        """Every area whose base path the request path is under (AIS and PIS may share one)."""
+        out = []
+        for area, prefix in sorted(self.api_paths.items(), key=lambda kv: -len(kv[1])):
             if path.startswith(prefix + "/") or path == prefix:
-                return area, path[len(prefix):] or "/"
-        return None, None
+                out.append((area, path[len(prefix):] or "/"))
+        return out
+
+    def area_of(self, path):
+        found = self.areas_of(path)
+        return found[0] if found else (None, None)
 
     def operation(self, method, path):
-        """(area, template) for a request path, or (area, None) when the spec doesn't define it."""
-        area, rel = self.area_of(path.split("?")[0])
-        if not area:
+        """(area, template) for a request path, or (area, None) when no spec defines it."""
+        candidates = self.areas_of(path.split("?")[0])
+        if not candidates:
             return None, None
-        self._load(area)
-        for m, rx, template in self._routes[area]:
-            if m == method.upper() and rx.match(rel):
-                return area, template
-        return area, None
+        for area, rel in candidates:
+            self._load(area)
+            for m, rx, template in self._routes[area]:
+                if m == method.upper() and rx.match(rel):
+                    return area, template
+        return candidates[0][0], None
 
     def check(self, method, path, response):
         """Validate one requests.Response. Returns (area, template, issues)."""
@@ -105,7 +131,7 @@ class SchemaChecker:
         if template is None:
             return area, None, [{"title": "Endpoint not in the specification", "severity": "warn",
                                  "message": f"{method} {path.split('?')[0]} is not defined in the "
-                                            f"{SPEC_TITLES[area]} v{spec_release(self.version)}.",
+                                            f"{self.title(area)} specification.",
                                  "where": "", "spec": ""}]
         op = self._schemas[area][template][method.upper()]
         try:
@@ -201,8 +227,9 @@ class SchemaRecorder:
             eps.append({**ep, "issues": issues, "failed": ep["validated"] - ep["passed"]})
         validated = sum(e["validated"] for e in eps)
         failed = sum(e["failed"] for e in eps)
-        sources = {a: spec_source(self.checker.version, a) for a in self.areas}
-        return {"suite": "schema", "version": self.checker.version, "release": spec_release(self.checker.version),
+        sources = {a: self.checker.sources[a] for a in self.areas if a in self.checker.sources}
+        return {"suite": "schema", "version": self.checker.version, "release": self.checker.release,
+                "standard": self.checker.standard,
                 "mode": self.mode, "sampling": {"full_per_endpoint": FULL_PER_ENDPOINT, "every_nth": EVERY_NTH},
                 "specs": sources, "validated": validated, "failed": failed,
                 "endpoints": eps, "errors": self.errors, "started": self.started, "ended": time.time()}
@@ -220,6 +247,10 @@ def load_result(prefix):
         return None
 
 
+def _std(result):
+    return f"{result.get('standard') or 'UK Open Banking'} v{result['release']}"
+
+
 def assess(result):
     """Verdict for the Schema conformance suite."""
     if not result or not result.get("validated"):
@@ -229,9 +260,9 @@ def assess(result):
     if failing:
         n = sum(e["failed"] for e in failing)
         return {"status": "failed",
-                "text": f"{n} of {result['validated']} validated responses don't conform to the UK Open Banking "
-                        f"v{result['release']} specification, on {len(failing)} of {len(result['endpoints'])} endpoints."}
-    text = (f"All {result['validated']} validated responses conform to the UK Open Banking v{result['release']} "
+                "text": f"{n} of {result['validated']} validated responses don't conform to the "
+                        f"{_std(result)} specification, on {len(failing)} of {len(result['endpoints'])} endpoints."}
+    text = (f"All {result['validated']} validated responses conform to the {_std(result)} "
             f"specification, across {len(result['endpoints'])} endpoints.")
     if warn:
         text += f" {len(warn)} endpoint{'s' if len(warn) != 1 else ''} with warnings."

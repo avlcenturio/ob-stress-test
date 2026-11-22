@@ -1,0 +1,1415 @@
+openapi: 3.0.1
+info:
+  title: Ozone Bank Connect - OBIE PIS APIs
+  contact:
+    name: Ozone Financial Technology Limited
+  description: |
+    This document provides the OAS3 specification for PIS APIs for Ozone Bank Connect.
+
+    These APIs should be implemented by an ASPSP so that Ozone
+    can deliver PIS capabilities to TPPs
+
+    ### Version
+    - 2.2 Release 2025.29.0 for OBIE
+    - 2.2 Release 2025.03.0 for KSA
+    - 2.2 Release 2024.25.0
+    - 2.2 Release 2024.22.0
+    - 2.2 Release 2024.16.0
+    - 2.2 Release 2024.13.0
+    - 2.2 Release 2024.10.0
+    - 2.2 Release 2024.01.0
+    - 2.2 Release 2022.46.0 for OBIE
+    - 2.2 Release 2022.39.1
+
+    #### Change log of release 2025.29.0
+    * Removed `non-OBIE` schemas to simplify the spec and ensure full alignment with `OBIE` standards.
+
+    #### Change log of release 2025.03.0
+    * Added `KsaPaymentResponse` and `KsaPaymentGetResponse` to POST and GET payment response respectively for KSA.
+
+    #### Change log of release 2024.46.0
+    * Updated Payment Status Enums for OBIE
+
+    * Updated Charges in Payments response for OBIE
+
+    * Introduced `ObiePaymentAugmentResponse` in POST /payment-consent/action/augment API
+
+    #### Change log of Release 2024.25.0
+    * Added payment action augumentation api to fetch additional payment information before execution of the payment
+
+    * Added OneOf ObiePaymentResponse schema to POST /payments and ObieGetPaymentResponse schema to GET /payments/:paymentId responses
+
+    * Added `multiAuthorisation` to ObiePaymentResponse for POST /payments api and ObieGetPaymentResponse for GET /payments/:paymentId api to support payment consent multi authorisation in OBIE PIS flow
+
+    * Introduced a new API /consent/event/{operation}.
+      This API will be used to send notification for any updated consent.
+
+    #### Change log of Release 2024.22.0
+    * Added `creditorAccount` in oneOf BG schema for GET /payments/:paymentId response
+
+    #### Change log of Release 2024.16.0
+    * Added a OneOf BG schema for POST /payments and GET /payments/:paymentId responses
+
+    #### Change log of Release 2024.13.0
+    * Added File upload api
+      POST `/payment-consent/:consentId/action/upload-file`
+
+    #### Change log of Release 2024.10.0
+    * Changed `rejectionReason` field from string to object of code and detail
+
+    * Added `transactionType`, `debtorAgentStatus` and `creditorAgentStatus` in POST and GET payment and payment id api
+
+    #### Changes in Release 2024.01.0
+    * Introduced new fields - `transactionId` and `charges` in response body of POST `/payments` and GET `/payments/:paymentId` as per KSA requirements.
+
+    * Introduced new object called `instruction` in response body of POST `/payments` and GET `/payments/:paymentId` API as per KSA requirements.
+
+  version: Release 2025.29.0
+
+servers:
+  - url: https://<your-ozone-connect-server>
+
+tags:
+  - name: payments
+    description: |
+      APIs that should be implemented by ASPSPs to expose PIS capability to TPPs.
+
+  - name: consent notification
+    description: |
+      APIs related to consent notification operations.
+
+paths:
+
+  /consent/event/{operation}:
+    post:
+      tags:
+       - consent notification
+      summary:  Send notification to Bank
+      description: |
+        Used by PASP to get a notification for updated consent.
+        `operation` can be 'POST' or 'PATCH'
+
+      operationId: notifyBank
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+        # Path param definitions
+        - name: operation
+          in: path
+          description: Post or Patch operation
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        description: |
+          An end-point to get the decrypted data by passing an encrpted value.
+
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotifyGetRequest"
+
+      responses:
+        "201":
+          description: |
+            Indicates the successful notification of data
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /payment-consent/action/validate:
+    post:
+      tags:
+        - payments
+      summary: Payment action validation
+      description: |
+        The API is called by Ozone to allow an ASPSP to carry out additional validations
+        before a payment consent is created.
+
+        The request body contains the entire payment consent along with contextual information.
+
+        Typically this could be used for situations like:
+        - soft validation of the debtor account (e.g. to ensure that it is a debtor account managed by the ASPSP)
+        - populating charges and exchange rate information (in future versions)
+
+        Note that an ASPSP only need to implement this API where it needs to correlate information in the consent payload
+        with data held in its systems. If this is not the case, "local" validations can be configured in Ozone that do not
+        require a remote call.
+
+        The ASPSP must return a `PaymentConsentValidateResponse` which includes a status. If the status is set to `valid`, the
+        consent is saved and processing continues.
+
+        If the status is set to `invalid` the processing fails and an error response is sent to the TPP.
+
+      operationId: validatePaymentConsent
+
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentConsentValidateRequest"
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentConsentValidateResponse"
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /payment-consent/action/augment:
+    post:
+      tags:
+        - payments
+      summary: Payment action augumentation
+      description: |
+        The API is called by Ozone to allow an ASPSP to fetch additional information like fees and charges that may apply to the execution of the payment or before a payment consent is created.
+
+        The request body contains the entire payment consent along with contextual information.
+
+      operationId: augmentPaymentConsent
+
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentConsentAugmentRequest"
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericAugmentConsentResponse"
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /payments:
+    post:
+      tags:
+        - payments
+      summary: Make a payment
+      description: |
+        This API is called by Ozone Bank Connect to instruct an ASPSP to initiate a payment once it has received a payment
+        instruction from a TPP that has passed all local validations.
+
+        The ASPSP must process the payment and indicate a failure response (if the payment fails technical validation) or a
+        success response (if the payment passess technical validation and is submitted to the payment rails for processing)
+
+        The ASPSP must generate a unique `PaymentId` that can be sent on to the TPP as a reference for the payment.
+
+        If the underlying consent has been patched with a `bankConnectToken`, then the token is passed in as the authorization header.
+
+      operationId: makePayment
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentRequest"
+
+      responses:
+        "201":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+
+  /payment-consent/:consentId/action/upload-file:
+    post:
+      tags:
+        - payments
+      summary: upload a file
+      description: |
+        This API is called by Ozone Bank Connect to instruct an ASPSP to upload file.
+
+      operationId: uploadFile
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+      requestBody:
+        required: true
+        content:
+          '*/*':   # This specifies that the request can be of any content type
+            schema:
+              $ref: "#/components/schemas/FileUploadRequest"
+
+      responses:
+        "201":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileUploadResponse"
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /payments/:paymentId/report-file:
+    get:
+      tags:
+        - payments
+      summary: report a file
+      description: |
+        This API is called by Ozone Bank Connect to instruct an ASPSP to report file.
+
+      operationId: reportFile
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportFileResponse"
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /payment-consent/:consentId/file:
+    get:
+      tags:
+        - payments
+      summary: get file
+      description: |
+        This API is called by Ozone Bank Connect to instruct an ASPSP to get a file.
+
+      operationId: getFile
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetFileResponse"
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - bearerAuth: []
+
+  /payments/:paymentId:
+    get:
+      tags:
+        - payments
+      summary: Get a payment
+      description: |
+        Ozone can call this API from ASPSPs to retrieve payment information.
+
+      operationId: getPayment
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentGetResponse"
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /payments/:paymentId/details:
+    get:
+      tags:
+        - payments
+      summary: Get payment details
+      description: |
+        In situations where an API supports retrieval of detailed payment information,
+        Ozone can call this API from ASPSPs to retrieve detailed information.
+
+      operationId: getPaymentDetails
+      parameters:
+        # common header parameters that set context
+        - $ref: "#/components/parameters/aspspId"
+        - $ref: "#/components/parameters/callerOrgId"
+        - $ref: "#/components/parameters/callerClientId"
+        - $ref: "#/components/parameters/callerSoftwareStatementId"
+        - $ref: "#/components/parameters/apiUri"
+        - $ref: "#/components/parameters/apiOperation"
+        - $ref: "#/components/parameters/consentId"
+        - $ref: "#/components/parameters/callerInteractionId"
+        - $ref: "#/components/parameters/ozoneInteractionId"
+        - $ref: "#/components/parameters/psuIdentifier"
+      responses:
+        "200":
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentDetailsResponse"
+        "400":
+          description: failed operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  schemas:
+
+    NotifyGetRequest:
+      type: object
+      description: |
+
+        A consent in its current state.
+
+        If the consent has been authorised, then it can be expected that the ASPSP
+        would have patched in `accountIds` and `psuIdentifier` fields.
+
+        Additionally, the ASPSP may also patch in an arbitrary set of fields along with consent
+        in the `supplementaryInformation` field.
+
+      properties:
+        id:
+          type: string
+          description: |
+            A unique identifier for the consent in uuid-v4 format.
+
+        consentType:
+          $ref: "#/components/schemas/ConsentType"
+
+        status:
+          type: string
+
+        consentBody:
+          properties:
+            CreationDateTime:
+              type: string
+              format: date-time
+              description: An ISO date-time representing when the consent was created
+
+            StatusUpdateDateTime:
+              type: string
+              format: date-time
+              description: An ISO date-time representing when the consent status was last updated
+          required:
+            - CreationDateTime
+            - StatusUpdateDateTime
+          additionalProperties: true
+
+
+        tpp:
+          $ref: "#/components/schemas/TPP"
+
+        psuIdentifiers:
+          $ref: "#/components/schemas/PSUIdentifiers"
+
+        accountIds:
+          $ref: "#/components/schemas/AccountIds"
+
+      required:
+        - id
+        - consentBody
+        - consentType
+        - tpp
+        - status
+
+      additionalProperties: false
+
+    PaymentConsentValidateRequest:
+      type: object
+      oneOf:
+        - $ref: "#/components/schemas/ConsentGetResponse"
+
+    PaymentConsentAugmentRequest:
+      type: object
+      oneOf:
+        - $ref: "#/components/schemas/ConsentGetResponse"
+
+    ConsentGetResponse:
+      type: object
+      description: |
+
+        A consent in its current state.
+
+        If the consent has been authorised, then it can be expected that the ASPSP
+        would have patched in `accountIds` and `psuIdentifier` fields.
+
+        Additionally, the ASPSP may also patch in an arbitrary set of fields along with consent
+        in the `supplementaryInformation` field.
+
+      properties:
+        id:
+          type: string
+          description: |
+            A unique identifier for the consent in uuid-v4 format.
+
+            This is distinct from the ConsentId that is communicated back to PSUs and TPPs.
+
+        consentType:
+          $ref: "#/components/schemas/ConsentType"
+
+        request:
+          $ref: "#/components/schemas/Request"
+
+        requestHeaders:
+          $ref: "#/components/schemas/RequestHeaders"
+
+        consentBody:
+          $ref: "#/components/schemas/ConsentBody"
+
+        tpp:
+          $ref: "#/components/schemas/TPP"
+
+        psuIdentifiers:
+          $ref: "#/components/schemas/PSUIdentifiers"
+
+        accountIds:
+          $ref: "#/components/schemas/AccountIds"
+
+      required:
+        - id
+        - consentType
+        - request
+        - requestHeaders
+        - tpp
+
+      additionalProperties: false
+
+    ConsentType:
+      type: string
+      description: |
+        The type of the consent that is being created.
+
+        Each ASPSP's instance may support a different set of consent types
+        The Consent Manager supports the creation of consents of different consent types
+        depending on the standards supported.
+
+        For example, for the UK OBIE standards, the following consent types are available:
+          - account-access-consents
+          - domestic-payment-consents
+          - future-dated-payment-consents
+          - standing-order-consents
+          - international-payment-consents
+          - international-future-dated-payment-consents
+          - international-standing-order-consents
+
+    Request:
+      type: object
+      description: |
+        The entire HTTP request body that was received by Ozone from the TPP.
+
+        The type can be used to identify the schema
+        that should be used to validate the request. (These schemas are defined by the
+        underlying standard)
+      additionalProperties: true
+
+    RequestHeaders:
+      type: object
+      description: |
+        The entire set of HTTP request headers that was received by Ozone from the TPP
+      additionalProperties: true
+
+    ConsentBody:
+      type: object
+      description: |
+        An object representing the current state of the consent.
+        This includes the entire request, augmented by additional computed properties
+        (e.g. ids, charges etc)
+      allOf:
+        - $ref: "#/components/schemas/ObieConsentBody"
+
+    ObieConsentBody:
+      type: object
+      description: |
+
+        A representation of a consent body for a consent from the OBIE RW-API standards.
+
+        It should be noted that the entire content payload (not just the fields listed below) is stored.
+
+        The list of fields below identifies the common fields across all OBIE consents.
+
+      properties:
+        Data:
+          type: object
+          properties:
+            ConsentId:
+              type: string
+              description: |
+                A ConsentId generated by the ASPSP for the consent.
+
+                This is different from the top-level `id` field which is used by Consent Manager.
+
+            CreationDateTime:
+              type: string
+              format: date-time
+              description: An ISO date-time representing when the consent was created
+
+            Status:
+              $ref: "#/components/schemas/ConsentStatusEnum"
+
+            StatusUpdateDateTime:
+              type: string
+              format: date-time
+              description: An ISO date-time representing when the consent status was last updated
+
+          required:
+            - ConsentId
+            - CreationDateTime
+            - Status
+            - StatusUpdateDateTime
+          additionalProperties: true
+
+      required:
+        - Data
+      additionalProperties: true
+
+    ConsentStatusEnum:
+      type: string
+      enum:
+        - AwaitingAuthorisation
+        - Authorised
+        - Consumed
+        - Rejected
+        - Revoked
+      description: The current status of the consent
+
+    TPP:
+      type: object
+      description: |
+        The TPP record as held by Ozone.
+
+        If Ozone TPP Connect has been integrated into a directory, the `directoryRecord`
+        provides the TPP's directory record as held by Ozone.
+      properties:
+        clientId:
+          type: string
+        orgId:
+          type: string
+        softwareStatementId:
+          type: string
+        directoryRecord:
+          additionalProperties: true
+
+    PSUIdentifiers:
+      type: object
+      description: |
+        The PSU that is associated with this consent.
+
+        The `PSUIdentifiers` object may have artitrary custom fields that an ASPSP may use to
+        identify the PSU.
+
+        However, all `PSUIdentifiers` must have a mandatory `userId` field that provides a unique
+        user id for the PSU.
+
+        The consent is initially created without a PSU identified.
+
+        The value must be specified once the consent is authorised.
+
+      properties:
+        userId:
+          type: string
+
+      required:
+        - userId
+
+      additionalProperties: true
+
+    SupplementaryInformation:
+      type: object
+      description: |
+        The `SupplementaryInformation` object may have artitrary custom fields that an ASPSP may use
+
+      additionalProperties: true
+
+    AccountIds:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      description: |-
+        An array of account ids associated with the consent. The array must be populated once consent has been authorised.
+        For payment consents, the array must always have one element - the debtor account from which the payment will be made
+        For CBPII consents, the array must always have one element - the account for which CoF requests will be answered
+        For AIS requests, the array may contain multiple values, representing each of the payment accounts for which an AIS service will be provided.
+
+    PaymentConsentValidateResponse:
+      $ref: "#/components/schemas/GenericPaymentConsentValidateResponse"
+
+    ValidateResponseStatusEnum:
+      type: string
+      enum:
+        - valid
+        - invalid
+    GenericPaymentConsentValidateResponse:
+      type: object
+      properties:
+          data:
+            type: object
+            properties:
+              status:
+                $ref: "#/components/schemas/ValidateResponseStatusEnum"
+              code:
+                type: string
+              description:
+                type: string
+
+          meta:
+            $ref: "#/components/schemas/Meta"
+    PaymentRequest:
+      type: object
+      properties:
+        requestUrl:
+          type: string
+          description: |
+            The (Ozone) URL at which the TPP requested for the payment
+
+        paymentType:
+          $ref: "#/components/schemas/PaymentType"
+
+        request:
+          $ref: "#/components/schemas/Request"
+
+        requestHeaders:
+          $ref: "#/components/schemas/RequestHeaders"
+
+        tpp:
+          $ref: "#/components/schemas/TPP"
+
+        supplementaryInformation:
+          $ref: "#/components/schemas/SupplementaryInformation"
+
+      required:
+        - paymentType
+        - request
+        - requestHeaders
+        - tpp
+
+      additionalProperties: false
+
+    GenericAugmentConsentResponse:
+      type: object
+      description: |
+        A descriptor for a Augment Consent Response.
+
+        This is a composite object that may be expanded in the future to support
+        additional payment information for new API standards.
+      allOf:
+        - $ref: "#/components/schemas/ObiePaymentAugmentResponse"
+
+    FileUploadRequest:
+      type: string  # Use 'string' type to represent any payload format
+
+    FileUploadResponse:
+      type: object
+      properties:
+        controlSum:
+                  type: number
+        numberOfTransactions:
+                            type: string
+    ReportFileResponse:
+      type: string
+
+    GetFileResponse:
+      type: string
+
+    PaymentType:
+      type: string
+      description: |
+        The type of the payment that is being created.
+
+        Each ASPSP's instance may support a different set of payment types
+        depending on the standards supported.
+
+        For example,
+
+        For the UK OBIE standards, the following payment types are available:
+          - domestic-payment
+          - domestic-scheduled-payment
+          - domestic-standing-order
+          - domestic-vrp
+          - file-payment
+          - international-payment
+          - international-scheduled-payments
+          - international-standing-order
+
+        For the UK BOBF standards, the following payment types are available:
+          - domestic-future-dated-payments
+          - domestic-payment
+          - domestic-standing-order
+          - domestic-vrp
+          - file-payment
+          - international-future-dated-payments
+          - international-payment
+          - international-standing-order
+
+    PaymentResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/ObiePaymentResponse"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    PaymentGetResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/ObieGetPaymentResponse"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    ObiePaymentResponse:
+      type: object
+      description: |
+        A descriptor for a Payment.
+      properties:
+        id:
+          type: string
+        status:
+          $ref: "#/components/schemas/PaymentStatusEnum"
+        creationDateTime:
+          type: string
+          format: date-time
+        expirationDateTime:
+          type: string
+          format: date-time
+        acceptorTransactionDateTime:
+          type: string
+        paymentInformationId:
+          type: string
+        statusUpdateDateTime:
+          type: string
+          format: date-time
+        refundAccount:
+          $ref: "#/components/schemas/RefundAccount"
+        endToEndId:
+          type: string
+        rejectionReason:
+          $ref: '#/components/schemas/RejectionReason'
+        transactionId:
+          type: string
+        charges:
+          $ref: "#/components/schemas/ObieCharges"
+        transactionType:
+          $ref: "#/components/schemas/TransactionType"
+        debtorAgentStatus:
+          $ref: "#/components/schemas/DebtorAgentStatus"
+        creditorAgentStatus:
+          $ref: "#/components/schemas/CreditorAgentStatus"
+        multiAuthorisation:
+          $ref: "#/components/schemas/MultiAuthorisation"
+
+      required:
+        - id
+        - status
+        - creationDateTime
+        - statusUpdateDateTime
+      additionalProperties: false
+
+    ObieGetPaymentResponse:
+      type: object
+      description: |
+        A descriptor for Payment.
+      properties:
+        id:
+          type: string
+        endToEndId:
+          type: string
+        rejectionReason:
+          $ref: '#/components/schemas/RejectionReason'
+        status:
+          $ref: "#/components/schemas/PaymentStatusEnum"
+        creationDateTime:
+          type: string
+          format: date-time
+        expirationDateTime:
+          type: string
+          format: date-time
+        statusUpdateDateTime:
+          type: string
+          format: date-time
+        paymentTransactionId:
+          type: string
+        paymentStatusDetails:
+          $ref: "#/components/schemas/PaymentStatusDetail"
+        transactionId:
+          type: string
+        charges:
+          $ref: "#/components/schemas/ObieCharges"
+        transactionType:
+          $ref: '#/components/schemas/TransactionType'
+        debtorAgentStatus:
+          $ref: '#/components/schemas/DebtorAgentStatus'
+        creditorAgentStatus:
+          $ref: '#/components/schemas/CreditorAgentStatus'
+        multiAuthorisation:
+          $ref: '#/components/schemas/MultiAuthorisation'
+
+      required:
+        - id
+        - status
+        - creationDateTime
+        - statusUpdateDateTime
+      additionalProperties: false
+
+    ObieCharges:
+      title: "Charges"
+      type: "array"
+      description: |
+            Applicable only for OBIE
+      items:
+        type: "object"
+        additionalProperties: false
+        description: |
+          Set of elements used to provide details of a charge for the payment initiation.
+          * For Payments, these Charges are on the Payer.
+        required:
+          - "Type"
+          - "Amount"
+        properties:
+          ChargeBearer:
+            $ref: '#/components/schemas/OBInternalChargeBearerType1Code'
+          Type:
+            $ref: "#/components/schemas/ExternalObiePaymentChargeTypeCode"
+          Amount:
+            $ref: "#/components/schemas/ActiveCurrencyAmount"
+
+    OBInternalChargeBearerType1Code:
+      description: >-
+        Specifies which party/parties will bear the charges associated with the
+        processing of the payment transaction.
+        For a full list of values refer to `OBInternalChargeBearerType1Code` in *OB_Internal_CodeSet* [here](https://github.com/OpenBankingUK/External_Internal_CodeSets)
+      type: string
+      enum:
+        - BorneByCreditor
+        - BorneByDebtor
+        - FollowingServiceLevel
+        - Shared
+
+    ExternalObiePaymentChargeTypeCode:
+      title: "OBExternalPaymentChargeTypeCode"
+      description: "Charge type, in a coded form."
+      type: "string"
+      enum:
+        - "UK.OBIE.CHAPSOut"
+        - "UK.OBIE.BalanceTransferOut"
+        - "UK.OBIE.MoneyTransferOut"
+        - "UK.OB.CHAPSOut"
+        - "UK.OB.BalanceTransferOut"
+        - "UK.OB.MoneyTransferOut"
+
+    RefundAccount:
+      type: object
+      required:
+        - schemeName
+        - identification
+      properties:
+        schemeName:
+          type: string
+        identification:
+          type: string
+        name:
+          type: string
+        secondaryIdentification:
+          type: string
+
+    PaymentDetails:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          $ref: "#/components/schemas/PaymentStatusEnum"
+        statusUpdateDateTime:
+          type: string
+          format: date-time
+        statusDetails:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentStatusDetails"
+      required:
+        - id
+        - status
+        - statusUpdateDateTime
+
+    PaymentStatusDetails:
+      type: object
+      properties:
+        localInstrument:
+          type: string
+        status:
+          $ref: "#/components/schemas/PaymentStatusEnum"
+        statusReason:
+          type: string
+        statusReasonDescription:
+          type: string
+      required:
+        - status
+      additionalProperties: false
+
+    PaymentStatusEnum:
+      type: string
+      enum:
+        - Pending
+        - Rejected
+        - AcceptedSettlementInProcess
+        - AcceptedSettlementCompleted
+        - AcceptedWithoutPosting
+        - AcceptedCreditSettlementCompleted
+        - PDNG
+        - ACTC
+        - PATC
+        - ACCP
+        - ACFC
+        - ACSP
+        - ACWC
+        - ACSC
+        - ACWP
+        - ACCC
+        - BLCK
+        - RJCT
+        - SuccessfullySubmitted
+
+    RejectionReason:
+      type: object
+      properties:
+        code:
+          type: string
+          description: code that identifies the error
+        detail:
+          type: string
+          description: message detail with information about the error
+
+    PaymentDetailsResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentDetails"
+        meta:
+          $ref: "#/components/schemas/Meta"
+
+    PaymentStatusDetail:
+      title: "PaymentStatusDetail"
+      description: |
+        This attribute SHOULD only be returned when the resource Status represents a failed state e.g. : Rejected. Only applicable for KSA
+      type: "object"
+      required:
+        - "reason"
+      properties:
+        reason:
+          type: "object"
+          description: |
+            A Placeholder for any responses that support a Status
+          required:
+            - "code"
+          properties:
+            code:
+              type: string
+              description: |
+                The reason code that represents the downstream System Error.
+            detail:
+              type: "string"
+              description: "Further details that are specific to the Reason Code"
+          additionalProperties: false
+        message:
+          $ref: "#/components/schemas/Message"
+      additionalProperties: false
+
+    TransactionType:
+      type: string
+      minLength: 5
+      maxLength: 6
+      enum:
+      - OFF-US
+      - ON-US
+      example: OFF-US
+
+    DebtorAgentStatus:
+      type: string
+      minLength: 4
+      maxLength: 4
+      example: RJCT
+
+    CreditorAgentStatus:
+      type: string
+      minLength: 4
+      maxLength: 4
+      example: ACCP
+
+    MultiAuthorisation:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "Status"
+      description: "The multiple authorisation flow response from the ASPSP."
+      properties:
+        Status:
+          description: "Specifies the status of the authorisation flow in code form."
+          type: "string"
+          enum:
+            - "Authorised"
+            - "AwaitingFurtherAuthorisation"
+            - "Rejected"
+        NumberRequired:
+          description: "Number of authorisations required for payment order (total required at the start of the multi authorisation journey)."
+          type: "integer"
+        NumberReceived:
+          description: "Number of authorisations received."
+          type: "integer"
+        LastUpdateDateTime:
+          description: "Last date and time at the authorisation flow was updated.All dates in the JSON payloads are represented in ISO 8601 date-time format. \nAll date-time fields in responses must include the timezone. An example is below:\n2017-04-05T10:43:07+00:00"
+          type: "string"
+          format: "date-time"
+        ExpirationDateTime:
+          description: "Date and time at which the requested authorisation flow must be completed.All dates in the JSON payloads are represented in ISO 8601 date-time format. \nAll date-time fields in responses must include the timezone. An example is below:\n2017-04-05T10:43:07+00:00"
+          type: "string"
+          format: "date-time"
+
+    ActiveCurrencyAmount:
+      title: "ActiveCurrencyAmount"
+      description: |
+        The Currency and Amount relating to the Payment, Refund or Request to Pay
+      type: "object"
+      required:
+        - "amount"
+        - "currency"
+      properties:
+        amount:
+          $ref: "#/components/schemas/ActiveOrHistoricAmount"
+        currency:
+          $ref: "#/components/schemas/ActiveOrHistoricCurrencyCode"
+
+    ActiveOrHistoricAmount:
+      title: "ActiveOrHistoricAmount"
+      description: "A number of monetary units specified in an active currency where the unit of currency is explicit and compliant with ISO 4217."
+      type: "string"
+      pattern: "^\\d{1,16}\\.\\d{2}$"
+      example: "100.00"
+
+    ActiveOrHistoricCurrencyCode:
+      title: "ActiveOrHistoricCurrencyCode"
+      description: "A 3 character alphabetic code allocated to a currency under an international currency identification scheme, as described in the latest edition of the international standard ISO 4217 'Codes for the representation of currencies and funds'."
+      type: "string"
+      pattern: "^[A-Z]{3,3}$"
+      example: "SAR"
+
+
+    Message:
+      title: "Message"
+      description: "A description of the error that occurred. e.g., 'A mandatory field isn't supplied' or 'RequestedExecutionDateTime must be in future'"
+      type: "object"
+      required:
+        - "en"
+      properties:
+        en:
+          type: "string"
+          description: "English value of the string"
+          minLength: 1
+          maxLength: 500
+        ar:
+          type: "string"
+          description: "Arabic value of the string"
+          minLength: 1
+          maxLength: 500
+      additionalProperties: false
+
+    ObiePaymentAugmentResponse:
+      description: Body of the response to retrive additional information such as fees and/or charges that are applicable to the execution of a payment.
+      type: object
+      properties:
+        Charges:
+          $ref: "#/components/schemas/ObieCharges"
+        CutOffDateTime:
+          description: >-
+            Specified cut-off date and time for the payment consent.
+          type: string
+          format: date-time
+        ExpectedExecutionDateTime:
+          description: >-
+            Expected execution date and time for the payment resource.
+          type: string
+          format: date-time
+        ExpectedSettlementDateTime:
+          description: >-
+            Expected settlement date and time for the payment resource.
+          type: string
+          format: date-time
+        ExchangeRateInformation:
+          type: object
+          additionalProperties: false
+          required:
+            - UnitCurrency
+            - RateType
+          description: >-
+            Further detailed information on the exchange rate that has been
+                used in the payment transaction.
+          properties:
+            UnitCurrency:
+              description: >-
+                Currency in which the rate of exchange is expressed in a currency exchange. In the example 1GBP = xxxCUR, the unit
+                    currency is GBP.
+              type: string
+              pattern: ^[A-Z]{3,3}$
+            ExchangeRate:
+              description: >-
+                The factor used for conversion of an amount from one currency to another. This reflects the price at which one currency was bought with another currency.
+              type: number
+            RateType:
+              description: Specifies the type used to complete the currency exchange.
+              type: string
+              enum:
+                - Actual
+                - Agreed
+                - Indicative
+            ContractIdentification:
+              description: >-
+                Unique and unambiguous reference to the foreign exchange contract agreed between the initiating party/creditor and the debtor agent.
+              type: string
+              minLength: 1
+              maxLength: 256
+            ExpirationDateTime:
+              description: >-
+                Specified date and time the exchange rate agreement will expire.All dates in the JSON payloads are represented in ISO
+                    8601 date-time format.
+              type: string
+              format: date-time
+
+    #
+    # Common types
+    #
+    Meta:
+      type: object
+      additionalProperties: false
+
+    Error:
+      type: object
+      properties:
+        errorCode:
+          type: string
+          description: Error code identifying the problem occured
+        errorMessage:
+          type: string
+          description: Message describing what problem has occured
+
+  parameters:
+    aspspId:
+      name: o3-aspsp-id
+      in: header
+      schema:
+        type: string
+      required: true
+      description: Identifier for the ASPSP that the request is targetted to
+
+    callerOrgId:
+      name: o3-caller-org-id
+      in: header
+      schema:
+        type: string
+      required: false
+      description: An identifier for the organization calling the API
+
+    callerClientId:
+      name: o3-caller-client-id
+      in: header
+      schema:
+        type: string
+      required: false
+      description: An identifier for the OIDC clientId calling the API
+
+    callerSoftwareStatementId:
+      name: o3-caller-software-statement-id
+      in: header
+      schema:
+        type: string
+      required: false
+      description: An identifier for the software statement calling the API
+
+    apiUri:
+      name: o3-api-uri
+      in: header
+      schema:
+        type: string
+      required: true
+      description: The parameterised URL of the API being called by the caller
+
+    apiOperation:
+      name: o3-api-operation
+      in: header
+      schema:
+        type: string
+      required: true
+      description: The API operation carried out by the caller (e.g. GET, POST, PUT, DELETE, PATCH)
+
+    consentId:
+      name: o3-consent-id
+      in: header
+      schema:
+        type: string
+      required: false
+      description: The consentId for which this call is being made
+
+    callerInteractionId:
+      name: o3-caller-interaction-id
+      in: header
+      schema:
+        type: string
+      required: false
+      description: The interaction ID passed in by the caller, if any
+
+    ozoneInteractionId:
+      name: o3-ozone-interaction-id
+      in: header
+      schema:
+        type: string
+      required: true
+      description: An interaction ID generated by Ozone if the caller did not send in one. If the callerInteractionId is specified, this takes the same value.
+
+    psuIdentifier:
+      name: o3-psu-identifier
+      in: header
+      schema:
+        type: string
+      required: false
+      description: A Base64 encoded representation of the psuIdentifier JSON object.
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
