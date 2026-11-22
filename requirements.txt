@@ -6,3 +6,4 @@ pyyaml>=6,<7
 pyjwt[crypto]>=2.7,<3
 # Schema conformance: response validation against the official OpenAPI specifications
 schemathesis>=4.3,<5
+cryptography>=42

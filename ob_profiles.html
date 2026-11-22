@@ -222,10 +222,11 @@ async function showList() {
     el("div", {class: "tlist"}, ps.map(p => el("div", {class: "tcard"},
       el("div", {class: "row", style: "justify-content:space-between;align-items:flex-start"}, el("h3", {}, p.name),
         el("span", {class: "chip " + (p.ready ? "ok" : "warn"), title: p.issues.join("\n")}, p.ready ? "Ready to run" : "Needs attention")),
-      el("div", {class: "meta"}, el("span", {class: "chip"}, p.users + " users"), el("span", {class: "chip"}, p.user_tps + " req/s each"),
+      el("div", {class: "meta"}, el("span", {class: "chip"}, p.mode === "Integration" ? "Integration · Ozone Connect" : "E2E"),
+        el("span", {class: "chip"}, p.users + " users"), el("span", {class: "chip"}, p.user_tps + " req/s each"),
         el("span", {class: "chip"}, "≈ " + Math.round(p.users * p.user_tps * 10) / 10 + " req/s total"),
         p.areas.map(a => el("span", {class: "chip"}, a + " · " + p.tests[a] + " API" + (p.tests[a] === 1 ? "" : "s") + " · " +
-          (p.sources[a] === "Consent flow" ? p.tokens[a] + " token" + (p.tokens[a] === 1 ? "" : "s") : "manual tokens")))),
+          (p.mode === "Integration" ? "test data" : p.sources[a] === "Consent flow" ? p.tokens[a] + " token" + (p.tokens[a] === 1 ? "" : "s") : "manual tokens")))),
       !p.ready ? el("div", {style: "font-size:12.5px;color:var(--note)"}, p.issues[0] + (p.issues.length > 1 ? ` (+${p.issues.length - 1} more)` : "")) : "",
       p.runs.length ? lastRun(p.runs[0]) : el("div", {style: "font-size:12.5px;color:var(--muted)"}, "No runs yet."),
       el("div", {class: "foot"}, el("button", {class: "primary", onclick: () => openWizard(p.id)}, "Edit"),
@@ -289,9 +290,12 @@ async function showRuns(p) {
 
 // ------------------------------------------------------------------ wizard ----
 const val = k => P.values[k] ?? "";
-const tenantAreas = () => P.tenant ? P.tenant.areas : [];
-const integration = () => !!(P.tenant && P.tenant.mode === "Integration");
-const standardLabel = t => t.mode === "Integration" ? "Integration · Ozone Connect" : "UK OB v" + t.version;
+const integration = () => val("test_scope") === "Integration";
+const scope = () => integration() ? "Integration" : "E2E";
+const tenantAreas = () => P.tenant ? P.tenant.areas.filter(a => !integration() || META.integration_areas.includes(a)) : [];
+const inScope = k => k.startsWith("oc-") === integration();
+const supported = a => P.tenant ? P.tenant.supported[a].filter(inScope) : [];
+const standardLabel = t => integration() ? "Integration · Ozone Connect" : "E2E · UK OB v" + t.version;
 const areasOn = () => tenantAreas().filter(a => val("run_" + AK[a]) === "Yes");
 const steps = () => META.steps.filter(s => (!s.area || areasOn().includes(s.area)) && (!s.modes || s.modes.includes(integration() ? "Integration" : "E2E")));
 const visible = f => !f.show || Object.entries(f.show).every(([k, v]) => Array.isArray(v) ? v.includes(val(k)) : val(k) === v);
@@ -313,9 +317,15 @@ async function openWizard(id, startStep) {
 async function loadTenant() {   // for a new profile: tenant facts come with the first save
   const t = META.tenants.find(x => x.id === val("tenant")); if (!t) { P.tenant = null; return; }
   const j = await api("/ob-tenants/api/tenants/" + t.id);
-  P.tenant = {id: t.id, name: t.name, rs_host: t.rs_host, version: t.version, areas: t.areas,
+  P.tenant = {id: t.id, name: t.name, rs_host: t.rs_host, version: t.version, areas: t.areas, scopes: j.scopes,
+    oc_base_uri: j.values.oc_base_uri || "",
     supported: Object.fromEntries(META.areas.map(a => [a, (j.values[AK[a] + "_endpoints"] || "").split(",").filter(Boolean)]))};
-  META.areas.forEach(a => { if (!val(AK[a] + "_tests")) P.values[AK[a] + "_tests"] = P.tenant.supported[a].join(","); });
+  if (!P.tenant.scopes.includes(scope())) P.values.test_scope = P.tenant.scopes[0];
+  fillScope();
+}
+function fillScope() {   // nothing ticked yet in this scope: everything the tenant supports in it
+  META.areas.forEach(a => { const k = AK[a] + "_tests", cur = (val(k) || "").split(",").filter(Boolean);
+    if (!cur.some(inScope)) P.values[k] = [...cur, ...supported(a)].join(","); });
 }
 async function persist() {
   const body = {values: P.values, weights: P.values.weights};
@@ -354,6 +364,17 @@ function input(f) {
     !META.tenants.length ? el("option", {value: ""}, "No tenants yet") : "",
     META.tenants.map(t => el("option", {value: t.id, selected: t.id === v}, t.name + (t.complete ? "" : " (tenant profile needs attention)"))));
   if (f.kind === "choice") return el("select", {onchange: e => { set(e); renderWizard(); }}, f.choices.map(c => el("option", {selected: c === v}, c)));
+  if (f.kind === "scope") {
+    const have = P.tenant ? P.tenant.scopes : [];
+    return el("div", {class: "scope", style: "padding:0"}, f.choices.map(c => {
+      const ok = have.includes(c);
+      return el("label", {style: ok ? "" : "opacity:.5;cursor:default"}, el("input", {type: "radio", name: "test_scope", disabled: !ok, checked: ok && v === c,
+        onchange: () => { P.values.test_scope = c; fillScope(); renderWizard(); }}),
+        el("div", {}, el("b", {}, c === "E2E" ? "E2E" : "Integration"), el("span", {}, f.descriptions[c]),
+          ok ? "" : el("span", {style: "display:block;margin-top:4px"}, c === "Integration"
+            ? "Not set up: switch on Integration testing in the tenant profile (URLs step)." : "Not set up: the tenant profile has no discovery document or resource server.")));
+    }));
+  }
   if (f.kind === "template") {
     const ptype = f.key.slice(4).replace(/_/g, "-"), ver = P.tenant ? P.tenant.version : "3.1";
     const std = ((META.templates || {})[ptype] || {})[ver] || "";
@@ -369,7 +390,7 @@ function input(f) {
     return el("div", {class: "inline"}, box, el("button", {type: "button", onclick: () => box.type = box.type === "password" ? "text" : "password"}, "Show")); }
   return el("input", {type: "text", value: v, oninput: set});
 }
-const fieldNode = f => el("div", {class: "field" + (f.wide || f.kind === "textarea" || f.kind === "template" ? " wide" : "")},
+const fieldNode = f => el("div", {class: "field" + (f.wide || f.kind === "textarea" || f.kind === "template" || f.kind === "scope" ? " wide" : "")},
   el("label", {class: "l"}, f.label), input(f), f.hint ? el("div", {class: "hint"}, f.hint) : "");
 function updateTotal() {
   const t = $("#totalRps"); if (!t) return;
@@ -390,8 +411,8 @@ function stepContent(step) {
     const t = P.tenant;
     return [el("section", {class: "card"}, el("h2", {}, "Profile"), el("div", {class: "grid"}, fieldsOf("profile").map(fieldNode)),
       t ? el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:13px"},
-        t.mode === "Integration" ? `${t.name} · Integration · Ozone Connect ${t.oc_base_uri || "(not set)"} · supports ${t.areas.join(", ") || "nothing yet"}`
-          : `${t.name} · resource server ${t.rs_host || "(not set)"} · UK OB v${t.version} · supports ${t.areas.join(", ") || "nothing yet"}`) : "")];
+        integration() ? `${t.name} · Ozone Connect ${t.oc_base_uri || "(not set)"} · supports ${tenantAreas().join(", ") || "nothing yet"}`
+          : `${t.name} · resource server ${t.rs_host || "(not set)"} · UK OB v${t.version} · supports ${tenantAreas().join(", ") || "nothing yet"}`) : "")];
   }
   if (step.id === "tests") {
     const suites = META.schema.filter(f => f.step === "tests" && f.kind === "check");
@@ -412,7 +433,7 @@ function stepContent(step) {
           el("div", {}, el("b", {}, area), el("span", {}, ok ? f.hint : "Not supported by this tenant profile")));
       })))];
     areasOn().forEach(a => out.push(el("section", {class: "card"},
-      el("h2", {}, a + " · APIs to call", el("small", {}, "from the " + P.tenant.supported[a].length + " this tenant profile supports")), testList(a))));
+      el("h2", {}, a + " · APIs to call", el("small", {}, "from the " + supported(a).length + (integration() ? " Ozone Connect APIs" : " TPP APIs") + " this tenant profile supports")), testList(a))));
     return out;
   }
   if (step.id === "load") {
@@ -460,11 +481,11 @@ function areaContent(area) {
       src === "Consent flow" ? [dataPanel, flowPanel(area)] : [tokenFields.length ? el("div", {class: "grid", style: "padding:0"}, tokenFields.map(fieldNode)) : "", dataPanel]))];
 }
 function testList(area) {
-  const key = AK[area] + "_tests", supported = new Set(P.tenant.supported[area]);
-  const chosen = new Set((val(key) || "").split(",").filter(k => supported.has(k)));
+  const key = AK[area] + "_tests", supp = new Set(supported(area));
+  const chosen = new Set((val(key) || "").split(",").filter(Boolean));   // both scopes' choices are kept
   const weights = P.values.weights[area] = P.values.weights[area] || {};
   const save = () => { P.values[key] = META.endpoints[area].filter(e => chosen.has(e.key)).map(e => e.key).join(","); };
-  const eps = META.endpoints[area].filter(e => supported.has(e.key));
+  const eps = META.endpoints[area].filter(e => supp.has(e.key));
   const groups = [...new Set(eps.map(e => e.group))];
   const list = el("div", {class: "eplist"}, groups.map(g => el("div", {class: "group"}, el("h4", {}, g), eps.filter(e => e.group === g).map(e => {
     const missing = e.needs && chosen.has(e.key) && !chosen.has(e.needs);
@@ -570,7 +591,7 @@ function reviewContent() {
     ...(integration()
       ? [...areasOn().map(a => [a, `${(val(AK[a] + "_tests") || "").split(",").filter(k => k.startsWith("oc-")).length} Ozone Connect APIs`, "scope"]),
          ["Test data", `customer ${val("oc_psu") || "–"} · ${(val("oc_account_ids") || "").split(/[\s,]+/).filter(Boolean).length} account(s)`, "ocdata"]]
-      : areasOn().map(a => [a, `${(val(AK[a] + "_tests") || "").split(",").filter(Boolean).length} APIs · ${val(AK[a] + "_source")}` +
+      : areasOn().map(a => [a, `${(val(AK[a] + "_tests") || "").split(",").filter(k => k && inScope(k)).length} APIs · ${val(AK[a] + "_source")}` +
       (val(AK[a] + "_source") === "Consent flow" ? ` · ${(P.tokens && P.tokens[a] || []).length} token(s)` : ""), a]))];
   return [el("section", {class: "card"}, el("h2", {}, "Summary"), el("div", {class: "review"}, rows.map(([t, v, s]) => el("div", {class: "sec"},
       el("b", {}, t), el("div", {class: "vals"}, v), el("button", {class: "link", onclick: () => go(s)}, "Edit"))))),

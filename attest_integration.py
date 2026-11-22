@@ -3,7 +3,7 @@
 For Ozone, that is the bank's Ozone Connect implementation. The tool calls it the way the Ozone platform does:
   - authentication as configured on the platform: none, JWT auth (a signed JWT in Authorization, optional
     x-cert-dn), or an OAuth2 client-credentials token (client_secret_basic, private_key_jwt or tls_client_auth);
-    mTLS with the transport certificate; custom headers (e.g. an API key) on every call;
+    mTLS with the client certificate chosen for Ozone Connect; custom headers (e.g. an API key) on every call;
   - the o3-* context headers Ozone sends (provider, calling TPP, API URI and operation, consent, interaction IDs,
     the PSU's identifiers Base64-encoded as JSON);
   - payments wrapped the way Ozone forwards them (paymentType, the TPP's original request and headers, the TPP).
@@ -53,8 +53,8 @@ class OcAuth:
         self.t = t
         self.kind = t.get("oc_auth") or "None"
         self._token, self._lock = None, threading.Lock()
-        self.cert = core.AuthClient(t).cert
-        self.verify = core.AuthClient(t).verify
+        self.cert = core.oc_client_cert(t)        # the client certificate chosen on the Integration step
+        self.verify = core.oc_verify(t)            # the Ozone Connect server's TLS check (Integration step)
 
     def _key(self):
         p = core.fpath(self.t.get("oc_jwt_key"))
@@ -314,7 +314,8 @@ def test_connection(t):
     try:
         auth = OcAuth(t)
         h = auth.headers()
-        out.append((True, f"Authentication: {auth.kind}" + (" · Authorization header built" if "Authorization" in h else "")))
+        out.append((True, f"Ozone Connect authentication: {auth.kind}" + (" · Authorization header built" if "Authorization" in h else "")
+                    + (" · client certificate presented" if auth.cert else " · no client certificate")))
     except Exception as e:  # noqa: BLE001
         return [(False, f"Authentication could not be set up: {e}")]
     rt_headers = {"o3-aspsp-id": t.get("oc_aspsp_id", ""), "o3-api-uri": OBIE_URI["AIS"] + "/accounts",
@@ -330,7 +331,7 @@ def test_connection(t):
             out.append((True, f"Ozone Connect reached: GET {url} returned HTTP {r.status_code}"
                               + (" (expected for a test customer that doesn't exist)" if r.status_code in (400, 404) else "")))
     except requests.exceptions.SSLError as e:
-        out.append((False, f"TLS problem reaching Ozone Connect: {str(e)[:200]}. Check Certificates → TLS verification."))
+        out.append((False, f"TLS problem reaching Ozone Connect: {str(e)[:200]}. Check Integration → Ozone Connect server certificate."))
     except requests.RequestException as e:
         out.append((False, f"Ozone Connect not reachable at {url}: {str(e)[:200]}"))
     for line in core.other_urls(t):

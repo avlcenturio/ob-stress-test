@@ -168,8 +168,37 @@ def default_endpoints(area, mode="E2E"):
     return ",".join(e["key"] for e in ENDPOINTS[area] if e["on"] and e.get("mode", "E2E") == mode)
 
 
-def tenant_mode(t):
-    return "Integration" if (t or {}).get("mode") == "Integration" else "E2E"
+def oc_enabled(t):
+    """Integration testing is switched on for this tenant profile (older profiles: testing mode Integration)."""
+    t = t or {}
+    return t.get("oc_enabled") == "Yes"
+
+
+def tenant_scopes(t):
+    """The testing scopes a tenant profile is set up for: E2E (the public APIs, as a TPP) and/or Integration
+    (the financial institution's integration with the platform). A test profile picks one of them."""
+    t = t or {}
+    out = []
+    if t.get("rs_host") or t.get("well_known") or not oc_enabled(t):
+        out.append("E2E")
+    if oc_enabled(t):
+        out.append("Integration")
+    return out
+
+
+def tenant_mode(run):
+    """The testing scope of a run (set from its test profile)."""
+    return "Integration" if (run or {}).get("mode") == "Integration" else "E2E"
+
+
+def is_oc_key(key):
+    return str(key).startswith("oc-")
+
+
+def keys_for(scope, keys):
+    """The endpoint keys that belong to a testing scope."""
+    want = scope == "Integration"
+    return [k for k in keys if k and is_oc_key(k) == want]
 
 
 # ------------------------------------------------------------------- schema ----
@@ -180,15 +209,17 @@ MANUAL, FLOW = "Manual tokens", "Consent flow"
 
 STEPS = [
     {"id": "tenant", "title": "Tenant", "intro": "Create the tenant profile for the financial institution in scope of the "
-                                                  "attestation, and choose the testing mode. Start with its OpenID discovery document: everything the "
+                                                  "attestation. Start with its OpenID discovery document: everything the "
                                                   "financial institution publishes there is picked up automatically, and "
                                                   "the following steps build on it. Set it up once; test profiles reuse it."},
-    {"id": "integration", "title": "Integration", "modes": ["Integration"],
-     "intro": "How to reach the financial institution's integration with the platform in scope. For Ozone, that is the "
-              "bank's Ozone Connect implementation: this tool calls it the way the Ozone platform does, with the same "
-              "headers and authentication. Add any other URLs that are part of the integration."},
-    {"id": "addresses", "title": "URLs", "modes": ["E2E"], "intro": "Pre-filled from the discovery document. "
-                                                   "Change anything that doesn't match your environment."},
+    {"id": "addresses", "title": "URLs", "intro": "Pre-filled from the discovery document. Change anything that "
+                                                   "doesn't match your environment. Tick Integration testing to also "
+                                                   "test the financial institution's integration with the platform."},
+    {"id": "integration", "title": "Integration", "when": {"oc_enabled": "Yes"},
+     "intro": "Everything needed to test the financial institution's integration with the platform in scope. For Ozone, "
+              "that is the bank's Ozone Connect implementation: this tool calls it the way the Ozone platform does, with "
+              "the same headers and authentication. Give the bank this tool's certificate and public key so it can "
+              "accept the calls, and add any other URLs that are part of the integration."},
     {"id": "certificates", "title": "Certificates", "intro": "How the financial institution's server certificates are "
                                                               "checked, and your own certificates and keys. Uploaded "
                                                               "files are checked straight away and stored for this "
@@ -197,18 +228,14 @@ STEPS = [
                                                                 "version of the UK Open Banking standard it implements."},
     {"id": "AIS", "title": "AIS APIs", "intro": "The account information endpoints this financial institution supports.", "area": "AIS"},
     {"id": "PIS", "title": "PIS APIs", "intro": "The payment initiation endpoints this financial institution supports.", "area": "PIS"},
-    {"id": "CoF", "title": "CoF APIs", "intro": "The confirmation of funds endpoints this financial institution supports.", "area": "CoF", "modes": ["E2E"]},
+    {"id": "CoF", "title": "CoF APIs", "intro": "The confirmation of funds endpoints this financial institution supports.", "area": "CoF"},
     {"id": "review", "title": "Review and save", "intro": "Check the tenant, then save it. You can come back and edit it at any time."},
 ]
 
 SCHEMA = [
     F("name", "tenant", "text", "Tenant name", "", "For your reference, e.g. financial institution and environment."),
-    F("mode", "tenant", "choice", "Testing mode", "E2E",
-      "E2E: the public Open Banking APIs, end to end, as a TPP calls them (consents approved at the bank). "
-      "Integration: the financial institution's integration with the platform, called directly the way the "
-      "platform calls it (for Ozone: its Ozone Connect implementation; no consents needed).", choices=MODES),
     F("well_known", "tenant", "text", "OpenID discovery URL", os.getenv("OB_WELL_KNOWN", ""),
-      "Ends in /.well-known/openid-configuration.", wide=True, show={"mode": "E2E"}),
+      "Ends in /.well-known/openid-configuration. Leave empty if only the integration is tested.", wide=True),
 
     # Integration mode: the platform in scope and how to reach the bank's side of the integration
     F("platform", "integration", "choice", "Platform in scope", "Ozone", "The platform the financial institution "
@@ -224,8 +251,8 @@ SCHEMA = [
       "sent as o3-aspsp-id and o3-provider-id."),
     F("oc_auth", "integration", "choice", "Authentication", "None",
       "How Ozone authenticates to Ozone Connect, as configured on the platform: None, a signed JWT in the "
-      "Authorization header (JWT auth), or an OAuth2 client-credentials token. mTLS (transport certificate and key) "
-      "is set under Certificates and works with any of these.", choices=["None", "JWT auth", "OAuth2 client credentials"]),
+      "Authorization header (JWT auth), or an OAuth2 client-credentials token. The client certificate (mTLS) below "
+      "works with any of these.", choices=["None", "JWT auth", "OAuth2 client credentials"]),
     F("oc_jwt_alg", "integration", "choice", "JWT algorithm", "PS256", "",
       choices=["PS256", "RS256", "ES256", "HS256", "none"], show={"oc_auth": "JWT auth"}),
     F("oc_jwt_iss", "integration", "text", "JWT issuer (iss)", "", "", show={"oc_auth": "JWT auth"}),
@@ -235,7 +262,8 @@ SCHEMA = [
     F("oc_jwt_kid", "integration", "text", "Key ID (kid)", "", "",
       show={"oc_auth": ["JWT auth", "OAuth2 client credentials"]}),
     F("oc_jwt_key", "integration", "file", "Signing key (PEM)", "", "Private key for JWT auth (PS/RS/ES) or for "
-      "private_key_jwt client authentication.", show={"oc_auth": ["JWT auth", "OAuth2 client credentials"]}),
+      "private_key_jwt client authentication. Upload one, or generate it here and give the bank the public key.",
+      generate="key", show={"oc_auth": ["JWT auth", "OAuth2 client credentials"]}),
     F("oc_jwt_secret", "integration", "secret", "Shared secret (HS256)", "", "",
       show={"oc_auth": "JWT auth", "oc_jwt_alg": "HS256"}),
     F("oc_jwt_claims", "integration", "textarea", "Extra JWT claims (JSON)", "", 'Optional, e.g. {"scope": "accounts"}.',
@@ -251,6 +279,20 @@ SCHEMA = [
     F("oc_client_secret", "integration", "secret", "Client secret", "", "",
       show={"oc_auth": "OAuth2 client credentials", "oc_token_auth": "client_secret_basic"}),
     F("oc_scope", "integration", "text", "Scope", "", "Optional.", show={"oc_auth": "OAuth2 client credentials"}),
+    F("oc_mtls", "integration", "choice", "Client certificate (mTLS)", "Generated by this tool",
+      "The certificate this tool presents to Ozone Connect. Generated: a key pair and certificate made for this "
+      "tenant profile; download the certificate (or a signing request for the bank's CA) below and set it up on the "
+      "Ozone Connect side. Uploaded: your own. Same as the transport certificate: the one under Certificates.",
+      choices=["Generated by this tool", "Uploaded", "Same as the transport certificate", "None"]),
+    F("oc_mtls_cert", "integration", "file", "Client certificate", "", "PEM. With a generated key, upload the "
+      "certificate the bank's CA issued from the signing request to replace the self-signed one.",
+      show={"oc_mtls": ["Generated by this tool", "Uploaded"]}),
+    F("oc_mtls_key", "integration", "file", "Client key", "", "", show={"oc_mtls": "Uploaded"}),
+    F("oc_ca_check", "integration", "choice", "Ozone Connect server certificate", CA_CHOICES[0],
+      "How this tool checks the Ozone Connect server's TLS certificate (separate from the public APIs' setting "
+      "under Certificates).", choices=CA_CHOICES),
+    F("oc_ca_file", "integration", "file", "Ozone Connect CA file", "", "The CA chain of the Ozone Connect server (PEM).",
+      show={"oc_ca_check": CA_CHOICES[2]}),
     F("oc_headers", "integration", "textarea", "Custom headers", "", "Sent with every call, one per line as "
       "Name: value (e.g. an API key: x-api-key: …). Stored as a secret.", wide=True),
     F("other_urls", "integration", "textarea", "Other URLs in scope", "", "Anything else that is part of the "
@@ -274,6 +316,9 @@ SCHEMA = [
       "Where the financial institution sends the user back after approving a consent. Keep this app's own address "
       "(…/ob-callback) to capture approvals automatically; it must be registered for your client.", wide=True),
     F("response_type", "addresses", "choice", "Response type", "code id_token", choices=["code id_token", "code"]),
+    F("oc_enabled", "addresses", "check", "Integration testing", "No",
+      "Also test the financial institution's integration with the platform (for Ozone: its Ozone Connect "
+      "implementation). Adds the Integration step and the Ozone Connect APIs."),
 
     F("ca_check", "certificates", "choice", "TLS certificate verification", CA_CHOICES[0],
       "How this tool checks the financial institution's server certificates. Choose 'Accept self-signed "
@@ -282,18 +327,16 @@ SCHEMA = [
       show={"ca_check": CA_CHOICES[2]}),
     F("mtls_cert", "certificates", "file", "Transport certificate", "", "PEM. Leave empty if the financial institution doesn't use mTLS."),
     F("mtls_key", "certificates", "file", "Transport key", ""),
-    F("signing_key", "certificates", "file", "Signing key", "", "Signs request objects and payment requests.",
-      show={"mode": "E2E"}),
-    F("signing_kid", "certificates", "text", "Signing key ID (kid)", os.getenv("OB_SIGNING_KID", ""), show={"mode": "E2E"}),
+    F("signing_key", "certificates", "file", "Signing key", "", "Signs request objects and payment requests."),
+    F("signing_kid", "certificates", "text", "Signing key ID (kid)", os.getenv("OB_SIGNING_KID", "")),
     F("jws_iss", "certificates", "text", "Signature issuer", os.getenv("OB_JWS_ISS", ""),
-      "<org-id>/<software-statement-id>; only for signed payment requests.", show={"mode": "E2E"}),
+      "<org-id>/<software-statement-id>; only for signed payment requests."),
 
     F("test_ais", "capabilities", "check", "AIS", "Yes", "Account information: accounts, balances, transactions…"),
     F("test_pis", "capabilities", "check", "PIS", "No", "Payment initiation: domestic payment consents and payments"),
     F("test_cof", "capabilities", "check", "CoF", "No", "Confirmation of funds for card-based payment instrument issuers"),
     F("version", "capabilities", "choice", "UK Open Banking standard version", os.getenv("OB_VERSION", "3.1"),
-      "Sets the API paths (/open-banking/v3.1/… or /v4.0/…) and the v4.0 payload formats.", choices=["3.1", "4.0"],
-      show={"mode": "E2E"}),
+      "Sets the API paths (/open-banking/v3.1/… or /v4.0/…) and the v4.0 payload formats.", choices=["3.1", "4.0"]),
 
 
     F("ais_endpoints", "AIS", "endpoints", "Supported APIs", default_endpoints("AIS")),
@@ -305,7 +348,7 @@ SCHEMA = [
 FIELDS = {f["key"]: f for f in SCHEMA}
 SECRET_KEYS = {k for k, f in FIELDS.items() if f["kind"] == "secret"} | {"aisp_more_tokens", "pisp_authorised", "oc_headers"}
 FILE_KEYS = [k for k, f in FIELDS.items() if f["kind"] == "file"]
-PRIVATE_KEY_FILES = ("mtls_key", "signing_key", "oc_jwt_key")
+PRIVATE_KEY_FILES = ("mtls_key", "signing_key", "oc_jwt_key", "oc_mtls_key")
 
 
 def fpath(p):
@@ -382,22 +425,36 @@ def list_tenants():
     data, out = _load_all(), []
     for tid, t in data["tenants"].items():
         areas = [a for a in AREAS if t.get("test_" + a.lower()) == "Yes"]
-        full = {**new_tenant_values(), **t, "_id": tid}
+        full = {**_migrate_tenant(t), "_id": tid}
         issues = validate_tenant(full)
         out.append({"id": tid, "name": t.get("name") or tid, "rs_host": t.get("rs_host", ""), "areas": areas,
                     "complete": bool(t.get("complete")) and not issues, "issues": issues,
                     "profiles": len([p for p in _load_profiles()["profiles"].values() if p.get("tenant") == tid]),
                     "apis": {a: len([k for k in (t.get(a.lower() + "_endpoints") or "").split(",") if k]) for a in areas},
-                    "version": t.get("version", "3.1"),
+                    "version": t.get("version", "3.1"), "scopes": tenant_scopes(full),
+                    "integration": oc_enabled(full), "oc_base_uri": t.get("oc_base_uri", ""),
                     })
     return sorted(out, key=lambda x: x["name"].lower())
+
+
+def _migrate_tenant(raw):
+    t = {**new_tenant_values(), **raw}
+    if "oc_enabled" not in raw and raw.get("mode") == "Integration":   # older profiles: testing mode on the tenant
+        t["oc_enabled"] = "Yes"
+    if "oc_ca_check" not in raw and raw.get("oc_base_uri"):
+        t["oc_ca_check"] = ca_mode(raw.get("ca_check"))
+        t["oc_ca_file"] = raw.get("ca_file", "")
+    if "oc_mtls" not in raw and raw.get("oc_base_uri"):
+        t["oc_mtls"] = "Same as the transport certificate" if raw.get("mtls_cert") else "None"
+    t.pop("mode", None)
+    return t
 
 
 def get_tenant(tid):
     t = _load_all()["tenants"].get(tid)
     if t is None:
         raise KeyError(f"Unknown tenant: {tid}")
-    t = {**new_tenant_values(), **t}
+    t = _migrate_tenant(t)
     t["ca_check"] = ca_mode(t.get("ca_check"))
     t["pis_endpoints"] = migrate_pis_keys(t.get("pis_endpoints"))
     return t
@@ -447,18 +504,27 @@ def resolve_tenant(name_or_id=None):
     return complete[0]["id"]
 
 
-def validate_tenant(t):
-    """Problems with the tenant itself (what the financial institution is), as human-readable messages."""
+def validate_tenant(t, scope=None):
+    """Problems with the tenant itself (what the financial institution is), as human-readable messages.
+    scope: only what a test in that testing scope (E2E or Integration) needs; None: every scope the tenant has."""
+    scopes = [scope] if scope else tenant_scopes(t)
     issues = []
-    if tenant_mode(t) == "Integration":
-        return validate_integration(t)
+    if "E2E" in scopes:
+        issues += validate_e2e(t)
+    if "Integration" in scopes:
+        issues += [i for i in validate_integration(t) if i not in issues]
+    return issues
+
+
+def validate_e2e(t):
+    issues = []
     if not t.get("rs_host"):
         issues.append("Resource server is empty (URLs).")
     areas = [a for a in AREAS if t.get("test_" + a.lower()) == "Yes"]
     if not areas:
         issues.append("No area selected (Supported APIs).")
     for a in areas:
-        if not [k for k in (t.get(a.lower() + "_endpoints") or "").split(",") if k]:
+        if not keys_for("E2E", (t.get(a.lower() + "_endpoints") or "").split(",")):
             issues.append(f"{a}: no supported APIs ticked.")
     if t.get("client_auth") in ("client_secret_basic", "client_secret_post") and not t.get("client_secret"):
         issues.append("Client secret is empty (URLs).")
@@ -469,6 +535,8 @@ def validate_tenant(t):
 
 def validate_integration(t):
     issues = []
+    if not oc_enabled(t):
+        return ["Integration testing isn't switched on (URLs)."]
     if not (t.get("oc_base_uri") or "").startswith(("http://", "https://")):
         issues.append("Ozone Connect base URL is empty or not a URL (Integration).")
     if not t.get("oc_aspsp_id"):
@@ -490,6 +558,14 @@ def validate_integration(t):
             issues.append("OAuth2 private_key_jwt needs the signing key (Integration).")
         if m == "tls_client_auth" and not (t.get("mtls_cert") and t.get("mtls_key")):
             issues.append("OAuth2 tls_client_auth needs the transport certificate and key (Certificates).")
+    mtls = t.get("oc_mtls") or "None"
+    if mtls in ("Generated by this tool", "Uploaded") and not (t.get("oc_mtls_cert") and t.get("oc_mtls_key")):
+        issues.append("Client certificate (mTLS) not set: " + ("generate it" if mtls.startswith("Generated")
+                                                              else "upload the certificate and key") + " (Integration).")
+    if ca_mode(t.get("oc_ca_check")) == CA_CHOICES[2] and not t.get("oc_ca_file"):
+        issues.append("Ozone Connect CA file not uploaded (Integration).")
+    if mtls == "Same as the transport certificate" and not (t.get("mtls_cert") and t.get("mtls_key")):
+        issues.append("Client certificate (mTLS): the transport certificate and key aren't uploaded (Certificates).")
     for line in (t.get("oc_headers") or "").splitlines():
         if line.strip() and ":" not in line:
             issues.append(f"Custom header '{line.strip()[:30]}' isn't Name: value (Integration).")
@@ -501,10 +577,9 @@ def validate_integration(t):
             issues.append("Extra JWT claims must be a JSON object (Integration).")
     areas = [a for a in INTEGRATION_AREAS if t.get("test_" + a.lower()) == "Yes"]
     if not areas:
-        issues.append("No area selected (Supported APIs).")
+        issues.append("No AIS or PIS area selected (Supported APIs).")
     for a in areas:
-        keys = [k for k in (t.get(a.lower() + "_endpoints") or "").split(",") if k.startswith("oc-")]
-        if not keys:
+        if not keys_for("Integration", (t.get(a.lower() + "_endpoints") or "").split(",")):
             issues.append(f"{a}: no Ozone Connect APIs ticked.")
     if ca_mode(t.get("ca_check")) == CA_CHOICES[2] and not t.get("ca_file"):
         issues.append("CA file not uploaded (Certificates).")
@@ -639,7 +714,247 @@ def file_status(t):
             out["mtls_key"].update(ok=False, summary=out["mtls_key"]["summary"] + " · does NOT match the certificate")
         elif m:
             out["mtls_key"]["summary"] += " · matches the certificate"
+    if t.get("oc_mtls_cert") and t.get("oc_mtls_key"):
+        m = cert_key_match(t["oc_mtls_cert"], t["oc_mtls_key"])
+        if m is False:
+            out["oc_mtls_cert"].update(ok=False, summary=out["oc_mtls_cert"]["summary"] + " · does NOT match the key")
     return out
+
+
+# ------------------------------------------------ the tool's Ozone Connect credentials ----
+# What the bank sets up on its Ozone Connect side so it accepts this tool's calls: the client certificate (mTLS)
+# and, for JWT auth or private_key_jwt, the public key that verifies the tool's signatures. Private keys never
+# leave this machine; only certificates, signing requests and public keys can be downloaded.
+OC_CERT_DAYS = 365
+
+
+def _b64u(n_or_bytes):
+    import base64
+    b = n_or_bytes if isinstance(n_or_bytes, bytes) else n_or_bytes.to_bytes((n_or_bytes.bit_length() + 7) // 8, "big")
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def public_jwk(public_key):
+    """JWK (no kid) and its RFC 7638 thumbprint for an RSA or EC public key."""
+    import hashlib
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+    if isinstance(public_key, rsa.RSAPublicKey):
+        n = public_key.public_numbers()
+        jwk = {"e": _b64u(n.e), "kty": "RSA", "n": _b64u(n.n)}
+    elif isinstance(public_key, ec.EllipticCurvePublicKey):
+        n, size = public_key.public_numbers(), (public_key.curve.key_size + 7) // 8
+        jwk = {"crv": {256: "P-256", 384: "P-384", 521: "P-521"}[public_key.curve.key_size], "kty": "EC",
+               "x": _b64u(n.x.to_bytes(size, "big")), "y": _b64u(n.y.to_bytes(size, "big"))}
+    else:
+        raise ValueError("Only RSA and EC keys are supported.")
+    thumb = _b64u(hashlib.sha256(json.dumps(jwk, separators=(",", ":"), sort_keys=True).encode()).digest())
+    return jwk, thumb
+
+
+def _oc_subject(t):
+    from cryptography import x509
+    from cryptography.x509.oid import NameOID
+    return x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Ozone Attestation"),
+                      x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, (t.get("name") or "tenant")[:64]),
+                      x509.NameAttribute(NameOID.COMMON_NAME, ("ozone-attestation-" + slug(t.get("name")))[:64])])
+
+
+def oc_generate(tid, what):
+    """Generate the tool's client certificate ('cert') or JWT signing key ('key') for this tenant profile."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+    t = get_tenant(tid)
+    pem_key = lambda k: k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                        serialization.NoEncryption()).decode()
+    if what == "cert":
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        now = datetime.now(timezone.utc)
+        subject = _oc_subject(t)
+        cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject).public_key(key.public_key())
+                .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(minutes=5))
+                .not_valid_after(now + timedelta(days=OC_CERT_DAYS))
+                .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+                .add_extension(x509.KeyUsage(digital_signature=True, key_encipherment=True, content_commitment=False,
+                                             data_encipherment=False, key_agreement=False, key_cert_sign=False,
+                                             crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
+                .add_extension(x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+                .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+                .sign(key, hashes.SHA256()))
+        rel_key, rel_cert = os.path.join("certs", tid, "oc_mtls_key.key"), os.path.join("certs", tid, "oc_mtls_cert.pem")
+        with _lock:
+            _write_private(os.path.join(WORKDIR, rel_key), pem_key(key))
+            _write_private(os.path.join(WORKDIR, rel_cert), cert.public_bytes(serialization.Encoding.PEM).decode())
+        save_tenant(tid, {"oc_mtls_key": rel_key, "oc_mtls_cert": rel_cert, "oc_mtls": "Generated by this tool"})
+        return "A new client certificate was generated. Give the bank the certificate (or the signing request)."
+    if what == "key":
+        alg = t.get("oc_jwt_alg") or "PS256"
+        if alg in ("HS256", "none"):
+            raise ValueError(f"{alg} doesn't use a key pair. Choose PS256, RS256 or ES256 first.")
+        key = ec.generate_private_key(ec.SECP256R1()) if alg == "ES256" else \
+            rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        rel = os.path.join("certs", tid, "oc_jwt_key.key")
+        with _lock:
+            _write_private(os.path.join(WORKDIR, rel), pem_key(key))
+        _, thumb = public_jwk(key.public_key())
+        save_tenant(tid, {"oc_jwt_key": rel, "oc_jwt_kid": thumb})
+        return f"A new {alg} signing key was generated (kid {thumb}). Give the bank the public key (JWKS or PEM)."
+    raise ValueError("Unknown credential")
+
+
+def ensure_oc_cert(tid):
+    """With integration testing on and a generated certificate chosen, make one the first time."""
+    t = get_tenant(tid)
+    if oc_enabled(t) and (t.get("oc_mtls") or "") == "Generated by this tool" and not t.get("oc_mtls_key"):
+        oc_generate(tid, "cert")
+
+
+def _oc_cert_paths(t):
+    mode = t.get("oc_mtls") or "None"
+    if mode == "Same as the transport certificate":
+        return t.get("mtls_cert"), t.get("mtls_key")
+    if mode in ("Generated by this tool", "Uploaded"):
+        return t.get("oc_mtls_cert"), t.get("oc_mtls_key")
+    return None, None
+
+
+def oc_verify(t):
+    """requests' verify= for the Ozone Connect server."""
+    return _verify({"ca_check": t.get("oc_ca_check"), "ca_file": t.get("oc_ca_file")})
+
+
+def oc_client_cert(t):
+    """(cert, key) file paths for requests' cert= when calling Ozone Connect, or None."""
+    c, k = _oc_cert_paths(t)
+    return (fpath(c), fpath(k)) if c and k and os.path.exists(fpath(c)) and os.path.exists(fpath(k)) else None
+
+
+def _jwt_public(t):
+    from cryptography.hazmat.primitives import serialization
+    p = fpath(t.get("oc_jwt_key"))
+    if not p or not os.path.exists(p):
+        return None
+    try:
+        return serialization.load_pem_private_key(open(p, "rb").read(), None).public_key()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def oc_credentials(t):
+    """What to give the bank, as shown on the Integration step and in the setup sheet."""
+    import hashlib
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    out = {"mtls": t.get("oc_mtls") or "None", "cert": None, "key": None}
+    c, k = _oc_cert_paths(t)
+    if c and os.path.exists(fpath(c)):
+        try:
+            cert = x509.load_pem_x509_certificates(open(fpath(c), "rb").read())[0]
+            der = cert.public_bytes(serialization.Encoding.DER)
+            out["cert"] = {
+                "subject": cert.subject.rfc4514_string(), "issuer": cert.issuer.rfc4514_string(),
+                "self_signed": cert.subject == cert.issuer, "serial": format(cert.serial_number, "X"),
+                "not_before": cert.not_valid_before_utc.strftime("%d %b %Y"),
+                "not_after": cert.not_valid_after_utc.strftime("%d %b %Y"),
+                "sha256": ":".join(f"{b:02X}" for b in hashlib.sha256(der).digest()),
+                "can_csr": bool(k and os.path.exists(fpath(k))) and out["mtls"] != "Same as the transport certificate"}
+        except Exception as e:  # noqa: BLE001
+            out["cert"] = {"error": f"Can't read the certificate: {str(e)[:100]}"}
+    if (t.get("oc_auth") == "JWT auth" and (t.get("oc_jwt_alg") or "PS256") not in ("HS256", "none")) or \
+            (t.get("oc_auth") == "OAuth2 client credentials" and t.get("oc_token_auth") == "private_key_jwt"):
+        pub = _jwt_public(t)
+        out["key"] = {"needed": True, "alg": t.get("oc_jwt_alg") or "PS256", "kid": t.get("oc_jwt_kid", "")}
+        if pub is not None:
+            jwk, thumb = public_jwk(pub)
+            out["key"].update(kty=jwk["kty"], thumbprint=thumb,
+                              size=getattr(pub, "key_size", None) or pub.curve.key_size)
+    out["jwt"] = ({"iss": t.get("oc_jwt_iss", ""), "sub": t.get("oc_jwt_sub", ""), "aud": t.get("oc_jwt_aud", ""),
+                   "alg": t.get("oc_jwt_alg") or "PS256", "cert_dn": t.get("oc_cert_dn", "")}
+                  if t.get("oc_auth") == "JWT auth" else None)
+    return out
+
+
+def oc_download(t, kind):
+    """(filename, mimetype, content) of a public credential. Private keys are never offered."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    base = "ozone-attestation-" + slug(t.get("name"))
+    c, k = _oc_cert_paths(t)
+    if kind == "cert":
+        if not c or not os.path.exists(fpath(c)):
+            raise ValueError("No client certificate yet.")
+        return base + "-client-cert.pem", "application/x-pem-file", open(fpath(c)).read()
+    if kind == "csr":
+        if not k or not os.path.exists(fpath(k)):
+            raise ValueError("No client key yet: generate the certificate first.")
+        key = serialization.load_pem_private_key(open(fpath(k), "rb").read(), None)
+        csr = x509.CertificateSigningRequestBuilder().subject_name(_oc_subject(t)).sign(key, hashes.SHA256())
+        return base + "-client.csr", "application/pkcs10", csr.public_bytes(serialization.Encoding.PEM).decode()
+    pub = _jwt_public(t)
+    if kind in ("public-key", "jwks"):
+        if pub is None:
+            raise ValueError("No signing key yet.")
+        if kind == "public-key":
+            return base + "-signing-public.pem", "application/x-pem-file", pub.public_bytes(
+                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+        jwk, thumb = public_jwk(pub)
+        jwk = {**jwk, "kid": t.get("oc_jwt_kid") or thumb, "use": "sig", "alg": t.get("oc_jwt_alg") or "PS256"}
+        return base + "-jwks.json", "application/json", json.dumps({"keys": [jwk]}, indent=2)
+    if kind == "setup":
+        return base + "-ozone-connect-setup.txt", "text/plain", oc_setup_sheet(t)
+    raise ValueError("Unknown download")
+
+
+def oc_setup_sheet(t):
+    """Plain-text sheet for the bank: how this tool calls its Ozone Connect and what to set up to accept it."""
+    cr = oc_credentials(t)
+    L = [f"Ozone Attestation · Ozone Connect set-up for {t.get('name')}",
+         f"Generated {datetime.now(timezone.utc):%d %b %Y %H:%M} UTC", "",
+         "This tool calls your Ozone Connect the way the Ozone platform does. To accept its calls in the test",
+         "environment, set up the following on the Ozone Connect side.", "",
+         f"Ozone Connect base URL : {t.get('oc_base_uri') or '(not set)'}",
+         f"AIS base path          : {t.get('oc_ais_path') or '(none)'}",
+         f"PIS base path          : {t.get('oc_pis_path') or '(none)'}",
+         f"Provider (o3-aspsp-id) : {t.get('oc_aspsp_id') or '(not set)'}", "",
+         "1. Client certificate (mTLS)"]
+    if cr["cert"] and not cr["cert"].get("error"):
+        x = cr["cert"]
+        L += [f"   Source      : {cr['mtls']}", f"   Subject     : {x['subject']}", f"   Issuer      : {x['issuer']}"
+              + (" (self-signed: trust this certificate itself)" if x["self_signed"] else ""),
+              f"   Serial      : {x['serial']}", f"   Valid       : {x['not_before']} to {x['not_after']}",
+              f"   SHA-256     : {x['sha256']}",
+              "   File        : the client certificate (PEM) downloaded with this sheet"
+              + (" or, to issue one from your CA, the signing request (CSR)" if x.get("can_csr") else "")]
+    else:
+        L += ["   None: this tool doesn't present a client certificate." if cr["mtls"] == "None"
+              else "   Not set yet."]
+    L += ["", f"2. Authentication: {t.get('oc_auth') or 'None'}"]
+    if cr["jwt"]:
+        j = cr["jwt"]
+        L += [f"   A JWT in Authorization: Bearer <jwt>, alg {j['alg']}, iss {j['iss'] or '-'}, sub {j['sub'] or '-'}, "
+              f"aud {j['aud'] or '-'}, valid {t.get('oc_jwt_validity') or 10} s."]
+        if j["cert_dn"]:
+            L += [f"   x-cert-dn: {j['cert_dn']}"]
+    if t.get("oc_auth") == "OAuth2 client credentials":
+        L += [f"   Client-credentials token from {t.get('oc_token_url') or '(not set)'}, client ID "
+              f"{t.get('oc_client_id') or '(not set)'}, client authentication {t.get('oc_token_auth')}."]
+    if cr["key"]:
+        k = cr["key"]
+        L += [f"   Signature verification key: {k['alg']}, kid {k['kid'] or '(none)'}"
+              + (f", {k.get('kty')} {k.get('size')}-bit, JWK thumbprint {k.get('thumbprint')}" if k.get("thumbprint")
+                 else " (not generated or uploaded yet)"),
+              "   File: the JWKS (or public key PEM) downloaded with this sheet"]
+    hdrs = [ln.split(":", 1)[0].strip() for ln in (t.get("oc_headers") or "").splitlines() if ":" in ln]
+    L += ["", "3. Custom headers sent with every call: " + (", ".join(hdrs) if hdrs else "none") +
+          (" (values agreed separately)" if hdrs else ""), "",
+          "4. Context headers: o3-aspsp-id, o3-provider-id, o3-caller-org-id, o3-caller-client-id,",
+          "   o3-caller-software-statement-id, o3-api-uri, o3-api-operation, o3-consent-id, o3-caller-interaction-id,",
+          "   o3-ozone-interaction-id, o3-psu-identifier (Base64 JSON), o3-caller-api-version.", ""]
+    others = other_urls(t)
+    if others:
+        L += ["Other URLs in scope:"] + [f"   {u['label']}: {u['url']}" for u in others] + [""]
+    L += ["Private keys stay with Ozone Attestation and are never shared."]
+    return "\n".join(L) + "\n"
 
 
 # ---------------------------------------------------------------- discovery ----
@@ -1041,9 +1356,12 @@ CONSENT_RESOURCE = {"AIS": ("account-access-consents", account_consent_body, Fal
 def test_connection(tid):
     t = get_tenant(tid)
     out = [(st["ok"], f"{FIELDS[k]['label']}: {st['summary']}") for k, st in file_status(t).items() if st["ok"] is not None]
-    if tenant_mode(t) == "Integration":
+    scopes = tenant_scopes(t)
+    if "Integration" in scopes:
         import attest_integration
-        return out + attest_integration.test_connection(t) + [(False, i) for i in validate_integration(t)]
+        out += attest_integration.test_connection(t)
+        if scopes == ["Integration"]:
+            return out + [(False, i) for i in validate_integration(t)]
     if t.get("well_known"):
         try:
             found, _ = fetch_discovery(t["well_known"], t.get("ca_check", ""), t.get("ca_file", ""))
@@ -1072,11 +1390,12 @@ def test_connection(tid):
 PROFILES_FILE = os.getenv("OB_PROFILES_FILE", os.path.join(WORKDIR, "ob_profiles.json"))
 
 PROFILE_STEPS = [
-    {"id": "profile", "title": "Profile", "intro": "Name the test profile and choose the tenant profile it runs against."},
+    {"id": "profile", "title": "Profile", "intro": "Name the test profile, choose the tenant profile it runs against "
+                                                    "and the testing scope: end to end (E2E) or the integration."},
     {"id": "tests", "title": "Tests", "intro": "Choose what this run attests. Each test you include gets its own "
                                                 "section and verdict in the Ozone Attestation report."},
     {"id": "scope", "title": "Scope", "intro": "Choose the areas this test covers and, for each, which of the "
-                                                "tenant profile's supported APIs to call and how often."},
+                                                "tenant profile's supported APIs in the testing scope to call and how often."},
     {"id": "load", "title": "Load", "intro": "How many users, how fast they start, and how many requests each one sends."},
     {"id": "AIS", "title": "AIS tokens", "intro": "How this test gets its account information tokens.", "area": "AIS", "modes": ["E2E"]},
     {"id": "PIS", "title": "PIS tokens", "intro": "How this test gets its payment initiation tokens.", "area": "PIS", "modes": ["E2E"]},
@@ -1090,12 +1409,18 @@ PROFILE_STEPS = [
 PROFILE_SCHEMA = [
     F("name", "profile", "text", "Profile name", "", "e.g. AIS soak test, or Peak load 200 users."),
     F("tenant", "profile", "tenant", "Tenant profile", "", "The financial institution this test profile runs against."),
+    F("test_scope", "profile", "scope", "Testing scope", "E2E", "", choices=MODES,
+      descriptions={"E2E": "The public Open Banking APIs end to end, as a TPP calls them: through the platform to the "
+                           "bank, with consents approved by the customer.",
+                    "Integration": "The bank's integration with the platform, called directly the way the platform "
+                                   "calls it (for Ozone: its Ozone Connect implementation). No consents needed."}),
 
     F("suite_performance", "tests", "check", "Performance", "Yes",
       "Throughput, response times and error rate, judged against the Open Banking Limited benchmarks."),
     F("suite_schema", "tests", "check", "Schema conformance", "No",
-      "Responses checked against the official UK Open Banking OpenAPI specifications (types, formats, code lists, "
-      "required fields, status codes, content types)."),
+      "Responses checked against the API specifications: the official UK Open Banking OpenAPI specifications (E2E) "
+      "or the Ozone Connect specifications (Integration). Types, formats, code lists, required fields, status codes, "
+      "content types."),
     F("schema_mode", "tests", "choice", "Responses to validate", "Sampled",
       "Sampled: every response for the first 25 calls of each endpoint, then one in 20 (suits long or heavy runs). "
       "Every response: all of them (best for short conformance runs). Validation happens after each response is "
@@ -1318,7 +1643,7 @@ def list_profiles():
             issues = [str(e).strip("'\"")]
         areas = [a for a in AREAS if p.get("run_" + a.lower()) == "Yes" and a in t.get("areas", [])]
         tk = load_tokens().get(pid, {})
-        tmode = "Integration" if t.get("mode") == "Integration" else "E2E"
+        tmode = run["mode"] if run else profile_scope(p)
         if tmode == "Integration":
             areas = [a for a in areas if a in INTEGRATION_AREAS]
         out.append({"id": pid, "name": p.get("name") or pid, "tenant": p.get("tenant"), "tenant_name": t.get("name", "(deleted)"),
@@ -1334,7 +1659,7 @@ def list_profiles():
                     "issues": issues, "ready": not issues,
                     "tokens": {a: len(tk.get(a.lower(), [])) for a in AREAS},
                     "sources": {a: p.get(a.lower() + "_source", MANUAL) for a in AREAS},
-                    "tests": {a: len([k for k in (p.get(a.lower() + "_tests") or "").split(",") if k]) for a in areas},
+                    "tests": {a: len(keys_for(tmode, (p.get(a.lower() + "_tests") or "").split(","))) for a in areas},
                     "runs": runs_by_profile.get(pid, [])[:1], "run_count": len(runs_by_profile.get(pid, []))})
     return sorted(out, key=lambda x: (x["tenant_name"].lower(), x["name"].lower()))
 
@@ -1348,7 +1673,14 @@ def get_profile(pid):
     saved["PIS"] = {PIS_LEGACY.get(k, k): w for k, w in saved["PIS"].items()}
     v["weights"] = {a: {**default_weights(a), **saved[a]} for a in AREAS}
     v["pis_tests"] = migrate_pis_keys(v.get("pis_tests"))
+    if "test_scope" not in p:
+        raw = _load_all()["tenants"].get(p.get("tenant")) or {}
+        v["test_scope"] = "Integration" if raw.get("mode") == "Integration" else "E2E"
     return v
+
+
+def profile_scope(p):
+    return "Integration" if (p or {}).get("test_scope") == "Integration" else "E2E"
 
 
 def save_profile(pid, values):
@@ -1401,9 +1733,9 @@ def get_run(pid):
     run = {**t, **{k: v for k, v in p.items() if k not in ("name", "tenant")},
            "_id": pid, "profile_name": p.get("name"), "tenant_id": p["tenant"], "tenant_name": t.get("name"),
            "name": f"{t.get('name')} · {p.get('name')}"}
-    run["mode"] = tenant_mode(t)
+    run["mode"] = profile_scope(p)
     for a in AREAS:
-        supported = set(filter(None, (t.get(a.lower() + "_endpoints") or "").split(",")))
+        supported = set(keys_for(run["mode"], (t.get(a.lower() + "_endpoints") or "").split(",")))
         chosen = [k for k in (p.get(a.lower() + "_tests") or "").split(",") if k in supported]
         on = p.get("run_" + a.lower()) == "Yes" and t.get("test_" + a.lower()) == "Yes"
         if run["mode"] == "Integration" and a not in INTEGRATION_AREAS:
@@ -1433,7 +1765,13 @@ def run_time_seconds(text):
 
 def validate_profile(run):
     """Everything still missing before this profile can run, tenant problems included."""
-    issues = [f"Tenant profile: {i}" for i in validate_tenant(get_tenant(run["tenant_id"]))]
+    t = get_tenant(run["tenant_id"])
+    scope = tenant_mode(run)
+    if scope not in tenant_scopes(t):
+        return [f"The tenant profile isn't set up for {scope} testing: " +
+                ("switch on Integration testing on its URLs step." if scope == "Integration"
+                 else "add its discovery document or resource server."), ]
+    issues = [f"Tenant profile: {i}" for i in validate_tenant(t, scope)]
     try:
         run_time_seconds(run.get("run_time"))
     except ValueError as e:

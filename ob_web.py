@@ -22,8 +22,8 @@ def register(app, environment):
 
     def tenant_payload(tid):
         t = core.get_tenant(tid)
-        return {"id": tid, "values": t, "files": core.file_status(t),
-                "issues": core.validate_tenant({**t, "_id": tid})}
+        return {"id": tid, "values": t, "files": core.file_status(t), "scopes": core.tenant_scopes(t),
+                "issues": core.validate_tenant({**t, "_id": tid}), "credentials": core.oc_credentials(t)}
 
     @app.route("/ob-tenants")
     def ob_tenants_page():
@@ -41,6 +41,7 @@ def register(app, environment):
     def ob_meta():
         web_host = getattr(environment.parsed_options, "web_host", "") if environment.parsed_options else ""
         return ok(schema=core.SCHEMA, steps=core.STEPS, endpoints=core.ENDPOINTS, areas=core.AREAS,
+                  integration_areas=core.INTEGRATION_AREAS,
                   open_to_network=web_host in ("", "*", "0.0.0.0", "::"),
                   callback=request.host_url.rstrip("/") + "/ob-callback")
 
@@ -50,6 +51,7 @@ def register(app, environment):
             body = request.get_json(force=True) or {}
             tid, _ = core.save_tenant(None, {**body.get("values", {}),
                                              **({"discovery": body["discovery"]} if "discovery" in body else {})})
+            core.ensure_oc_cert(tid)
             return ok(**tenant_payload(tid))
         return ok(tenants=core.list_tenants())
 
@@ -64,6 +66,7 @@ def register(app, environment):
                 core.save_tenant(tid, {**body.get("values", {}),
                                        **({"complete": body["complete"]} if "complete" in body else {}),
                                        **({"discovery": body["discovery"]} if "discovery" in body else {})})
+                core.ensure_oc_cert(tid)
             return ok(**tenant_payload(tid))
         except KeyError as e:
             return fail(e, 404)
@@ -87,6 +90,22 @@ def register(app, environment):
         except ValueError as e:
             return fail(e)
         return ok(info=info, **tenant_payload(tid))
+
+    @app.route("/ob-tenants/api/tenants/<tid>/oc-generate/<what>", methods=["POST"])
+    def ob_oc_generate(tid, what):
+        try:
+            message = core.oc_generate(tid, what)
+        except (ValueError, KeyError) as e:
+            return fail(e)
+        return ok(message=message, **tenant_payload(tid))
+
+    @app.route("/ob-tenants/api/tenants/<tid>/oc-download/<kind>")
+    def ob_oc_download(tid, kind):
+        try:
+            name, mime, content = core.oc_download(core.get_tenant(tid), kind)
+        except (ValueError, KeyError) as e:
+            return fail(e, 404)
+        return Response(content, mimetype=mime, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.route("/ob-tenants/api/tenants/<tid>/test", methods=["POST"])
     def ob_test(tid):
@@ -136,10 +155,9 @@ def register(app, environment):
         t = core.get_tenant(p["tenant"]) if p.get("tenant") in tenant_ids else None
         return {"id": pid, "values": p, "tokens": core.token_overview(pid), "issues": issues,
                 "tenant": ({"id": p["tenant"], "name": t.get("name"), "rs_host": t.get("rs_host"), "version": t.get("version"),
-                            "mode": core.tenant_mode(t), "oc_base_uri": t.get("oc_base_uri", ""),
+                            "scopes": core.tenant_scopes(t), "oc_base_uri": t.get("oc_base_uri", ""),
                             "redirect_uri": t.get("redirect_uri", ""),
-                            "areas": [a for a in (core.INTEGRATION_AREAS if core.tenant_mode(t) == "Integration" else core.AREAS)
-                                      if t.get("test_" + a.lower()) == "Yes"],
+                            "areas": [a for a in core.AREAS if t.get("test_" + a.lower()) == "Yes"],
                             "supported": {a: [k for k in (t.get(a.lower() + "_endpoints") or "").split(",") if k]
                                           for a in core.AREAS}} if t else None)}
 
@@ -150,6 +168,7 @@ def register(app, environment):
     @app.route("/ob-profiles/api/meta")
     def ob_profiles_meta():
         return ok(schema=core.PROFILE_SCHEMA, steps=core.PROFILE_STEPS, endpoints=core.ENDPOINTS, areas=core.AREAS,
+                  integration_areas=core.INTEGRATION_AREAS,
                   tenants=core.list_tenants(), callback=request.host_url.rstrip("/") + "/ob-callback",
                   templates=core.standard_templates(), payment_types=core.PAYMENT_TYPES)
 

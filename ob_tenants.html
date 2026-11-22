@@ -86,6 +86,7 @@ background:var(--chip);color:var(--muted)}
 @media (prefers-color-scheme:dark){.step.on .n{background:var(--accent);color:var(--accent-ink)}}
 @media (max-width:900px){.step{width:auto;flex:none}}
 .wfoot{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:6px}
+h3.sub{margin:0;padding:14px 16px 0;font-size:14px} p.pad{margin:0;padding:16px;color:var(--muted)} p.pad.bad{color:var(--bad,#b42318)}
 dl.found{display:grid;grid-template-columns:minmax(150px,max-content) 1fr;gap:6px 18px;margin:0;padding:16px}
 dl.found dt{color:var(--muted);font-size:13px} dl.found dd{margin:0;font:12.5px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 .scope{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;padding:16px}
@@ -207,8 +208,9 @@ async function showList() {
   m.append(el("div", {class: "tlist"}, tenants.map(t => el("div", {class: "tcard"},
     el("div", {class: "row", style: "justify-content:space-between;align-items:flex-start"}, el("h3", {}, t.name),
       el("span", {class: "chip " + (t.complete ? "ok" : "warn"), title: t.issues.join("\n")}, t.complete ? "Ready" : t.issues.length ? "Needs attention" : "Draft")),
-    el("div", {class: "host"}, t.rs_host || "No resource server URL yet"),
-    el("div", {class: "meta"}, el("span", {class: "chip"}, "UK OB v" + t.version),
+    el("div", {class: "host"}, t.rs_host || t.oc_base_uri || "No resource server URL yet"),
+    el("div", {class: "meta"}, t.scopes.includes("E2E") ? el("span", {class: "chip"}, "UK OB v" + t.version) : "",
+      t.integration ? el("span", {class: "chip"}, "Integration · Ozone Connect") : "",
       t.areas.map(a => el("span", {class: "chip"}, a + " · " + t.apis[a] + " API" + (t.apis[a] === 1 ? "" : "s"))),
       el("span", {class: "chip"}, t.profiles + " test profile" + (t.profiles === 1 ? "" : "s"))),
     el("div", {class: "foot"}, el("button", {class: "primary", onclick: () => openWizard(t.id)}, "Edit"),
@@ -242,21 +244,22 @@ $("#importGo").onclick = async () => {
 
 // ------------------------------------------------------------------ wizard ----
 const val = k => W.values[k] ?? "";
-const mode = () => val("mode") === "Integration" ? "Integration" : "E2E";
-const modeAreas = () => mode() === "Integration" ? META.areas.filter(a => a !== "CoF") : META.areas;
-const areasOn = () => modeAreas().filter(a => val("test_" + AREA_KEY[a]) === "Yes");
-const steps = () => META.steps.filter(s => (!s.area || areasOn().includes(s.area)) && (!s.modes || s.modes.includes(mode())));
-const catalog = area => META.endpoints[area].filter(e => (e.mode || "E2E") === mode());
+const ocOn = () => val("oc_enabled") === "Yes";
+const areasOn = () => META.areas.filter(a => val("test_" + AREA_KEY[a]) === "Yes");
+const when = s => !s.when || Object.entries(s.when).every(([k, v]) => val(k) === v);
+const steps = () => META.steps.filter(s => (!s.area || areasOn().includes(s.area)) && when(s));
+const catalog = (area, scope) => META.endpoints[area].filter(e => !scope || (e.mode || "E2E") === scope);
+const ocArea = area => ocOn() && META.integration_areas.includes(area);
 const visible = f => !f.show || Object.entries(f.show).every(([k, v]) => Array.isArray(v) ? v.includes(val(k)) : val(k) === v);
 
 async function openWizard(id, startStep) {
   if (id) {
     const j = await api("/ob-tenants/api/tenants/" + id);
-    W = {id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, step: startStep || "tenant", discovery: j.values.discovery || {}};
+    W = {id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials, step: startStep || "tenant", discovery: j.values.discovery || {}};
   } else {
     const values = Object.fromEntries(META.schema.map(f => [f.key, f.default]));
     if (!values.redirect_uri) values.redirect_uri = META.callback;   // approvals come straight back to this app
-    W = {id: null, values, files: {}, tokens: null, issues: [], step: "tenant", discovery: {}};
+    W = {id: null, values, files: {}, tokens: null, issues: [], credentials: null, step: "tenant", discovery: {}};
   }
   history.replaceState(null, "", "/ob-tenants#" + (id || "new"));
   renderWizard();
@@ -265,7 +268,7 @@ async function persist(extra = {}) {
   const body = {values: W.values, discovery: W.discovery, ...extra};
   const j = W.id ? await send("PUT", "/ob-tenants/api/tenants/" + W.id, body) : await send("POST", "/ob-tenants/api/tenants", body);
   if (!W.id) history.replaceState(null, "", "/ob-tenants#" + j.id);
-  Object.assign(W, {id: j.id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues});
+  Object.assign(W, {id: j.id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials});
 }
 async function go(stepId) {
   try { if (W.step === "tenant" && !val("name").trim()) { toast("Give the tenant profile a name first.", true); return; }
@@ -303,7 +306,8 @@ function input(f) {
     const st = W.files[f.key] || {};
     const pick = el("input", {type: "file", class: "hidden", onchange: e => upload(f.key, e.target.files[0])});
     return el("div", {}, el("div", {class: "inline"}, el("input", {type: "text", value: v, placeholder: "Upload a PEM file", readonly: true}),
-      el("button", {type: "button", onclick: async () => { if (!W.id) await persist(); pick.click(); }}, "Upload…"), pick),
+      el("button", {type: "button", onclick: async () => { if (!W.id) await persist(); pick.click(); }}, "Upload…"), pick,
+      f.generate ? el("button", {type: "button", onclick: e => generate(f.generate, e.target)}, "Generate") : ""),
       el("div", {class: "status " + (st.ok === true ? "ok" : st.ok === false ? "bad" : "")}, st.summary || ""));
   }
   return el("input", {type: "text", value: v, oninput: set});
@@ -322,11 +326,15 @@ const fieldNode = f => el("div", {class: "field" + (f.wide || f.kind === "textar
 const fieldsOf = (stepId, filter = () => true) => META.schema.filter(f => f.step === stepId && visible(f) && filter(f));
 
 function stepContent(step) {
-  if (step.id === "tenant" && mode() === "Integration") return [
-    el("section", {class: "card"}, el("h2", {}, "Tenant"), el("div", {class: "grid"}, fieldsOf("tenant").map(fieldNode)))];
-  if (step.id === "integration") return [
-    el("section", {class: "card"}, el("h2", {}, "Integration", el("small", {}, "the financial institution’s side of the integration with " + (val("platform") || "Ozone"))),
-      el("div", {class: "grid"}, fieldsOf("integration").map(fieldNode)))];
+  if (step.id === "integration") {
+    const f = fieldsOf("integration"), at = k => f.findIndex(x => x.key === k);
+    const group = (title, note, list) => el("section", {class: "card"}, el("h2", {}, title, note ? el("small", {}, note) : ""), el("div", {class: "grid"}, list.map(fieldNode)));
+    return [group("Platform and Ozone Connect", "the financial institution’s side of the integration with " + (val("platform") || "Ozone"), f.slice(0, at("oc_auth"))),
+      group("Authentication", "how the platform authenticates to Ozone Connect", f.slice(at("oc_auth"), at("oc_mtls"))),
+      group("Certificates", "this tool’s client certificate and the Ozone Connect server’s", f.slice(at("oc_mtls"), at("oc_headers"))),
+      credentialsCard(),
+      group("Headers and other URLs", "", f.slice(at("oc_headers")))];
+  }
   if (step.id === "tenant") return [
     el("section", {class: "card"}, el("h2", {}, "Tenant"), el("div", {class: "grid"}, fieldsOf("tenant").map(fieldNode)),
       el("div", {class: "row", style: "padding:0 16px 16px"}, el("button", {class: "primary", onclick: fetchDiscovery}, "Fetch discovery document")),
@@ -335,11 +343,18 @@ function stepContent(step) {
         el("button", {class: "primary", onclick: e => { W.values.ca_check = "Accept self-signed certificates"; W.sslRetry = false; fetchDiscovery(e); }},
           "Accept self-signed certificates and retry"))) : ""),
     discoveryCard()];
-  if (step.id === "addresses") return [el("section", {class: "card"}, el("h2", {}, "URLs", el("small", {}, "from the discovery document unless you change them")),
-    el("div", {class: "grid"}, fieldsOf("addresses").map(fieldNode)))];
+  if (step.id === "addresses") {
+    const oc = META.schema.find(f => f.key === "oc_enabled");
+    return [el("section", {class: "card"}, el("h2", {}, "URLs", el("small", {}, "from the discovery document unless you change them")),
+      el("div", {class: "grid"}, fieldsOf("addresses", f => f.kind !== "check").map(fieldNode))),
+      el("section", {class: "card"}, el("h2", {}, "Integration", el("small", {}, "optional")),
+        el("div", {class: "scope"}, el("label", {}, el("input", {type: "checkbox", checked: ocOn(),
+          onchange: e => { W.values.oc_enabled = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
+          el("div", {}, el("b", {}, oc.label), el("span", {}, oc.hint)))))];
+  }
   if (step.id === "certificates") return [el("section", {class: "card"}, el("h2", {}, "Certificates"), el("div", {class: "grid"}, fieldsOf("certificates").map(fieldNode)))];
   if (step.id === "capabilities") {
-    const checks = META.schema.filter(f => f.step === "capabilities" && f.kind === "check" && modeAreas().map(a => "test_" + AREA_KEY[a]).includes(f.key));
+    const checks = META.schema.filter(f => f.step === "capabilities" && f.kind === "check");
     return [el("section", {class: "card"}, el("h2", {}, "API areas this financial institution supports"),
       el("div", {class: "scope"}, checks.map(f => el("label", {}, el("input", {type: "checkbox", checked: val(f.key) === "Yes",
         onchange: e => { W.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}), el("div", {}, el("b", {}, f.label), el("span", {}, f.hint))))),
@@ -348,6 +363,41 @@ function stepContent(step) {
   if (step.area) return areaContent(step.area);
   if (step.id === "review") return reviewContent();
   return [];
+}
+
+// ------------------------------------------------ this tool's credentials ----
+async function generate(what, btn) {
+  if (what === "cert" && W.credentials && W.credentials.cert && !confirm("Generate a new client certificate? The bank will need the new one; the old one stops being used.")) return;
+  if (what === "key" && val("oc_jwt_key") && !confirm("Generate a new signing key? The bank will need the new public key.")) return;
+  btn.disabled = true;
+  try { await persist(); const j = await send("POST", `/ob-tenants/api/tenants/${W.id}/oc-generate/${what}`);
+    Object.assign(W, {values: j.values, files: j.files, issues: j.issues, credentials: j.credentials}); renderWizard(); toast(j.message);
+  } catch (e) { toast(e.message, true); btn.disabled = false; }
+}
+const dl = (kind, label) => el("button", {type: "button", onclick: async () => { await persist(); location.href = `/ob-tenants/api/tenants/${W.id}/oc-download/${kind}`; }}, label);
+function credentialsCard() {
+  const c = W.credentials || {}, x = c.cert, k = c.key;
+  const row = (a, b) => [el("dt", {}, a), el("dd", {}, b || "–")];
+  const parts = [];
+  if (x && !x.error) parts.push(el("h3", {class: "sub"}, "Client certificate (mTLS)"),
+    el("dl", {class: "found"}, row("Source", c.mtls), row("Subject", x.subject), row("Issuer", x.issuer + (x.self_signed ? "  (self-signed)" : "")),
+      row("Valid", x.not_before + " to " + x.not_after), row("SHA-256 fingerprint", x.sha256), row("Serial", x.serial)),
+    el("div", {class: "row", style: "padding:0 16px 16px"}, dl("cert", "Download certificate (PEM)"),
+      x.can_csr ? dl("csr", "Download signing request (CSR)") : "",
+      c.mtls === "Generated by this tool" ? el("button", {type: "button", onclick: e => generate("cert", e.target)}, "Generate a new one") : ""));
+  else if (x && x.error) parts.push(el("p", {class: "pad bad"}, x.error));
+  else if (c.mtls === "Generated by this tool") parts.push(el("div", {class: "row", style: "padding:16px"},
+    el("span", {}, "No client certificate yet."), el("button", {class: "primary", type: "button", onclick: e => generate("cert", e.target)}, "Generate certificate")));
+  else parts.push(el("p", {class: "pad"}, c.mtls === "None" ? "No client certificate: Ozone Connect calls are made without mTLS." : "Upload the client certificate and key above, or choose Generated by this tool."));
+  if (k) parts.push(el("h3", {class: "sub"}, "Signature verification key (" + (val("oc_auth") === "JWT auth" ? "JWT auth" : "private_key_jwt") + ")"),
+    k.thumbprint ? [el("dl", {class: "found"}, row("Algorithm", k.alg), row("Key ID (kid)", k.kid), row("Key", k.kty + " " + k.size + "-bit"), row("JWK thumbprint", k.thumbprint)),
+      el("div", {class: "row", style: "padding:0 16px 16px"}, dl("jwks", "Download JWKS"), dl("public-key", "Download public key (PEM)"))]
+      : el("div", {class: "row", style: "padding:16px"}, el("span", {}, "No signing key yet: upload one above or"),
+        el("button", {class: "primary", type: "button", onclick: e => generate("key", e.target)}, "Generate signing key")));
+  return el("section", {class: "card"}, el("h2", {}, "This tool’s credentials", el("small", {}, "set these up on the Ozone Connect side so it accepts the calls")),
+    ...parts,
+    el("div", {class: "row", style: "padding:12px 16px 16px;border-top:1px solid var(--line)"}, dl("setup", "Download set-up details (text)"),
+      el("span", {style: "color:var(--muted);font-size:12px"}, "Everything the bank needs in one sheet. Private keys never leave this tool.")));
 }
 
 function discoveryCard() {
@@ -380,7 +430,7 @@ async function upload(key, file) {
   if (!file) return;
   const fd = new FormData(); fd.append("file", file);
   try { const j = await api(`/ob-tenants/api/tenants/${W.id}/upload/${key}`, {method: "POST", body: fd});
-    Object.assign(W, {values: j.values, files: j.files, tokens: j.tokens, issues: j.issues}); renderWizard();
+    Object.assign(W, {values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials}); renderWizard();
     toast((j.info.ok === false ? "Uploaded, but: " : "Uploaded: ") + j.info.summary, j.info.ok === false);
   } catch (e) { toast(e.message, true); }
 }
@@ -388,27 +438,31 @@ async function upload(key, file) {
 // ------------------------------------------------------------- area steps ----
 function areaContent(area) {
   const k = AREA_KEY[area];
-  return [el("section", {class: "card"}, el("h2", {}, area + " APIs", el("small", {}, META.schema.find(f => f.key === "test_" + k).hint)),
-    endpointList(area))];
+  const out = [el("section", {class: "card"}, el("h2", {}, area + " APIs for TPPs", el("small", {}, META.schema.find(f => f.key === "test_" + k).hint)),
+    endpointList(area, "E2E"))];
+  if (ocArea(area)) out.push(el("section", {class: "card"}, el("h2", {}, "Ozone Connect " + area + " APIs",
+    el("small", {}, "what the bank’s Ozone Connect implements, called by the platform")), endpointList(area, "Integration")));
+  return out;
 }
-function endpointList(area) {
-  const key = AREA_KEY[area] + "_endpoints", cat = catalog(area);
-  const chosen = new Set((val(key) || "").split(",").filter(k => cat.some(e => e.key === k)));
-  const save = () => { W.values[key] = cat.filter(e => chosen.has(e.key)).map(e => e.key).join(","); };
-  if (!chosen.size && !W.cleared?.[area]) { cat.filter(e => e.on).forEach(e => chosen.add(e.key)); save(); }   // first time in this mode: the defaults
+function endpointList(area, scope) {
+  const key = AREA_KEY[area] + "_endpoints", cat = catalog(area, scope), every = catalog(area), ck = area + ":" + scope;
+  const chosen = new Set((val(key) || "").split(",").filter(k => every.some(e => e.key === k)));
+  const save = () => { W.values[key] = every.filter(e => chosen.has(e.key)).map(e => e.key).join(","); };
+  const mine = () => cat.filter(e => chosen.has(e.key)).length;
+  if (!mine() && !W.cleared?.[ck]) { cat.filter(e => e.on).forEach(e => chosen.add(e.key)); save(); }   // first time: the defaults
   const groups = [...new Set(cat.map(e => e.group))];
   const list = el("div", {class: "eplist"}, groups.map(g => el("div", {class: "group"}, el("h4", {}, g),
     cat.filter(e => e.group === g).map(e => {
       const missing = e.needs && !chosen.has(e.needs);
       const row = el("label", {class: "ep" + (chosen.has(e.key) ? "" : " off")},
         el("input", {type: "checkbox", checked: chosen.has(e.key), onchange: ev => { ev.target.checked ? chosen.add(e.key) : chosen.delete(e.key);
-          if (!chosen.size) W.cleared = {...(W.cleared || {}), [area]: true}; save(); renderWizard(); }}),
+          if (!mine()) W.cleared = {...(W.cleared || {}), [ck]: true}; save(); renderWizard(); }}),
         el("span", {class: "m " + e.method}, e.method),
         el("span", {class: "path"}, e.path, e.desc ? el("small", {}, e.desc) : ""), el("span"));
       return row;
     }))));
-  const all = on => { W.cleared = {...(W.cleared || {}), [area]: !on}; cat.forEach(e => on ? chosen.add(e.key) : chosen.delete(e.key)); save(); renderWizard(); };
-  return el("div", {}, el("div", {class: "eptools"}, el("b", {}, "Supported · " + chosen.size + " of " + cat.length),
+  const all = on => { W.cleared = {...(W.cleared || {}), [ck]: !on}; cat.forEach(e => on ? chosen.add(e.key) : chosen.delete(e.key)); save(); renderWizard(); };
+  return el("div", {}, el("div", {class: "eptools"}, el("b", {}, "Supported · " + mine() + " of " + cat.length),
     el("div", {class: "row"}, el("button", {class: "link", onclick: () => all(true)}, "Select all"), el("button", {class: "link", onclick: () => all(false)}, "Clear"))),
     list, el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:12px"}, "Tick everything the financial institution offers. Which of these a test calls, and how often, is chosen in the test profile."));
 }
@@ -460,7 +514,8 @@ function reviewContent() {
   const show = k => { const f = META.schema.find(x => x.key === k); const v = val(k);
     if (!v) return null; if (f.kind === "secret") return f.label + ": ••••" + String(v).slice(-4);
     if (f.kind === "file") { const s = W.files[k] || {}; return f.label + ": " + (s.ok ? "✓ " : s.ok === false ? "✗ " : "") + (s.summary || v); }
-    if (f.kind === "endpoints") { const cat = catalog(f.step); return cat.filter(e => v.split(",").includes(e.key)).length + " endpoints ticked"; }
+    if (f.kind === "endpoints") { const n = sc => catalog(f.step, sc).filter(e => v.split(",").includes(e.key)).length;
+      return n("E2E") + " TPP APIs" + (ocArea(f.step) ? " · " + n("Integration") + " Ozone Connect APIs" : ""); }
     if (f.kind === "check") return v === "Yes" ? f.label : null;
     return f.label + ": " + v; };
   return [el("section", {class: "card"}, el("h2", {}, "Summary"), el("div", {class: "review"}, all.map(s => el("div", {class: "sec"},
