@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Test profiles – Ozone Attestation</title>
 <link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="stylesheet" href="/ob-ui/ui.css">
+<script src="/ob-ui/ui.js"></script>
 <style>
 :root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -148,13 +150,13 @@ background-repeat:no-repeat;background-position:right 16px center;background-siz
 a.btn.primary-link{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .wt.once{font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap;justify-self:end}
 textarea.tpl{min-height:180px;font-size:12px}
+.ghead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ghead h4 .gcount{text-transform:none;letter-spacing:0;font-weight:500}
+.loadmain{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))!important}
 </style>
 </head>
 <body>
-<header class="top"><div class="bar">
-  <div class="brand"><span id="brandMark" class="name">Ozone API</span><span class="sep"></span><span class="page" id="brandPage">Ozone Attestation · Test profiles</span></div>
-  <div class="actions" id="actions"></div>
-</div></header>
+<header class="top"></header>
 <main id="main"></main>
 <footer class="credit">Load generation powered by <a href="https://locust.io" target="_blank" rel="noopener" style="color:inherit">Locust</a> (MIT licence).</footer>
 <div id="toast"></div>
@@ -194,19 +196,46 @@ const send = (method, path, body) => api(path, {method, headers: {"Content-Type"
 let META = null, P = null;   // P = profile being edited {id, values, weights, tokens, issues, tenant, step}
 const AK = {AIS: "ais", PIS: "pis", CoF: "cof"};
 const fmtExpiry = s => s <= 0 ? "expired" : s < 3600 ? Math.round(s / 60) + " min" : s < 172800 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " days";
-function setActions(nodes, page) { const a = $("#actions"); a.innerHTML = ""; nodes.forEach(n => a.append(n)); $("#brandPage").textContent = "Ozone Attestation · " + page; }
-const nav = () => [el("a", {class: "btn", href: "/ob-tenants"}, "Tenant profiles"), el("a", {class: "btn", href: "/ob-run"}, "Run a test →")];
 
 // -------------------------------------------------------------------- list ----
+const QS = new URLSearchParams(location.search);
+const FROM_RUN = QS.get("from") === "run";
+function lastRunLabel(p) {
+  const r = p.runs[0], s = r ? (r.summary || {}) : null;
+  if (!r) return {text: "No runs yet", cls: ""};
+  if (s.verdict === "Passed") return {text: "Last run passed", cls: "ok"};
+  if (s.verdict === "Failed") return {text: "Last run failed", cls: "bad"};
+  return {text: "Last run: no verdict", cls: ""};
+}
+function profileRow(p) {
+  const last = lastRunLabel(p), fix = (p.fixes || [])[0];
+  const status = p.ready
+    ? (p.runs.length ? el("div", {class: "st " + last.cls}, last.text, el("small", {}, "Ready to run"))
+      : el("div", {class: "st ok"}, "Ready to run", el("small", {}, "No runs yet")))
+    : el("div", {class: "st warn", title: p.issues.join("\n")}, "Needs attention",
+        el("small", {}, (fix ? fix.text : p.issues[0]) + (p.issues.length > 1 ? ` (+${p.issues.length - 1} more)` : "") + " · " + last.text));
+  const main = p.ready
+    ? el("a", {class: "btn primary main", href: "/ob-run#" + p.id, "aria-label": "Run " + p.name}, "Run")
+    : el("button", {class: "main", "aria-label": "Fix profile " + p.name, onclick: () => openWizard(p.id, fix ? fix.step : "review")}, "Fix profile");
+  const u = parseFloat(p.users) || 0, r = parseFloat(p.user_tps) || 0;
+  return el("div", {class: "r"},
+    el("div", {style: "min-width:0"}, el("div", {class: "t"}, p.name),
+      el("div", {class: "s"}, [p.mode === "Integration" ? "Integration" : "E2E", `${u} user${u === 1 ? "" : "s"}`, r > 0 ? `~${Math.round(u * r * 10) / 10} req/s` : "", p.areas.join(" + ")].filter(Boolean).join(" · "))),
+    el("div", {class: "stc"}, status),
+    el("button", {class: "link lk", onclick: () => showRuns(p), "aria-label": "Runs of " + p.name}, "Runs" + (p.run_count ? ` (${p.run_count})` : "")),
+    el("div", {class: "ra"}, main, UI.menu([
+      {label: "Edit", onclick: () => openWizard(p.id)},
+      {label: "Duplicate", onclick: () => duplicate(p)},
+      {label: "Export", onclick: () => openExport(p)},
+      {label: "Delete", danger: true, onclick: () => del(p)}], {name: "More actions for " + p.name})));
+}
 async function showList() {
   P = null; history.replaceState(null, "", "/ob-profiles");
-  setActions([el("button", {onclick: () => $("#dlgImport").showModal()}, "Import profile"),
-    el("button", {class: "primary", onclick: () => openWizard(null)}, "New test profile"), ...nav()], "Test profiles");
   META = await api("/ob-profiles/api/meta");
   const profiles = (await api("/ob-profiles/api/profiles")).profiles;
   const m = $("#main"); m.innerHTML = "";
-  m.append(el("h1", {}, "Test profiles"), el("p", {class: "lede"},
-    "A test profile runs against one tenant profile and holds what changes from test to test: load, which of its APIs to call, tokens and test data. Start a run from Run a test, or with Run on a profile."));
+  m.append(UI.pageHead({title: "Test profiles", sub: "What to test and how hard, against one tenant profile: load, APIs, tokens and test data.",
+    actions: [el("button", {onclick: () => $("#dlgImport").showModal()}, "Import"), el("button", {class: "primary", onclick: () => openWizard(null)}, "New test profile")]}));
   if (!META.tenants.length) {
     m.append(el("div", {class: "empty"}, el("p", {style: "margin:0 0 14px;font-size:15px"}, "Set up a tenant profile first: a test profile always runs against one."),
       el("a", {class: "btn", href: "/ob-tenants"}, "Go to Tenant profiles"))); return;
@@ -218,21 +247,7 @@ async function showList() {
   }
   const byTenant = {};
   profiles.forEach(p => (byTenant[p.tenant_name] = byTenant[p.tenant_name] || []).push(p));
-  Object.entries(byTenant).forEach(([tn, ps]) => m.append(el("div", {class: "tgroup"}, el("h2", {class: "tg"}, tn),
-    el("div", {class: "tlist"}, ps.map(p => el("div", {class: "tcard"},
-      el("div", {class: "row", style: "justify-content:space-between;align-items:flex-start"}, el("h3", {}, p.name),
-        el("span", {class: "chip " + (p.ready ? "ok" : "warn"), title: p.issues.join("\n")}, p.ready ? "Ready to run" : "Needs attention")),
-      el("div", {class: "meta"}, el("span", {class: "chip"}, p.mode === "Integration" ? "Integration · Ozone Connect" : "E2E"),
-        el("span", {class: "chip"}, p.users + " users"), el("span", {class: "chip"}, p.user_tps + " req/s each"),
-        el("span", {class: "chip"}, "≈ " + Math.round(p.users * p.user_tps * 10) / 10 + " req/s total"),
-        p.areas.map(a => el("span", {class: "chip"}, a + " · " + p.tests[a] + " API" + (p.tests[a] === 1 ? "" : "s") + " · " +
-          (p.mode === "Integration" ? "test data" : p.sources[a] === "Consent flow" ? p.tokens[a] + " token" + (p.tokens[a] === 1 ? "" : "s") : "manual tokens")))),
-      !p.ready ? el("div", {style: "font-size:12.5px;color:var(--note)"}, p.issues[0] + (p.issues.length > 1 ? ` (+${p.issues.length - 1} more)` : "")) : "",
-      p.runs.length ? lastRun(p.runs[0]) : el("div", {style: "font-size:12.5px;color:var(--muted)"}, "No runs yet."),
-      el("div", {class: "foot"}, p.ready ? el("a", {class: "btn primary-link", href: "/ob-run#" + p.id}, "Run") : "", el("button", {class: p.ready ? "" : "primary", onclick: () => openWizard(p.id)}, "Edit"),
-        el("button", {onclick: () => showRuns(p)}, "Runs" + (p.run_count ? ` (${p.run_count})` : "")),
-        el("button", {onclick: () => duplicate(p)}, "Duplicate"), el("button", {onclick: () => openExport(p)}, "Export"),
-        el("button", {class: "danger", onclick: () => del(p)}, "Delete"))))))));
+  Object.entries(byTenant).forEach(([tn, ps]) => m.append(el("div", {class: "rows"}, el("div", {class: "rgroup"}, tn), ps.map(profileRow))));
 }
 async function del(p) {
   if (!confirm(`Delete the test profile “${p.name}” and its tokens? This can’t be undone.`)) return;
@@ -257,35 +272,18 @@ $("#importGo").onclick = async () => {
 };
 
 // -------------------------------------------------------------------- runs ----
-const fmtWhen = ts => ts ? new Date(ts * 1000).toLocaleString(undefined, {day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"}) : "–";
-const fmtDur = s => s == null ? "–" : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`;
-const verdictChip = s => s.verdict ? el("span", {class: "chip " + (s.verdict === "Passed" ? "ok" : "warn"), title: s.verdict_text || ""}, s.verdict) : el("span", {class: "chip"}, "No verdict");
-function lastRun(r) {
-  const s = r.summary || {};
-  return el("div", {class: "row", style: "font-size:12.5px;color:var(--muted);gap:6px"}, "Last run " + fmtWhen(s.started) + ":", verdictChip(s),
-    s.requests != null ? `${s.requests.toLocaleString()} requests · ${s.rps} req/s · ${s.error_pct}% errors` : "");
-}
 async function showRuns(p) {
   history.replaceState(null, "", "/ob-profiles#runs-" + p.id);
-  setActions([el("button", {onclick: showList}, "← All profiles"), el("button", {class: "primary", onclick: () => openWizard(p.id)}, "Edit profile"), ...nav()], "Runs");
   const j = await api(`/ob-profiles/api/profiles/${p.id}/runs`);
   const m = $("#main"); m.innerHTML = "";
-  m.append(el("h1", {}, p.name + " · Runs"), el("p", {class: "lede"}, `Every run of this test profile against ${p.tenant_name}, newest first. Reports are created the first time you download them.`));
-  if (!j.runs.length) { m.append(el("div", {class: "empty"}, el("p", {style: "margin:0"}, "No runs yet. ", el("a", {href: "/ob-run#" + p.id}, "Run this profile →")))); return; }
-  const dl = (r, kind, label) => el("a", {class: "btn", href: `/ob-runs/${r.id}/${kind}`, target: kind === "report" || kind === "exemption" ? "_blank" : null, rel: "noopener"}, label);
-  m.append(el("section", {class: "card"}, el("div", {class: "scroll"}, el("table", {style: "min-width:900px"},
-    el("tr", {}, ["Started", "Duration", "Users", "Requests", "Req/s (avg · peak)", "Errors", "p95", "Verdict", "Downloads", ""].map(t => el("th", {}, t))),
-    j.runs.map(r => { const s = r.summary || {};
-      return el("tr", {}, el("td", {}, fmtWhen(s.started), el("div", {style: "font-size:11.5px;color:var(--muted)"}, r.started_by === "headless" ? "headless" : "web")),
-        el("td", {}, fmtDur(s.duration_s)), el("td", {}, s.peak_users ?? "–"), el("td", {}, s.requests != null ? s.requests.toLocaleString() : "–"),
-        el("td", {}, s.rps != null ? `${s.rps} · ${s.peak_rps}` : "–"),
-        el("td", {style: s.error_pct > 0 ? "color:var(--bad)" : ""}, s.error_pct != null ? s.error_pct + "%" : "–"),
-        el("td", {}, s.p95_ms != null ? s.p95_ms + " ms" : "–"), el("td", {}, verdictChip(s)),
-        el("td", {}, el("div", {class: "row"}, dl(r, "report", "Report"), dl(r, "summary", "Summary"), dl(r, "csv", "CSV"))),
-        el("td", {}, el("button", {class: "danger", onclick: async () => {
-          if (!confirm("Delete this run and its reports?")) return;
-          await send("DELETE", "/ob-runs/" + r.id); showRuns(p); }}, "Delete")));
-    })))));
+  m.append(UI.pageHead({back: {label: "Test profiles", onclick: showList}, title: "Run history", sub: `${p.name} · ${p.tenant_name}`,
+    actions: [el("button", {onclick: () => openWizard(p.id)}, "Edit profile"),
+      p.ready ? el("a", {class: "btn primary", href: "/ob-run#" + p.id}, "Run") : ""]}));
+  if (!j.runs.length) { m.append(el("div", {class: "empty"}, el("p", {style: "margin:0"}, "No runs yet. ", p.ready ? el("a", {href: "/ob-run#" + p.id}, "Run this profile →") : ""))); return; }
+  m.append(el("section", {class: "card"}, UI.runTable(j.runs, {onDelete: async r => {
+    if (!confirm("Delete this run and its reports? This can’t be undone.")) return;
+    await send("DELETE", "/ob-runs/" + r.id); toast("Run deleted."); showRuns(p); }})),
+    el("p", {style: "color:var(--muted);font-size:12.5px"}, "Click a start time for users, throughput and where the run was started. Reports are created the first time you open them."));
 }
 
 // ------------------------------------------------------------------ wizard ----
@@ -303,7 +301,7 @@ const fieldsOf = (stepId, filter = () => true) => META.schema.filter(f => f.step
 
 async function openWizard(id, startStep) {
   META = META || await api("/ob-profiles/api/meta");
-  if (id) { const j = await api("/ob-profiles/api/profiles/" + id); P = {...j, step: startStep || "profile"}; }
+  if (id) { const j = await api("/ob-profiles/api/profiles/" + id); P = {...j, step: startStep || "profile", _focusFix: !!startStep}; }
   else {
     const values = Object.fromEntries(META.schema.map(f => [f.key, f.default]));
     const ready = META.tenants.find(t => t.complete) || META.tenants[0];
@@ -312,7 +310,7 @@ async function openWizard(id, startStep) {
     P = {id: null, values, tokens: null, issues: [], tenant: null, step: "profile"};
     if (values.tenant) await loadTenant();
   }
-  history.replaceState(null, "", "/ob-profiles#" + (id || "new")); renderWizard();
+  history.replaceState(null, "", location.pathname + location.search + "#" + (id || "new")); renderWizard();
 }
 async function loadTenant() {   // for a new profile: tenant facts come with the first save
   const t = META.tenants.find(x => x.id === val("tenant")); if (!t) { P.tenant = null; return; }
@@ -330,8 +328,8 @@ function fillScope() {   // nothing ticked yet in this scope: everything the ten
 async function persist() {
   const body = {values: P.values, weights: P.values.weights};
   const j = P.id ? await send("PUT", "/ob-profiles/api/profiles/" + P.id, body) : await send("POST", "/ob-profiles/api/profiles", body);
-  if (!P.id) history.replaceState(null, "", "/ob-profiles#" + j.id);
-  Object.assign(P, {id: j.id, values: j.values, tokens: j.tokens, issues: j.issues, tenant: j.tenant});
+  if (!P.id) history.replaceState(null, "", location.pathname + location.search + "#" + j.id);
+  Object.assign(P, {id: j.id, values: j.values, tokens: j.tokens, issues: j.issues, fixes: j.fixes || [], tenant: j.tenant});
 }
 async function go(stepId) {
   try { if (P.step === "profile" && !val("name").trim()) return toast("Give the profile a name first.", true);
@@ -339,23 +337,45 @@ async function go(stepId) {
     await persist(); P.step = stepId; renderWizard(); window.scrollTo(0, 0);
   } catch (e) { toast(e.message, true); }
 }
+function stepIssues(stepId) { return (P.fixes || []).filter(f => f.step === stepId); }
+async function leaveEditor() { try { if (P.id || val("name")) await persist(); } catch (e) {} if (FROM_RUN) location.href = "/ob-run#" + (P.id || ""); else showList(); }
+async function saveChanges(btn) {
+  try { btn && (btn.disabled = true); await persist(); }
+  catch (e) { toast(e.message, true); btn && (btn.disabled = false); return; }
+  if (FROM_RUN && !P.issues.length) { location.href = "/ob-run#" + P.id; return; }
+  toast(P.issues.length ? "Saved. Still to do before it can run:\n" + P.issues.join("\n") : "Saved. Ready to run.", !!P.issues.length && FROM_RUN);
+  const next = FROM_RUN && P.fixes.length ? P.fixes[0].step : P.step;
+  if (FROM_RUN && P.fixes[0] && P.fixes[0].step === "tenant") { location.href = `/ob-tenants?from=run&profile=${P.id}#${P.values.tenant}`; return; }
+  P.step = steps().some(s => s.id === next) ? next : P.step; renderWizard();
+}
+function fixBox(step) {
+  const items = stepIssues(step.id);
+  if (!items.length) return "";
+  const pisPay = step.id === "PIS" && items.some(i => /payment submission is ticked/.test(i.text));
+  return el("div", {class: "fixbox", role: "status"}, el("b", {}, "To fix before this profile can run"),
+    el("ul", {}, items.map(i => el("li", {}, i.text))),
+    pisPay ? el("div", {class: "row"}, "Either create and approve a consent for payment below, or stop submitting payments:",
+      el("button", {class: "link", onclick: () => go("scope")}, "untick payment submission in API scope ›")) : "");
+}
 function renderWizard() {
   const all = steps(); if (!all.find(s => s.id === P.step)) P.step = all[0].id;
   const idx = all.findIndex(s => s.id === P.step), step = all[idx];
-  setActions([el("button", {onclick: async () => { try { if (P.id || val("name")) await persist(); } catch (e) {} showList(); }}, "← All profiles"),
-    el("button", {class: "primary", onclick: async () => { try { await persist(); toast("Saved."); renderWizard(); } catch (e) { toast(e.message, true); } }}, "Save"),
-    ...nav()], P.id ? "Edit test profile" : "New test profile");
+  const isNew = !P.id;
+  const saveBtn = isNew ? "" : el("button", {class: "primary", onclick: e => saveChanges(e.currentTarget)}, FROM_RUN ? "Save and return to Run" : "Save changes");
   const m = $("#main"); m.innerHTML = "";
-  const stepper = el("nav", {class: "stepper", "aria-label": "Steps"}, all.map((s, i) => el("button", {
-    class: "step" + (s.id === P.step ? " on" : "") + (i < idx ? " done" : ""), onclick: () => go(s.id), disabled: !P.id && i > 0},
-    el("span", {class: "n"}, i < idx ? "✓" : String(i + 1)), s.title)));
-  const body = el("div", {}, el("h1", {}, (val("name") || "New test profile") + " · " + step.title),
-    el("p", {class: "lede"}, step.intro + (P.tenant && step.id !== "profile" ? "  Tenant profile: " + P.tenant.name + " (" + standardLabel(P.tenant) + ")." : "")),
+  m.append(UI.pageHead({back: FROM_RUN ? {label: "Run a test", href: "/ob-run#" + (P.id || "")} : {label: "Test profiles", onclick: leaveEditor},
+    title: isNew && !val("name") ? "New test profile" : (val("name") || "New test profile"),
+    sub: P.tenant ? `${P.tenant.name} · ${standardLabel(P.tenant)}` : "", actions: [saveBtn]}));
+  const tabs = el("nav", {class: "tabs", "aria-label": "Steps"}, all.map((s, i) => el("button", {
+    class: s.id === P.step ? "on" : "", "aria-current": s.id === P.step ? "step" : null, onclick: () => go(s.id), disabled: isNew && i > 0},
+    s.title, stepIssues(s.id).length ? el("span", {class: "dotwarn", title: "Needs attention", "aria-label": "needs attention"}) : "")));
+  const last = idx === all.length - 1;
+  m.append(tabs, el("h2", {class: "steph"}, step.title), el("p", {class: "stepi"}, step.intro), fixBox(step),
     ...stepContent(step),
     el("div", {class: "wfoot"}, idx > 0 ? el("button", {onclick: () => go(all[idx - 1].id)}, "← " + all[idx - 1].title) : el("span"),
-      idx < all.length - 1 ? el("button", {class: "primary", onclick: () => go(all[idx + 1].id)}, all[idx + 1].title + " →")
-        : el("button", {class: "primary", onclick: finish}, "Save test profile")));
-  m.append(el("div", {class: "wiz"}, stepper, body));
+      !last ? el("button", {class: isNew ? "primary" : "", onclick: () => go(all[idx + 1].id)}, all[idx + 1].title + " →")
+        : isNew ? el("button", {class: "primary", onclick: finish}, "Save test profile") : el("span")));
+  const firstFix = $(".fixbox"); if (firstFix && P._focusFix) { firstFix.scrollIntoView({block: "center"}); P._focusFix = false; }
 }
 function input(f) {
   const v = val(f.key), set = e => { P.values[f.key] = e.target.value; };
@@ -372,7 +392,7 @@ function input(f) {
         onchange: () => { P.values.test_scope = c; fillScope(); renderWizard(); }}),
         el("div", {}, el("b", {}, c === "E2E" ? "E2E" : "Integration"), el("span", {}, f.descriptions[c]),
           ok ? "" : el("span", {style: "display:block;margin-top:4px"}, c === "Integration"
-            ? "Not set up: switch on Integration testing in the tenant profile (URLs step)." : "Not set up: the tenant profile has no discovery document or resource server.")));
+            ? "Not set up: switch on Integration testing in the tenant profile (Connections step)." : "Not set up: the tenant profile has no discovery document or resource server.")));
     }));
   }
   if (f.kind === "template") {
@@ -409,7 +429,7 @@ function updateTotal() {
 function stepContent(step) {
   if (step.id === "profile") {
     const t = P.tenant;
-    return [el("section", {class: "card"}, el("h2", {}, "Profile"), el("div", {class: "grid"}, fieldsOf("profile").map(fieldNode)),
+    return [el("section", {class: "card"}, el("div", {class: "grid"}, fieldsOf("profile").map(fieldNode)),
       t ? el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:13px"},
         integration() ? `${t.name} · Ozone Connect ${t.oc_base_uri || "(not set)"} · supports ${tenantAreas().join(", ") || "nothing yet"}`
           : `${t.name} · resource server ${t.rs_host || "(not set)"} · UK OB v${t.version} · supports ${tenantAreas().join(", ") || "nothing yet"}`) : "")];
@@ -417,7 +437,7 @@ function stepContent(step) {
   if (step.id === "tests") {
     const suites = META.schema.filter(f => f.step === "tests" && f.kind === "check");
     const opts = fieldsOf("tests", f => f.kind !== "check");
-    return [el("section", {class: "card"}, el("h2", {}, "Tests to include", el("small", {}, "each one gets its own section and verdict in the report")),
+    return [el("section", {class: "card"},
       el("div", {class: "scope"}, suites.map(f => el("label", {}, el("input", {type: "checkbox", checked: val(f.key) === "Yes",
           onchange: e => { P.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
         el("div", {}, el("b", {}, f.label), el("span", {}, f.hint))))),
@@ -433,22 +453,29 @@ function stepContent(step) {
           el("div", {}, el("b", {}, area), el("span", {}, ok ? f.hint : "Not supported by this tenant profile")));
       })))];
     areasOn().forEach(a => out.push(el("section", {class: "card"},
-      el("h2", {}, a + " · APIs to call", el("small", {}, "from the " + supported(a).length + (integration() ? " Ozone Connect APIs" : " TPP APIs") + " this tenant profile supports")), testList(a))));
+      el("h2", {}, `${a} · ${(val(AK[a] + "_tests") || "").split(",").filter(k => supported(a).includes(k)).length} of ${supported(a).length} selected`, el("small", {}, (integration() ? "Ozone Connect APIs" : "TPP APIs") + " this tenant profile supports")), testList(a))));
     return out;
   }
   if (step.id === "load") {
     const multi = areasOn().length > 1;
-    const f = fieldsOf("load", x => !x.show_multi && !(x.show_pis && (!areasOn().includes("PIS") || integration())));
+    const MAIN = ["users", "spawn_rate", "user_tps", "run_time"];
+    const main = fieldsOf("load", x => MAIN.includes(x.key));
+    const bench = fieldsOf("load", x => ["peak_rps", "stress_factor"].includes(x.key));
+    const pay = fieldsOf("load", x => x.show_pis && areasOn().includes("PIS") && !integration());
     const mix = fieldsOf("load", x => x.show_multi && multi && areasOn().includes({mix_ais: "AIS", mix_pis: "PIS", mix_cof: "CoF"}[x.key]));
-    const card = el("section", {class: "card"}, el("h2", {}, "Load"), el("div", {class: "grid"}, f.map(fieldNode)),
-      el("div", {class: "total"}, el("b", {id: "totalRps"}), el("span", {id: "totalNote"})));
-    const res = [card];
-    if (mix.length) res.push(el("section", {class: "card"}, el("h2", {}, "Mix of users", el("small", {}, "how the users are shared between the areas")),
-      el("div", {class: "grid"}, mix.map(fieldNode)), el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:12px"}, "Shares are relative: 60/30/10 and 6/3/1 give the same mix.")));
+    const peak = parseFloat(val("peak_rps")) || 0;
+    const mixTotal = mix.reduce((t, f) => t + (parseFloat(val(f.key)) || 0), 0) || 1;
+    const disc = (title, now, fields, note) => fields.length ? el("details", {class: "disc"}, el("summary", {}, title, now ? el("small", {}, "· " + now) : ""),
+      el("div", {class: "grid", style: "padding-top:0"}, fields.map(fieldNode)), note ? el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:12px"}, note) : "") : "";
     setTimeout(updateTotal);
-    return res;
+    return [el("section", {class: "card"}, el("div", {class: "grid loadmain"}, main.map(fieldNode)),
+      el("div", {class: "total"}, el("b", {id: "totalRps"}), el("span", {id: "totalNote"})),
+      disc("Benchmark target", peak > 0 ? `peak ${peak} req/s × ${val("stress_factor") || 2}` : "not set, so throughput isn’t assessed", bench),
+      multi ? disc("Traffic mix", mix.map(f => `${({mix_ais: "AIS", mix_pis: "PIS", mix_cof: "CoF"})[f.key]} ${Math.round(100 * (parseFloat(val(f.key)) || 0) / mixTotal)}%`).join(" / "), mix,
+        "Shares are relative: 60/30/10 and 6/3/1 give the same mix.") : "",
+      disc("Payment submissions", (val("pis_submit_mode") || "").split(",")[0], pay))];
   }
-  if (step.id === "ocdata") return [el("section", {class: "card"}, el("h2", {}, "Test data", el("small", {}, "the context Ozone Connect receives with each call")),
+  if (step.id === "ocdata") return [el("section", {class: "card"},
     el("div", {class: "grid"}, fieldsOf("ocdata", f => areasOn().includes("PIS") || !f.key.startsWith("oc_") || !/debtor|amount|currency|creditor/.test(f.key)).map(fieldNode)))];
   if (step.area) return areaContent(step.area);
   if (step.id === "review") return reviewContent();
@@ -474,7 +501,7 @@ function areaContent(area) {
   const intro = src === "Consent flow"
     ? "Create consents here and approve them in the financial institution’s page; tokens are collected automatically."
     : "Paste tokens you already have. Consent steps are skipped.";
-  return [el("section", {class: "card"}, el("h2", {}, area + " tokens"),
+  return [el("section", {class: "card"},
     el("div", {class: "panel", style: "border-bottom:0"},
       el("div", {class: "row", style: "justify-content:space-between;margin-bottom:6px"}, el("h3", {}, "How are tokens supplied?"), seg),
       el("p", {style: "margin:0 0 14px;color:var(--muted);font-size:13px"}, intro),
@@ -487,7 +514,11 @@ function testList(area) {
   const save = () => { P.values[key] = META.endpoints[area].filter(e => chosen.has(e.key)).map(e => e.key).join(","); };
   const eps = META.endpoints[area].filter(e => supp.has(e.key));
   const groups = [...new Set(eps.map(e => e.group))];
-  const list = el("div", {class: "eplist"}, groups.map(g => el("div", {class: "group"}, el("h4", {}, g), eps.filter(e => e.group === g).map(e => {
+  const list = el("div", {class: "eplist"}, groups.map(g => { const wk = area + "|" + g, showW = !!SHOW_W[wk];
+    const inG = eps.filter(e => e.group === g), nOn = inG.filter(e => chosen.has(e.key)).length;
+    return el("div", {class: "group"}, el("div", {class: "ghead"}, el("h4", {}, g, el("span", {class: "gcount"}, ` · ${nOn} of ${inG.length}`)),
+      inG.some(e => !e.once) ? el("button", {class: "link", type: "button", "aria-expanded": String(showW), onclick: () => { SHOW_W[wk] = !showW; renderWizard(); }}, showW ? "Hide weights" : "Show weights") : ""),
+      inG.map(e => {
     const missing = e.needs && chosen.has(e.key) && !chosen.has(e.needs);
     return el("label", {class: "ep" + (chosen.has(e.key) ? "" : " off")},
       el("input", {type: "checkbox", checked: chosen.has(e.key), onchange: ev => { ev.target.checked ? chosen.add(e.key) : chosen.delete(e.key); save(); renderWizard(); }}),
@@ -495,15 +526,17 @@ function testList(area) {
       el("span", {class: "path"}, e.path, e.desc ? el("small", {}, e.desc) : "",
         missing ? el("small", {class: "need"}, "Needs “" + META.endpoints[area].find(x => x.key === e.needs).path + "” ticked too") : ""),
       e.once ? el("span", {class: "wt once", title: "Each authorised consent can be used for one payment, so this call happens exactly once per consent, spread over the run"}, "once per consent")
-        : el("span", {class: "wt", onclick: ev => ev.preventDefault()}, "weight",
-        el("input", {type: "number", min: 0, step: 1, value: weights[e.key] ?? e.weight, disabled: !chosen.has(e.key),
-          oninput: ev => { weights[e.key] = Math.max(0, parseInt(ev.target.value || "0")); }})));
-  }))));
+        : showW ? el("span", {class: "wt", onclick: ev => ev.preventDefault()}, "weight",
+        el("input", {type: "number", min: 0, step: 1, value: weights[e.key] ?? e.weight, disabled: !chosen.has(e.key), "aria-label": "Weight of " + e.path,
+          oninput: ev => { weights[e.key] = Math.max(0, parseInt(ev.target.value || "0")); }}))
+        : (weights[e.key] ?? e.weight) !== e.weight && chosen.has(e.key) ? el("span", {class: "wt"}, "weight " + weights[e.key]) : el("span"));
+  }));}));
   const all = on => { eps.forEach(e => on ? chosen.add(e.key) : chosen.delete(e.key)); save(); renderWizard(); };
   return el("div", {}, el("div", {class: "eptools"}, el("b", {}, chosen.size + " of " + eps.length + " ticked"),
     el("div", {class: "row"}, el("button", {class: "link", onclick: () => all(true)}, "Select all"), el("button", {class: "link", onclick: () => all(false)}, "Clear"))),
     list, el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:12px"}, (area === "PIS" ? "Payment submissions happen once per authorised consent, spread over the run; the rest of the requests per second go to the other calls by weight. " : "") + "Weight = how often an endpoint is called relative to the others. APIs the tenant profile doesn’t support aren’t listed."));
 }
+const SHOW_W = {};   // area|group -> weights shown
 const pasteOpen = {};   // consent id -> show the paste box for that consent
 function flowPanel(area) {
   const count = el("input", {type: "number", min: 1, max: 200, value: area === "PIS" ? 5 : 1, style: "width:80px"});
@@ -581,6 +614,12 @@ async function completeAuth(input, btn, state) {
 async function removeToken(area, consent_id) { P.tokens = (await send("POST", `/ob-profiles/api/profiles/${P.id}/tokens`, {area, consent_id})).tokens; renderWizard(); }
 
 // ------------------------------------------------------------------ review ----
+function testDataSummary() {
+  let who = "no customer set";
+  try { const o = JSON.parse(val("oc_psu") || ""); who = "customer " + Object.entries(o).map(([k, v]) => `${k} ${v}`).join(", "); } catch (e) { if (val("oc_psu")) who = "customer (not valid JSON)"; }
+  const n = (val("oc_account_ids") || "").split(/[\s,]+/).filter(Boolean).length;
+  return `${who} · ${n} account${n === 1 ? "" : "s"}` + (areasOn().includes("PIS") && val("oc_amount") ? ` · payments of ${val("oc_amount")} ${val("oc_currency") || ""}` : "");
+}
 function reviewContent() {
   const u = parseFloat(val("users")) || 0, r = parseFloat(val("user_tps")) || 0;
   const rows = [["Profile", `${val("name")} · tenant profile ${P.tenant ? P.tenant.name : "–"}`, "profile"],
@@ -590,7 +629,7 @@ function reviewContent() {
       (areasOn().length > 1 ? " · mix " + areasOn().map(a => a + " " + val("mix_" + AK[a])).join(" / ") : ""), "load"],
     ...(integration()
       ? [...areasOn().map(a => [a, `${(val(AK[a] + "_tests") || "").split(",").filter(k => k.startsWith("oc-")).length} Ozone Connect APIs`, "scope"]),
-         ["Test data", `customer ${val("oc_psu") || "–"} · ${(val("oc_account_ids") || "").split(/[\s,]+/).filter(Boolean).length} account(s)`, "ocdata"]]
+         ["Test data", testDataSummary(), "ocdata"]]
       : areasOn().map(a => [a, `${(val(AK[a] + "_tests") || "").split(",").filter(k => k && inScope(k)).length} APIs · ${val(AK[a] + "_source")}` +
       (val(AK[a] + "_source") === "Consent flow" ? ` · ${(P.tokens && P.tokens[a] || []).length} token(s)` : ""), a]))];
   return [el("section", {class: "card"}, el("h2", {}, "Summary"), el("div", {class: "review"}, rows.map(([t, v, s]) => el("div", {class: "sec"},
@@ -604,15 +643,12 @@ function reviewContent() {
 async function finish() { try { await persist(); toast("Test profile “" + val("name") + "” saved."); showList(); } catch (e) { toast(e.message, true); } }
 
 // -------------------------------------------------------------------- boot ----
-fetch("/ob-brand/info").then(r => r.json()).then(b => {
-  const mark = $("#brandMark"); mark.textContent = b.name;
-  if (b.logo) { mark.before(el("img", {src: "/ob-brand/logo?on=dark", alt: b.name_with_logo ? "" : b.name})); if (!b.name_with_logo) mark.remove(); }
-}).catch(() => {});
+UI.header("profiles");
 (async () => {
   try { META = await api("/ob-profiles/api/meta"); const h = location.hash.slice(1);
     if (h === "new") openWizard(null);
     else if (h.startsWith("runs-")) { const p = (await api("/ob-profiles/api/profiles")).profiles.find(x => x.id === h.slice(5)); p ? showRuns(p) : showList(); }
-    else if (h) openWizard(h).catch(showList); else showList();
+    else if (h) openWizard(h, QS.get("fix") || undefined).catch(showList); else showList();
   } catch (e) { toast("Could not load: " + e.message, true); }
 })();
 </script>

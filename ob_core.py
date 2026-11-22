@@ -229,7 +229,7 @@ STEPS = [
     {"id": "AIS", "title": "AIS APIs", "intro": "The account information endpoints this financial institution supports.", "area": "AIS"},
     {"id": "PIS", "title": "PIS APIs", "intro": "The payment initiation endpoints this financial institution supports.", "area": "PIS"},
     {"id": "CoF", "title": "CoF APIs", "intro": "The confirmation of funds endpoints this financial institution supports.", "area": "CoF"},
-    {"id": "review", "title": "Review and save", "intro": "Check the tenant, then save it. You can come back and edit it at any time."},
+    {"id": "review", "title": "Review", "intro": "Check the tenant, then save it. You can come back and edit it at any time."},
 ]
 
 SCHEMA = [
@@ -1390,11 +1390,11 @@ def test_connection(tid):
 PROFILES_FILE = os.getenv("OB_PROFILES_FILE", os.path.join(WORKDIR, "ob_profiles.json"))
 
 PROFILE_STEPS = [
-    {"id": "profile", "title": "Profile", "intro": "Name the test profile, choose the tenant profile it runs against "
+    {"id": "profile", "title": "Basics", "intro": "Name the test profile, choose the tenant profile it runs against "
                                                     "and the testing scope: end to end (E2E) or the integration."},
     {"id": "tests", "title": "Tests", "intro": "Choose what this run attests. Each test you include gets its own "
                                                 "section and verdict in the Ozone Attestation report."},
-    {"id": "scope", "title": "Scope", "intro": "Choose the areas this test covers and, for each, which of the "
+    {"id": "scope", "title": "API scope", "intro": "Choose the areas this test covers and, for each, which of the "
                                                 "tenant profile's supported APIs in the testing scope to call and how often."},
     {"id": "load", "title": "Load", "intro": "How many users, how fast they start, and how many requests each one sends."},
     {"id": "AIS", "title": "AIS tokens", "intro": "How this test gets its account information tokens.", "area": "AIS", "modes": ["E2E"]},
@@ -1403,7 +1403,7 @@ PROFILE_STEPS = [
     {"id": "ocdata", "title": "Test data", "modes": ["Integration"],
      "intro": "What the calls to Ozone Connect carry: the customer (PSU), the accounts, the calling TPP and the payment. "
               "No consents are needed: Ozone Connect receives this context in its headers and bodies, as from Ozone."},
-    {"id": "review", "title": "Review and save", "intro": "Check the profile, then save it. Choose it on Locust's start page to run it."},
+    {"id": "review", "title": "Review", "intro": "Check the profile, then save it. Run it from Run a test."},
 ]
 
 PROFILE_SCHEMA = [
@@ -1431,12 +1431,12 @@ PROFILE_SCHEMA = [
     F("run_pis", "scope", "check", "PIS", "No", "Payment initiation"),
     F("run_cof", "scope", "check", "CoF", "No", "Confirmation of funds"),
 
-    F("users", "load", "number", "Number of users", "20", "Concurrent simulated users."),
-    F("spawn_rate", "load", "number", "Ramp up (users started per second)", "2", "e.g. 2 = all 20 users running after 10 s."),
-    F("user_tps", "load", "number", "Requests per second per user", os.getenv("OB_USER_TPS", "2"),
-      "0 = random 1–3 s pauses. All three can still be changed on Locust's start page."),
-    F("run_time", "load", "text", "Run time", "10m",
-      "How long the test runs, e.g. 30s, 10m, 1h30m. Leave empty to run until you press Stop."),
+    F("users", "load", "number", "Concurrent users", "20", "Simulated users running at the same time."),
+    F("spawn_rate", "load", "number", "Ramp up (users/s)", "2", "Users started per second, e.g. 2 = 20 users running after 10 s."),
+    F("user_tps", "load", "number", "Requests/s per user", os.getenv("OB_USER_TPS", "2"),
+      "0 = random 1–3 s pauses between requests."),
+    F("run_time", "load", "text", "Duration", "10m",
+      "e.g. 30s, 10m, 1h30m. Empty = until you press Stop."),
     F("pis_submit_mode", "load", "choice", "Payment submissions", "At the start, as fast as possible",
       "Each authorised payment consent is submitted once. At the start: all payments first, then the full load goes "
       "to the other endpoints (stress tests). Spread: evenly over the run time (long runs).",
@@ -1656,7 +1656,7 @@ def list_profiles():
                     "stress_factor": p.get("stress_factor", "2"),
                     "suites": [n for k, n in (("suite_performance", "Performance"), ("suite_schema", "Schema conformance"))
                                if p.get(k, "Yes" if k == "suite_performance" else "No") == "Yes"],
-                    "issues": issues, "ready": not issues,
+                    "issues": issues, "ready": not issues, "fixes": issue_fixes(issues),
                     "tokens": {a: len(tk.get(a.lower(), [])) for a in AREAS},
                     "sources": {a: p.get(a.lower() + "_source", MANUAL) for a in AREAS},
                     "tests": {a: len(keys_for(tmode, (p.get(a.lower() + "_tests") or "").split(","))) for a in areas},
@@ -1769,7 +1769,7 @@ def validate_profile(run):
     scope = tenant_mode(run)
     if scope not in tenant_scopes(t):
         return [f"The tenant profile isn't set up for {scope} testing: " +
-                ("switch on Integration testing on its URLs step." if scope == "Integration"
+                ("switch on Integration testing in its Connections step." if scope == "Integration"
                  else "add its discovery document or resource server."), ]
     issues = [f"Tenant profile: {i}" for i in validate_tenant(t, scope)]
     try:
@@ -1778,13 +1778,13 @@ def validate_profile(run):
         issues.append(str(e))
     areas = [a for a in AREAS if run.get("test_" + a.lower()) == "Yes"]
     if not areas:
-        issues.append("No area selected that the tenant profile supports (Scope).")
+        issues.append("No area selected that the tenant profile supports (API scope).")
     if run.get("suite_performance", "Yes") != "Yes" and run.get("suite_schema") != "Yes":
         issues.append("No test included (Tests): include Performance, Schema conformance or both.")
     if run.get("mode") == "Integration":
         for a in areas:
             if not [k for k in run.get(a.lower() + "_endpoints", "").split(",") if k.startswith("oc-")]:
-                issues.append(f"{a}: no Ozone Connect APIs ticked (Scope).")
+                issues.append(f"{a}: no Ozone Connect APIs ticked (API scope).")
         try:
             if not isinstance(json.loads(run.get("oc_psu") or ""), dict):
                 raise ValueError
@@ -1828,6 +1828,29 @@ def validate_profile(run):
         if "confirm" in eps and run.get("cof_source") == FLOW and not toks.get("cof"):
             issues.append("CoF: no authorised consent yet.")
     return issues
+
+
+def issue_step(issue):
+    """The editor step that fixes a readiness issue ("tenant" = the tenant profile)."""
+    i = issue or ""
+    if i.startswith("Tenant profile:") or i.startswith("The tenant profile"):
+        return "tenant"
+    if "(Tests)" in i:
+        return "tests"
+    if "(Load)" in i:
+        return "load"
+    if "(API scope)" in i or i.endswith("no APIs ticked."):
+        return "scope"
+    if i.startswith("Test data"):
+        return "ocdata"
+    for a in AREAS:
+        if i.startswith(a + ":") or i.startswith(a + " "):
+            return a
+    return "review"
+
+
+def issue_fixes(issues):
+    return [{"text": i, "step": issue_step(i)} for i in issues]
 
 
 def oc_account_ids(run):

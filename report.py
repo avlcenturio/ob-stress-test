@@ -593,6 +593,7 @@ def obl_assessment(endpoints, total, hist, failures, args, run_ctx=None):
                    "measured": f"{sustained:,.1f} req/s sustained with {peak_users:,.0f} concurrent users"}
     else:
         t_check = {"name": "Throughput and users", "ok": None, "na": "Not assessed",
+                   "na_reason": "no peak-hour usage in the test profile, so there is no target",
                    "target": "≥ 2 × peak-hour requests per second of the existing digital channel",
                    "measured": (f"{sustained:,.1f} req/s sustained with {peak_users:,.0f} concurrent users; "
                                 if sustained is not None else "") +
@@ -754,6 +755,29 @@ table.urls td{text-align:left;white-space:normal!important;word-break:break-all;
 table.urls a{color:inherit;text-decoration:none}
 @media (max-width:640px){table.urls th{width:auto;display:block;border-top:1px solid var(--rule);padding-bottom:0}
 table.urls td{display:block;border-top:0}}
+.verdict{display:flex;gap:24px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.verdict .vmain{flex:1 1 420px;min-width:0}
+ul.vlines{list-style:none;margin:10px 0 0;padding:0;font-size:1rem}
+ul.vlines li{margin:4px 0;line-height:1.45}
+ul.vlines b{font-weight:600} ul.vlines .sep{color:var(--muted);padding:0 4px}
+ul.vlines li.na{color:var(--muted);font-weight:400} ul.vlines li.na b{color:var(--ink)}
+ul.vlines a{white-space:nowrap;margin-left:8px;font-weight:600;text-decoration:none}
+ul.vlines a:hover{text-decoration:underline}
+.verdict .metric{flex:none;text-align:right;padding-left:20px;border-left:1px solid color-mix(in srgb,var(--ink) 15%%,transparent)}
+.verdict .metric span{display:block;color:var(--muted);font-size:.85rem}
+.verdict .metric b{display:block;font-size:1.5rem;font-weight:700;line-height:1.2}
+.verdict .metric small{display:block;color:var(--muted);font-size:.75rem;max-width:19ch;margin-left:auto}
+@media (max-width:640px){.verdict .metric{text-align:left;border-left:0;padding-left:0}.verdict .metric small{margin-left:0}}
+details.ctx{margin:-16px 0 8px}
+details.ctx>summary{cursor:pointer;list-style:none;color:var(--steel);font-size:.9rem;padding:4px 0;display:inline-block}
+details.ctx>summary::-webkit-details-marker{display:none}
+details.ctx>summary::before{content:"›";display:inline-block;width:1em;text-align:center;margin-right:2px;transition:transform .15s}
+details.ctx[open]>summary::before{transform:rotate(90deg)}
+details.ctx>summary .std{color:var(--muted)}
+details.ctx>summary:hover .lbl{text-decoration:underline}
+details.ctx[open]>.details{margin-top:8px}
+.ctx-print{display:none}
+@media print{details.ctx{display:none}.ctx-print{display:block}.ctx-print h2{margin-top:0}}
 @media print{button.pdf{display:none}.brandbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{background:#fff!important;color:#000}main{max-width:none;padding:0 4mm}
 section,table,.verdict,svg{break-inside:avoid}h2{break-after:avoid}}
@@ -785,6 +809,68 @@ def details_html(ctx):
     return (f"<section class=\"details\"><dl class=\"meta\">{meta_html}</dl>"
             + (f"<table class=\"urls\"><caption>Tenant profile URLs</caption><tbody>{urls}</tbody></table>" if urls else "")
             + "</section>")
+
+
+def context_html(ctx):
+    """Run context: a collapsed disclosure on screen, plus a print-only copy so the PDF always carries it."""
+    body = details_html(ctx)
+    if not body:
+        return ""
+    rc = ctx.get("run_ctx") or {}
+    e = html.escape
+    tag = " · ".join(x for x in (rc.get("mode"), rc.get("standard")) if x)
+    return (f"<details class=\"ctx\"><summary><span class=\"lbl\">Run context and tenant URLs</span>"
+            + (f"<span class=\"std\"> · {e(tag)}</span>" if tag else "") + f"</summary>{body}</details>"
+            f"<div class=\"ctx-print\"><h2>Run context and tenant URLs</h2>{body}</div>")
+
+
+def verdict_lines(ctx):
+    """Summary-level lines under the verdict: each failed test with its scale, then what couldn't be assessed.
+    Each line: {"kind": "fail"|"na", "label", "text", "link": (text, anchor) or None}."""
+    lines, na = [], []
+    for s in ctx["suites"]:
+        if s == "schema":
+            a, sc = ctx["schema_assess"], ctx.get("schema") or {}
+            if a["status"] == "failed":
+                eps = sc.get("endpoints") or []
+                n_fail = sc.get("failed", sum(x["failed"] for x in eps))
+                lines.append({"kind": "fail", "label": SUITE_TITLES[s],
+                              "text": f"{n_fail:,} of {sc.get('validated', 0):,} responses failed across "
+                                      f"{sum(1 for x in eps if x['failed'])} of {len(eps)} endpoints",
+                              "link": ("View schema issues ›", "schema")})
+            elif a["status"] != "passed":
+                na.append({"kind": "na", "label": SUITE_TITLES[s], "text": a["text"].rstrip("."), "link": None})
+        elif s == "performance":
+            if ctx["perf_verdict"][0] != "Passed":
+                text = re.sub(r"\s*See What we found\.?$", "", ctx["perf_verdict"][1]).rstrip(".")
+                lines.append({"kind": "fail", "label": SUITE_TITLES[s], "text": text,
+                              "link": ("View benchmarks ›", "benchmarks")})
+            for c in ctx["checks"]:   # "Not in scope" (availability) is by design, not a gap in this run
+                if c["ok"] is None and "scope" not in (c.get("na") or "").lower():
+                    na.append({"kind": "na", "label": c["name"],
+                               "text": c.get("na_reason") or c.get("measured") or c.get("na") or "",
+                               "link": ("View benchmarks ›", "benchmarks")})
+    return lines + na
+
+
+def verdict_html(ctx):
+    e = html.escape
+    status = "pass" if ctx["verdict"][0] == "Passed" else "fail"
+    items = verdict_lines(ctx)
+    lis = "".join(
+        f"<li class=\"{x['kind']}\">" + ("Not assessed<span class=\"sep\">·</span>" if x["kind"] == "na" else "")
+        + f"<b>{e(x['label'])}</b>" + ("<span class=\"sep\">·</span>" if x["kind"] == "fail" else ": ")
+        + e(x["text"]) + (f"<a href=\"#{x['link'][1]}\">{e(x['link'][0])}</a>" if x["link"] else "") + "</li>"
+        for x in items)
+    lead = "" if any(x["kind"] == "fail" for x in items) else f"<p>{e(ctx['verdict'][1])}</p>"
+    metric = ""
+    if ctx.get("api_requests"):
+        cap = ("operational metric; the OBL error rate benchmark is part of Performance"
+               if "performance" in ctx["suites"] else "operational metric, separate from the verdict")
+        metric = (f"<div class=\"metric\"><span>5xx rate</span><b>{ctx['pct5xx']:.2f}%</b>"
+                  f"<small>{e(cap)}</small></div>")
+    return (f"<section class=\"verdict {status}\"><div class=\"vmain\"><strong>{ctx['verdict'][0]}</strong>{lead}"
+            + (f"<ul class=\"vlines\">{lis}</ul>" if lis else "") + f"</div>{metric}</section>")
 
 
 PDF_JS = """
@@ -859,7 +945,7 @@ def schema_html(ctx, number):
             f"Sampled: every response for the first {sc.get('sampling', {}).get('full_per_endpoint', 25)} calls of "
             f"each endpoint, then one in {sc.get('sampling', {}).get('every_nth', 20)}.")
     note = SCHEMA_NOTE if not (sc.get("standard") or "").startswith("Ozone Connect") else SCHEMA_NOTE_OC
-    parts = [f"<h2>{number}. Schema conformance</h2><p class=\"note\">{e(note)}</p>"
+    parts = [f"<h2 id=\"schema\">{number}. Schema conformance</h2><p class=\"note\">{e(note)}</p>"
              f"<p class=\"note\"><b>Specifications:</b></p><ul class=\"obs\">{specs}</ul>"
              f"<p class=\"note\"><b>Responses validated:</b> {sc.get('validated', 0):,}. {e(mode)}</p>"]
     if not sc.get("validated"):
@@ -927,18 +1013,17 @@ def build_html(ctx):
         f"<td>{r['count']:,}</td><td>{r['share']:.2f}%</td>"
         f"<td class=\"l\">{e(r['where'] or '–')}{('; ' + e(r['when'])) if r['when'] else ''}</td>"
         f"<td class=\"l err\">{e(r['example'] or '–')}</td></tr>" for r in ctx["error_types"])
-    facts = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in ctx["facts"])
+    facts = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in ctx["facts"]
+                    if not (k == "5xx error rate" and ctx.get("api_requests")))   # shown in the verdict box
     obs = "".join(f"<li>{e(n)}</li>" for n in ctx["notes"])
-    status = "pass" if ctx["verdict"][0] == "Passed" else "fail"
-
     parts = [f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(ctx['title'])}</title><style>{CSS % CSS_VARS}</style></head><body>{BRAND_BAR}<main>
 <div class="titlebar"><div><h1>{e(ctx['title'])}</h1><p class="sub">{e(ctx['subtitle'])}</p></div>
 <button class="pdf" type="button" id="pdfBtn" data-run="{e(run_id)}">Download PDF</button></div>
-{details_html(ctx)}
-<section class="verdict {status}"><strong>{ctx['verdict'][0]}</strong><p>{e(ctx['verdict'][1])}</p></section>
-<dl class="facts">{facts}</dl>"""]
+{verdict_html(ctx)}
+<dl class="facts">{facts}</dl>
+{context_html(ctx)}"""]
     if len(ctx["suites"]) > 1 or ctx["suites"] != ["performance"]:
         srows = "".join(f"<tr><td class=\"l\"><b>{e(t)}</b></td><td class=\"{'ok' if s == 'passed' else 'bad' if s == 'failed' else 'na'}\">"
                         f"{_status_word(s)}</td><td class=\"l\">{e(x)}</td></tr>" for t, s, x in suite_rows(ctx))
@@ -957,7 +1042,7 @@ def build_html(ctx):
         notes = "".join(f"<li>{e(n)}</li>" for n in ctx["run_notes"])
         parts.append(f"<div class=\"callout\"><b>Notes from the run</b><ul class=\"obs\" style=\"margin:6px 0 0\">"
                      f"{notes}</ul></div>")
-    parts.append(f"<h2>Benchmarks</h2><p class=\"note\">{e(BENCH_NOTE)}</p>"
+    parts.append(f"<h2 id=\"benchmarks\">Benchmarks</h2><p class=\"note\">{e(BENCH_NOTE)}</p>"
                  "<div class=\"scroll\"><table class=\"bench\"><thead><tr><th>Requirement</th><th>Benchmark</th>"
                  f"<th>This run</th><th>Result</th></tr></thead><tbody>{bench}</tbody></table></div>")
     if obs and ctx["perf_verdict"][0] != "Passed":
@@ -1031,6 +1116,17 @@ def build_html(ctx):
 def build_md(ctx):
     a = ctx["args"]
     lines = [f"# {ctx['title']}", "", f"**{ctx['verdict'][0]}.** {ctx['verdict'][1]}", ""]
+    vl = verdict_lines(ctx)
+    if vl:
+        anchors = {"schema": "schema-conformance", "benchmarks": "benchmarks"}
+        lines += [(f"- ❌ **{x['label']}** · {x['text']}" if x["kind"] == "fail" else
+                   f"- ➖ Not assessed · **{x['label']}**: {x['text']}")
+                  + (f" ([{x['link'][0].rstrip(' ›')}](#{anchors[x['link'][1]]}))" if x["link"] else "")
+                  for x in vl] + [""]
+    if ctx.get("api_requests"):
+        lines += [f"5xx rate: {ctx['pct5xx']:.2f}% (operational metric"
+                  + ("; the OBL error rate benchmark is part of Performance)" if "performance" in ctx["suites"]
+                     else ", separate from the verdict)"), ""]
     lines += [f"- {k}: {v}" for k, v in ctx["facts"]] + [""]
     if ctx.get("callout_text"):
         lines += [f"> {ctx['callout_text']}", ""]
@@ -1208,6 +1304,7 @@ def main():
         "endpoints": endpoints, "failures": failures, "charts": charts, "error_types": error_types,
         "callout": callout, "callout_text": callout_text, "split": split,
         "run_notes": [m for _, m in ((tl or {}).get("notices") or [])],
+        "pct5xx": assess["pct5xx"], "api_requests": sum(e["count"] for e in endpoints if is_api(e)),
     }
     out_html = args.out or f"{args.prefix}_report.html"
     out_md = os.path.splitext(out_html)[0].removesuffix("_report") + "_summary.md"

@@ -32,6 +32,14 @@ def register(app, environment):
             return Response("", status=302, headers={"Location": "/ob-run"})
         return None
 
+    @app.route("/ob-ui/<name>")
+    def ob_ui_file(name):
+        files = {"ui.js": ("ob_ui.js", "text/javascript"), "ui.css": ("ob_ui.css", "text/css")}
+        if name not in files:
+            return Response("", status=404)
+        with open(os.path.join(HERE, files[name][0]), encoding="utf-8") as fh:
+            return Response(fh.read(), mimetype=files[name][1], headers={"Cache-Control": "no-cache"})
+
     @app.route("/ob-run")
     def ob_run_page():
         return page("ob_run.html")
@@ -165,6 +173,7 @@ def register(app, environment):
         tenant_ids = {x["id"] for x in core.list_tenants()}
         t = core.get_tenant(p["tenant"]) if p.get("tenant") in tenant_ids else None
         return {"id": pid, "values": p, "tokens": core.token_overview(pid), "issues": issues,
+                "fixes": core.issue_fixes(issues),
                 "tenant": ({"id": p["tenant"], "name": t.get("name"), "rs_host": t.get("rs_host"), "version": t.get("version"),
                             "scopes": core.tenant_scopes(t), "oc_base_uri": t.get("oc_base_uri", ""),
                             "redirect_uri": t.get("redirect_uri", ""),
