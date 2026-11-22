@@ -25,6 +25,17 @@ def register(app, environment):
         return {"id": tid, "values": t, "files": core.file_status(t), "scopes": core.tenant_scopes(t),
                 "issues": core.validate_tenant({**t, "_id": tid}), "credentials": core.oc_credentials(t)}
 
+    @app.before_request
+    def ob_home():
+        """Our own Run page replaces Locust's start page and dashboard (Locust's stays at /?locust=1)."""
+        if request.path == "/" and request.method == "GET" and "locust" not in request.args:
+            return Response("", status=302, headers={"Location": "/ob-run"})
+        return None
+
+    @app.route("/ob-run")
+    def ob_run_page():
+        return page("ob_run.html")
+
     @app.route("/ob-tenants")
     def ob_tenants_page():
         return page("ob_tenants.html")

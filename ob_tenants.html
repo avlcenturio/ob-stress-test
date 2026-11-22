@@ -194,7 +194,7 @@ async function showList() {
   W = null; history.replaceState(null, "", "/ob-tenants");
   setActions([el("button", {onclick: () => $("#dlgImport").showModal()}, "Import tenant profile"),
     el("button", {class: "primary", onclick: () => openWizard(null)}, "New tenant profile"),
-    el("a", {class: "btn", href: "/ob-profiles"}, "Test profiles"), el("a", {class: "btn", href: "/"}, "Run a test →")], "Tenant profiles");
+    el("a", {class: "btn", href: "/ob-profiles"}, "Test profiles"), el("a", {class: "btn", href: "/ob-run"}, "Run a test →")], "Tenant profiles");
   tenants = (await api("/ob-tenants/api/tenants")).tenants;
   const m = $("#main"); m.innerHTML = "";
   if (META.open_to_network) m.append(el("div", {class: "banner"}, "This page holds tokens and keys, and Locust is reachable from other machines. Start Locust with --web-host 127.0.0.1 unless others need access."));

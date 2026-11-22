@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Run a test – Ozone Attestation</title>
+<link rel="stylesheet" href="/ob-brand/theme.css">
+<style>
+:root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);--s1:#00859E;--s2:#C76A00;--grid:#e8ecf2;
+padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--ok-bg:#12301f;--s1:#1FA3BA;--s2:#C97A12;--grid:#1c2b47}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
+a{color:var(--accent-text)}
+header.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;box-shadow:inset 0 -3px 0 var(--accent)}
+.bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0}
+.brand img{height:28px;display:block}
+.brand .name{font-weight:700;font-size:17px}
+.brand .sep{width:1px;height:22px;background:rgba(255,255,255,.3)}
+.brand .page{font-size:14px;opacity:.85;white-space:nowrap}
+@media (max-width:1100px){.brand .sep,.brand .page{display:none}}
+.actions{display:flex;gap:8px;align-items:center}
+@media (max-width:760px){.bar{flex-direction:column;align-items:stretch}.actions{overflow-x:auto}.actions>*{flex:none}}
+button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--ink);
+height:36px;padding:0 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;
+align-items:center;gap:6px;transition:background-color .15s,border-color .15s}
+button:hover,.btn:hover{border-color:var(--muted);background:var(--chip)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.55;cursor:default;transform:none}
+button:focus-visible,.btn:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
+button.primary,.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.primary:hover,.btn.primary:hover{filter:brightness(1.06);background:var(--accent)}
+button.big{height:44px;padding:0 26px;font-size:15px}
+button.stop{background:var(--bad);border-color:var(--bad);color:#fff}
+button.stop:hover{filter:brightness(1.08);background:var(--bad)}
+header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
+header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
+header .btn.on{background:rgba(255,255,255,.14);border-color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
+h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:75ch}
+section.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px}
+@media (prefers-color-scheme:dark){section.card{border-top-color:var(--accent)}}
+section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
+.pad{padding:16px}
+.chip{background:var(--chip);border-radius:20px;padding:2px 10px;font-size:12px;color:var(--muted);white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--note-bg);color:var(--note)}
+.chip.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.empty{text-align:center;padding:48px 16px;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:12px}
+.banner{border-radius:8px;padding:10px 14px;margin:0 0 16px;background:var(--note-bg);color:var(--note)}
+.banner.bad{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
+/* start */
+.start{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,420px);gap:18px;align-items:start}
+@media (max-width:900px){.start{grid-template-columns:1fr}}
+.tg{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 8px;font-weight:600}
+.pick{display:flex;flex-direction:column;gap:8px;margin:0 0 18px}
+.pick label{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
+.pick label:hover{border-color:var(--muted)}
+.pick label.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.pick label.off{cursor:default;opacity:.8}
+.pick input{margin-top:3px;accent-color:var(--accent)}
+.pick .t{font-weight:600} .pick .d{font-size:12.5px;color:var(--muted);margin-top:2px}
+.pick .d.need{color:var(--note)}
+.pick .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.side{position:sticky;top:84px}
+dl.sum{display:grid;grid-template-columns:max-content 1fr;gap:7px 16px;margin:0}
+dl.sum dt{color:var(--muted)} dl.sum dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+/* live */
+.live-head{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.state{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.state .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);animation:pulse 1.4s ease-in-out infinite}
+.state.wait .dot{background:var(--accent)}
+@keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.state .dot{animation:none}}
+.progress{height:6px;background:var(--chip);border-radius:4px;overflow:hidden;margin:6px 0 0;min-width:240px}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .8s linear}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:0 0 18px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile .k{font-size:12.5px;color:var(--muted)} .tile .v{font-size:24px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
+.tile .s{font-size:12px;color:var(--muted)}
+.tile.bad .v{color:var(--bad)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.chart{position:relative;padding:8px 16px 14px}
+.chart svg{display:block;width:100%;height:200px;overflow:visible}
+.chart .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);padding:8px 0 4px;flex-wrap:wrap}
+.chart .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.chart text{fill:var(--muted);font:11px var(--font)}
+.chart .tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;
+font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;display:none;z-index:2}
+.chart .tip b{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+td,th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:500} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.mono{font:12px/1.45 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+tr.agg td{font-weight:700}
+.m{font:600 11px/1 ui-monospace,Consolas,monospace;border-radius:5px;padding:3px 6px;color:#fff;background:#167A8A}
+.m.POST{background:#1B2766} .m.DELETE{background:#9a3412} .m.PUT,.m.PATCH{background:#6b4f00}
+.result{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.verdict{font-size:20px;font-weight:700}
+.verdict.ok{color:var(--ok)} .verdict.bad{color:var(--bad)}
+#toast{position:fixed;right:20px;bottom:20px;max-width:460px;display:flex;flex-direction:column;gap:8px;z-index:30}
+.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.12);white-space:pre-line}
+.msg.bad{border-left-color:var(--bad)}
+footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header class="top"><div class="bar">
+  <div class="brand"><span id="brandMark" class="name">Ozone API</span><span class="sep"></span><span class="page">Ozone Attestation · Run a test</span></div>
+  <div class="actions">
+    <a class="btn" href="/ob-tenants">Tenant profiles</a><a class="btn" href="/ob-profiles">Test profiles</a><a class="btn on" href="/ob-run">Run a test</a>
+  </div>
+</div></header>
+<main id="main"></main>
+<footer class="credit">Load generation powered by <a href="https://locust.io" target="_blank" rel="noopener" style="color:inherit">Locust</a> (MIT licence).</footer>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+  }
+  kids.flat(Infinity).forEach(k => n.append(k instanceof Node ? k : document.createTextNode(k ?? "")));
+  return n;
+};
+const svgEl = (tag, attrs = {}) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : "")}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
+const getJSON = async p => { const r = await fetch(p); return r.json(); };
+const fmtNum = n => n == null ? "–" : Number(n).toLocaleString();
+const fmtMs = n => n == null ? "–" : fmtNum(Math.round(n)) + " ms";
+const fmtDur = s => { s = Math.max(0, Math.round(s || 0)); return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`; };
+const fmtWhen = ts => ts ? new Date(ts * 1000).toLocaleString(undefined, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "–";
+const ACTIVE = ["spawning", "running", "stopping", "cleanup"];
+function humanTime(v) {
+  v = (v || "").trim().toLowerCase();
+  if (!v) return "until you press Stop";
+  if (/^\d+$/.test(v)) return v + " s";
+  return v.replace(/(\d+)h/, "$1 h ").replace(/(\d+)m/, "$1 min ").replace(/(\d+)s/, "$1 s").trim();
+}
+
+let PROFILES = [], chosen = null, view = null, S = null, series = [], lastTs = 0, timer = null, sawActive = false, startedAt = null;
+
+// ------------------------------------------------------------------ start ----
+async function showStart(status) {
+  view = "start";
+  const [pj, rj] = await Promise.all([getJSON("/ob-profiles/api/profiles"), getJSON("/ob-run/api/runs")]);
+  PROFILES = pj.profiles || [];
+  const m = $("#main"); m.innerHTML = "";
+  m.append(el("h1", {}, "Run a test"), el("p", {class: "lede"},
+    "Choose a test profile and press Start. Load, APIs, tokens, test data and the tests to run all come from the test profile; you follow the run live here and get the report when it ends."));
+  if (status && status.record && sawActive) m.append(resultCard(status));
+  else if (status && status.error && !ACTIVE.includes(status.state) && sawActive) m.append(el("div", {class: "banner bad"}, "The run could not start: " + status.error));
+  if (!PROFILES.length) {
+    m.append(el("div", {class: "empty"}, el("p", {style: "margin:0 0 14px;font-size:15px"}, "No test profiles yet."),
+      el("a", {class: "btn primary", href: "/ob-profiles#new"}, "Create a test profile")));
+    return;
+  }
+  const want = location.hash.slice(1);
+  if (!chosen || !PROFILES.some(p => p.id === chosen)) {
+    const fromHash = PROFILES.find(p => p.id === want && p.ready);
+    const last = (rj.runs || []).map(r => PROFILES.find(p => p.id === r.profile_id && p.ready)).find(Boolean);
+    chosen = (fromHash || last || PROFILES.find(p => p.ready) || {}).id || null;
+  }
+  const groups = {};
+  PROFILES.forEach(p => (groups[p.tenant_name] = groups[p.tenant_name] || []).push(p));
+  const left = el("div", {}, Object.entries(groups).map(([tn, ps]) => [el("h2", {class: "tg"}, tn), el("div", {class: "pick"}, ps.map(pickCard))]));
+  const side = el("div", {class: "side"}, el("section", {class: "card", id: "summary"}));
+  m.append(el("div", {class: "start"}, left, side));
+  if ((rj.runs || []).length) m.append(recentRuns(rj.runs));
+  renderSummary();
+}
+function pickCard(p) {
+  const lab = el("label", {class: (p.id === chosen ? "on" : "") + (p.ready ? "" : " off")},
+    el("input", {type: "radio", name: "profile", value: p.id, checked: p.id === chosen, disabled: !p.ready,
+      onchange: () => { chosen = p.id; history.replaceState(null, "", "#" + p.id); document.querySelectorAll(".pick label").forEach(l => l.classList.toggle("on", l.contains(document.activeElement) || l.querySelector("input").checked)); renderSummary(); }}),
+    el("div", {style: "min-width:0;flex:1"},
+      el("div", {class: "row", style: "justify-content:space-between"}, el("span", {class: "t"}, p.name),
+        el("span", {class: "chip " + (p.ready ? "ok" : "warn")}, p.ready ? "Ready" : "Needs attention")),
+      el("div", {class: "meta"}, el("span", {class: "chip"}, p.mode === "Integration" ? "Integration · Ozone Connect" : "E2E · UK OB v" + p.version),
+        p.suites.map(s => el("span", {class: "chip"}, s)), el("span", {class: "chip"}, p.areas.join(" + ") || "no APIs")),
+      p.ready ? "" : el("div", {class: "d need"}, p.issues[0] + (p.issues.length > 1 ? ` (+${p.issues.length - 1} more) ` : " "),
+        el("a", {href: "/ob-profiles#" + p.id}, "Fix in the test profile →"))));
+  return lab;
+}
+function renderSummary() {
+  const box = $("#summary"); if (!box) return;
+  const p = PROFILES.find(x => x.id === chosen);
+  box.innerHTML = "";
+  if (!p) { box.append(el("h2", {}, "Nothing ready to run"), el("div", {class: "pad", style: "color:var(--muted)"}, "Fix a test profile so it’s ready, then come back.")); return; }
+  const u = parseFloat(p.users) || 0, r = parseFloat(p.user_tps) || 0, peak = parseFloat(p.peak_rps) || 0, f = parseFloat(p.stress_factor) || 2;
+  const rows = [["Tenant", p.tenant_name], ["Scope", p.mode === "Integration" ? "Integration · the bank’s Ozone Connect" : "E2E · UK OB v" + p.version],
+    ["Tests", p.suites.join(", ")], ["APIs", p.areas.map(a => `${a}: ${p.tests[a]}`).join(" · ")],
+    ["Users", `${u} ${u === 1 ? "user" : "users"}, ramp up ${p.spawn_rate} per second`],
+    ["Requests per second", r > 0 ? `${r} per user, ≈ ${Math.round(u * r * 10) / 10} in total` : "users pause 1–3 s between requests"],
+    ["Run time", humanTime(p.run_time)]];
+  if (peak > 0) rows.push(["Throughput target", `${Math.round(peak * f * 10) / 10} req/s (peak ${peak} × ${f})`]);
+  if (p.pis_submits > 0) rows.push(["Payments", `${p.pis_submits} submission${p.pis_submits === 1 ? "" : "s"}, ${p.pis_submit_mode.toLowerCase()}`]);
+  rows.push([p.mode === "Integration" ? "Ozone Connect" : "Host", p.rs_host || "–"]);
+  const go = el("button", {class: "primary big", style: "width:100%", onclick: () => start(p, go)}, "Start");
+  box.append(el("h2", {}, p.name),
+    el("div", {class: "pad"}, el("dl", {class: "sum"}, rows.map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+      el("div", {style: "margin:16px 0 10px"}, go),
+      el("a", {href: "/ob-profiles#" + p.id, style: "font-size:13px"}, "Change these in the test profile →")));
+}
+async function start(p, btn) {
+  btn.disabled = true; btn.textContent = "Starting…";
+  try {
+    const r = await fetch("/swarm", {method: "POST", body: new URLSearchParams({ob_profile: p.id})});
+    const j = await r.json();
+    if (!j.success) throw new Error(j.message || "Locust did not start the run");
+    series = []; lastTs = 0; sawActive = true; startedAt = Date.now() / 1000;
+    await poll();
+  } catch (e) { toast("Could not start: " + e.message, true); btn.disabled = false; btn.textContent = "Start"; }
+}
+function recentRuns(runs) {
+  return el("section", {class: "card", style: "margin-top:6px"}, el("h2", {}, "Recent runs", el("small", {}, "all test profiles")),
+    el("div", {class: "scroll"}, el("table", {},
+      el("tr", {}, ["Started", "Test profile", "Duration", "Requests", "Errors", "p95", "Verdict", ""].map((t, i) => el("th", {class: [3, 4, 5].includes(i) ? "n" : ""}, t))),
+      runs.map(r => { const s = r.summary || {};
+        return el("tr", {}, el("td", {}, fmtWhen(s.started)), el("td", {}, r.profile_name || r.profile_id, el("div", {style: "font-size:11.5px;color:var(--muted)"}, r.tenant_name || "")),
+          el("td", {}, s.duration_s != null ? fmtDur(s.duration_s) : "–"), el("td", {class: "n"}, fmtNum(s.requests)),
+          el("td", {class: "n", style: s.error_pct > 0 ? "color:var(--bad)" : ""}, s.error_pct != null ? s.error_pct + "%" : "–"),
+          el("td", {class: "n"}, fmtMs(s.p95_ms)), el("td", {}, verdictChip(s)),
+          el("td", {}, el("a", {class: "btn", href: `/ob-runs/${r.id}/report`, target: "_blank", rel: "noopener"}, "Report")));
+      }))));
+}
+const verdictChip = s => s.verdict ? el("span", {class: "chip " + (s.verdict === "Passed" ? "ok" : "bad"), title: s.verdict_text || ""}, s.verdict) : el("span", {class: "chip"}, "No verdict");
+
+function resultCard(st) {
+  const rec = st.record || {}, s = rec.summary || {}, id = st.run_id, passed = s.verdict === "Passed";
+  const dl = (kind, label, primary) => el("a", {class: "btn" + (primary ? " primary" : ""), href: `/ob-runs/${id}/${kind}`, target: kind === "report" ? "_blank" : null, rel: "noopener"}, label);
+  return el("section", {class: "card"}, el("h2", {}, "Run finished", el("small", {}, (rec.profile_name || "") + " · " + fmtWhen(s.started))),
+    el("div", {class: "pad"},
+      el("div", {class: "result"},
+        el("div", {style: "flex:1;min-width:260px"},
+          el("div", {class: "verdict " + (s.verdict ? (passed ? "ok" : "bad") : "")}, s.verdict || "Run saved"),
+          el("p", {style: "margin:4px 0 0;max-width:80ch"}, s.verdict_text || "Open the report for the results.")),
+        el("dl", {class: "sum", style: "min-width:240px"},
+          [["Duration", fmtDur(s.duration_s)], ["Requests", fmtNum(s.requests)], ["Errors", s.error_pct != null ? s.error_pct + "%" : "–"],
+           ["Average", fmtMs(s.avg_ms)], ["p95", fmtMs(s.p95_ms)]].map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]))),
+      el("div", {class: "row", style: "margin-top:14px"}, dl("report", "Open the report", true), dl("report-pdf", "PDF"), dl("summary", "Summary (Markdown)"), dl("csv", "Data (CSV)"),
+        rec.profile_id ? el("a", {class: "btn", href: "/ob-profiles#runs-" + rec.profile_id}, "All runs of this profile") : "")));
+}
+
+// ------------------------------------------------------------------- live ----
+function showLive() {
+  view = "live";
+  const m = $("#main"); m.innerHTML = "";
+  m.append(el("div", {class: "live-head"},
+      el("div", {style: "min-width:0"}, el("h1", {id: "lvTitle"}, "Running"), el("div", {class: "row", id: "lvMeta"})),
+      el("div", {style: "min-width:260px"}, el("div", {class: "row", style: "justify-content:space-between"}, el("span", {class: "state", id: "lvState"}, el("span", {class: "dot"}), el("span", {}, "Running")),
+          el("button", {class: "stop", id: "lvStop", onclick: stop}, "Stop")),
+        el("div", {class: "progress"}, el("i", {id: "lvBar", style: "width:0"})),
+        el("div", {id: "lvTime", style: "font-size:12.5px;color:var(--muted);margin-top:4px"}))),
+    el("div", {id: "lvBanner"}),
+    el("div", {class: "tiles", id: "lvTiles"}),
+    el("div", {class: "charts"},
+      el("section", {class: "card"}, el("h2", {}, "Throughput", el("small", {}, "requests per second")), el("div", {class: "chart", id: "chRps"})),
+      el("section", {class: "card"}, el("h2", {}, "Response time", el("small", {}, "milliseconds, rolling")), el("div", {class: "chart", id: "chRt"}))),
+    el("section", {class: "card", style: "margin-top:18px"}, el("h2", {}, "Endpoints", el("small", {}, "since the start of the run")), el("div", {class: "scroll", id: "lvTable"})),
+    el("section", {class: "card hidden", id: "lvErrSec"}, el("h2", {}, "Failures", el("small", {}, "most frequent first")), el("div", {class: "scroll", id: "lvErrors"})));
+}
+function renderLive(st) {
+  const p = st.profile || {};
+  $("#lvTitle").textContent = p.name || "Running";
+  const meta = $("#lvMeta"); meta.innerHTML = "";
+  meta.append(el("span", {class: "chip"}, p.tenant || ""), el("span", {class: "chip"}, p.mode === "Integration" ? "Integration · Ozone Connect" : "E2E"),
+    ...(p.suites || []).map(s => el("span", {class: "chip"}, s === "schema" ? "Schema conformance" : "Performance")),
+    el("span", {class: "chip"}, (p.areas || []).join(" + ")));
+  const stopping = st.state === "stopping" || st.state === "cleanup" || (st.state === "stopped" && !st.record);
+  const stEl = $("#lvState"); stEl.className = "state" + (stopping || st.state === "spawning" ? " wait" : "");
+  stEl.lastChild.textContent = st.state === "spawning" ? "Ramping up" : stopping ? "Finishing: building the report" : "Running";
+  $("#lvStop").disabled = stopping;
+  const el_ = st.started ? st.now - st.started : 0;
+  $("#lvTime").textContent = st.run_time ? `${fmtDur(el_)} of ${fmtDur(st.run_time)} · ends by itself` : `${fmtDur(el_)} · runs until you press Stop`;
+  $("#lvBar").style.width = st.run_time ? Math.min(100, 100 * el_ / st.run_time) + "%" : (stopping ? "100%" : "0");
+  const b = $("#lvBanner"); b.innerHTML = "";
+  if (st.error) b.append(el("div", {class: "banner bad"}, "Settings problem, no requests are being sent: " + st.error));
+  (st.notices || []).forEach(n => b.append(el("div", {class: "banner"}, n)));
+  const t = st.total, failPct = t.requests ? (100 * t.failures / t.requests) : 0;
+  const tiles = [["Users", fmtNum(st.users), st.target_users ? `of ${st.target_users}` : ""],
+    ["Requests per second", t.rps.toLocaleString(undefined, {maximumFractionDigits: 1}), st.user_tps ? `${st.user_tps} per user` : "now"],
+    ["Requests", fmtNum(t.requests), "so far"],
+    ["Failures", (Math.round(failPct * 100) / 100) + "%", fmtNum(t.failures) + " failed", t.failures > 0],
+    ["Response time p95", fmtMs(t.p95_ms), "average " + fmtMs(t.avg_ms)]];
+  if (st.schema) tiles.push(["Schema conformance", st.schema.validated ? `${fmtNum(st.schema.passed)} / ${fmtNum(st.schema.validated)}` : "–",
+    st.schema.failing ? `${st.schema.failing} of ${st.schema.endpoints} endpoints failing` : `${st.schema.endpoints} endpoints, all conform`, st.schema.failing > 0]);
+  const tl = $("#lvTiles"); tl.innerHTML = "";
+  tiles.forEach(([k, v, s, bad]) => tl.append(el("div", {class: "tile" + (bad ? " bad" : "")}, el("div", {class: "k"}, k), el("div", {class: "v"}, v), el("div", {class: "s"}, s))));
+  // charts
+  const t0 = series.length ? series[0][0] : 0;
+  lineChart($("#chRps"), series, [{i: 2, name: "Requests/s", color: "var(--s1)"}, {i: 3, name: "Failures/s", color: "var(--bad)"}], t0, v => v.toFixed(1));
+  lineChart($("#chRt"), series, [{i: 4, name: "Median (p50)", color: "var(--s1)"}, {i: 5, name: "p95", color: "var(--s2)"}], t0, v => Math.round(v) + " ms");
+  // endpoints
+  const rows = st.endpoints;
+  $("#lvTable").replaceChildren(rows.length ? el("table", {},
+    el("tr", {}, ["", "Endpoint", "Requests", "Failures", "Average", "p95", "Req/s now"].map((h, i) => el("th", {class: i > 1 ? "n" : ""}, h))),
+    rows.map(e => el("tr", {}, el("td", {}, el("span", {class: "m " + e.method}, e.method)), el("td", {class: "mono"}, e.name),
+      el("td", {class: "n"}, fmtNum(e.requests)), el("td", {class: "n", style: e.failures ? "color:var(--bad)" : ""}, fmtNum(e.failures)),
+      el("td", {class: "n"}, fmtMs(e.avg_ms)), el("td", {class: "n"}, fmtMs(e.p95_ms)), el("td", {class: "n"}, e.rps.toFixed(1)))),
+    el("tr", {class: "agg"}, el("td", {}), el("td", {}, "All endpoints"), el("td", {class: "n"}, fmtNum(t.requests)), el("td", {class: "n"}, fmtNum(t.failures)),
+      el("td", {class: "n"}, fmtMs(t.avg_ms)), el("td", {class: "n"}, fmtMs(t.p95_ms)), el("td", {class: "n"}, t.rps.toFixed(1))))
+    : el("div", {class: "pad", style: "color:var(--muted)"}, "Waiting for the first responses…"));
+  $("#lvErrSec").classList.toggle("hidden", !st.errors.length);
+  $("#lvErrors").replaceChildren(el("table", {}, el("tr", {}, el("th", {}, "Endpoint"), el("th", {}, "Failure"), el("th", {class: "n"}, "Count")),
+    st.errors.map(e => el("tr", {}, el("td", {class: "mono"}, e.method + " " + e.name), el("td", {class: "mono"}, e.error), el("td", {class: "n"}, fmtNum(e.count))))));
+}
+
+// line chart: one y-axis, thin lines, crosshair tooltip
+function lineChart(box, rows, defs, t0, fmt) {
+  const W = Math.max(280, box.clientWidth - 32), H = 200, L = 44, R = 8, T = 8, B = 22;
+  let max = 0; rows.forEach(r => defs.forEach(d => { if (r[d.i] != null) max = Math.max(max, r[d.i]); }));
+  const nice = v => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(x => x >= v); };
+  const top = nice(max * 1.1), tMax = rows.length ? Math.max(rows[rows.length - 1][0] - t0, 10) : 60;
+  const x = t => L + (W - L - R) * (t - t0) / tMax, y = v => T + (H - T - B) * (1 - v / top);
+  const svg = svgEl("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": defs.map(d => d.name).join(" and ") + " over time"});
+  for (let k = 0; k <= 4; k++) {
+    const v = top * k / 4, yy = y(v);
+    svg.append(svgEl("line", {x1: L, x2: W - R, y1: yy, y2: yy, stroke: "var(--grid)", "stroke-width": 1}));
+    const tx = svgEl("text", {x: L - 6, y: yy + 3.5, "text-anchor": "end"}); tx.textContent = fmt(v).replace(" ms", ""); svg.append(tx);
+  }
+  for (let k = 0; k <= 4; k++) {
+    const s = tMax * k / 4, tx = svgEl("text", {x: x(t0 + s), y: H - 5, "text-anchor": k === 0 ? "start" : k === 4 ? "end" : "middle"});
+    tx.textContent = fmtDur(s).replace(" 00 s", ""); svg.append(tx);
+  }
+  defs.forEach(d => {
+    const pts = rows.filter(r => r[d.i] != null).map(r => `${x(r[0]).toFixed(1)},${y(r[d.i]).toFixed(1)}`);
+    if (pts.length > 1) svg.append(svgEl("polyline", {points: pts.join(" "), fill: "none", stroke: d.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
+  });
+  const cross = svgEl("line", {y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden"});
+  const dots = defs.map(d => svgEl("circle", {r: 4, fill: d.color, stroke: "var(--card)", "stroke-width": 2, visibility: "hidden"}));
+  svg.append(cross, ...dots);
+  const hit = svgEl("rect", {x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent"}); svg.append(hit);
+  const tip = el("div", {class: "tip"});
+  const show = mx => {
+    if (!rows.length) return;
+    const rect = svg.getBoundingClientRect();
+    const t = t0 + (mx - L) / (W - L - R) * tMax;
+    const r = rows.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);
+    const xx = x(r[0]); cross.setAttribute("x1", xx); cross.setAttribute("x2", xx); cross.setAttribute("visibility", "visible");
+    defs.forEach((d, k) => { if (r[d.i] == null) return dots[k].setAttribute("visibility", "hidden"); dots[k].setAttribute("cx", xx); dots[k].setAttribute("cy", y(r[d.i])); dots[k].setAttribute("visibility", "visible"); });
+    tip.replaceChildren(el("div", {style: "color:var(--muted)"}, fmtDur(r[0] - t0) + " · " + r[1] + " users"),
+      ...defs.map(d => el("div", {}, el("i", {style: `display:inline-block;width:10px;height:3px;background:${d.color};vertical-align:middle;margin-right:6px`}), d.name + ": ", el("b", {}, r[d.i] == null ? "–" : fmt(r[d.i])))));
+    tip.style.display = "block";
+    const px = xx * rect.width / W + 16; tip.style.left = Math.min(px + 10, rect.width - tip.offsetWidth + 16) + "px"; tip.style.top = "36px";
+  };
+  hit.addEventListener("mousemove", ev => { const rect = svg.getBoundingClientRect(); box._hover = (ev.clientX - rect.left) * W / rect.width; show(box._hover); });
+  hit.addEventListener("mouseleave", () => { box._hover = null; tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); });
+  box.replaceChildren(el("div", {class: "legend"}, defs.map(d => el("span", {}, el("i", {style: `background:${d.color}`}), d.name))), svg, tip);
+  if (box._hover != null) show(box._hover);   // keep the tooltip through the 2-second refresh
+}
+
+// ------------------------------------------------------------- actions ----
+async function stop() {
+  if (!confirm("Stop the run now? The report covers what ran so far.")) return;
+  $("#lvStop").disabled = true;
+  try { await fetch("/stop", {method: "POST"}); } catch (e) { toast("Could not stop: " + e.message, true); }
+  poll();
+}
+async function poll(immediate) {
+  clearTimeout(timer);
+  try {
+    const st = await getJSON("/ob-run/api/status?since=" + lastTs);
+    S = st;
+    if (lastTs === 0 || (st.history.length && st.started && series.length && series[0][0] < st.started - 2)) series = [];
+    if (st.started) st.history = st.history.filter(r => r[0] >= Math.floor(st.started));
+    series.push(...st.history); if (series.length) lastTs = series[series.length - 1][0];
+    const fresh = !startedAt || (st.started && st.started >= startedAt - 1);
+    const active = fresh && (ACTIVE.includes(st.state) || (st.state === "stopped" && !st.record && !st.error && st.run_id));
+    if (active) { startedAt = null; if (view !== "live") showLive(); renderLive(st); timer = setTimeout(poll, 2000); }
+    else if (startedAt && Date.now() / 1000 - startedAt < 15) timer = setTimeout(poll, 500);   // Locust is still starting
+    else { startedAt = null; if (view !== "start" || immediate) await showStart(st); }
+  } catch (e) { timer = setTimeout(poll, 4000); }
+}
+window.addEventListener("resize", () => { if (view === "live" && S) renderLive(S); });
+
+// -------------------------------------------------------------------- boot ----
+fetch("/ob-brand/info").then(r => r.json()).then(b => {
+  const mark = $("#brandMark"); mark.textContent = b.name;
+  if (b.logo) { mark.before(el("img", {src: "/ob-brand/logo?on=dark", alt: b.name_with_logo ? "" : b.name})); if (!b.name_with_logo) mark.remove(); }
+}).catch(() => {});
+(async () => {
+  const st = await getJSON("/ob-run/api/status").catch(() => null);
+  if (st && (ACTIVE.includes(st.state) || (st.state === "stopped" && !st.record && st.run_id && !st.error))) { sawActive = true; poll(true); }
+  else showStart(null);
+})();
+</script>
+</body>
+</html>

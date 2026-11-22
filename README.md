@@ -74,8 +74,8 @@ Open **http://localhost:8089**. For one-click PDF reports also run
 
 1. **Tenant profiles → New tenant profile:** enter the financial institution's discovery URL and follow the steps.
 2. **Test profiles → New test profile:** choose the tenant profile, the APIs, the load and how tokens are supplied.
-3. **Locust's start page:** choose the test profile and press **Start**.
-4. **Download Data** or **Test profiles → Runs:** open the report.
+3. **Run a test** (the home page, or **Run** on a test profile): choose the test profile and press **Start**.
+4. Follow the run live; when it ends, open the report from the result (or later from **Test profiles → Runs**).
 
 ---
 
@@ -184,7 +184,7 @@ orders, international, international scheduled, international standing orders an
 - Consents created in the tool keep their payment details, so a payment is submitted without reading
   the consent first. Pasted consents need that read; it shows as
   *GET …-consents/[id] (read before submitting)*.
-- Notices about the run (e.g. calls that can't run yet) appear in Locust's **Logs** tab and under
+- Notices about the run (e.g. calls that can't run yet) appear on the live Run page and under
   *Notes from the run* in the report, not as failed requests.
 - **Request templates:** each payment type has an editable JSON template for its consent request,
   pre-filled for UK OB v3.1 or v4.0, with placeholders such as `{{Amount}}`, `{{CreditorId}}`,
@@ -204,11 +204,19 @@ for the **Report**, **Summary** and **CSV** data.
 
 ## Running a test
 
-On Locust's start page, choose the **Test profile** and press **Start**. Everything else comes from the
-profile: users, ramp up, requests per second per user, run time, throughput target and host are shown
-as a summary, with a link to change them in the test profile. The test stops by itself after the
-profile's run time (or runs until **Stop** if the run time is empty). **Edit** during a run can still
-change the users and the requests per second; they apply within seconds.
+**Run a test** (http://localhost:8089, the home page) lists the test profiles by tenant profile. Choose one
+and press **Start**; profiles that aren't ready say why, with a link to fix them. Everything comes from
+the profile: scope, tests, users, ramp up, requests per second per user, run time, throughput target and
+host, shown as a summary next to **Start**.
+
+While it runs, the same page shows the run live: users, requests per second, requests, failures,
+response time (p95 and average) and, with schema conformance, how many responses conform; charts of
+throughput and response time; every endpoint with its numbers; and the most frequent failures. The test
+stops by itself after the profile's run time (or runs until **Stop** if the run time is empty). When it
+ends the report is built and the page shows the verdict with **Open the report**, **PDF**, **Summary**
+and **Data (CSV)**, plus the recent runs of every profile.
+
+Locust's own page is still available at http://localhost:8089/?locust=1 if you need its raw charts.
 
 **Without the web UI:**
 
@@ -459,9 +467,9 @@ All in the working folder (`/data` in Docker), private and ignored by git:
 |---|---|
 | `locustfile.py` | The load test: users, tasks, token renewal, run recording, report links |
 | `ob_core.py` | Tenant profiles, test profiles, certificates, discovery, consent flow, token store, run history |
-| `ob_web.py` | Web routes for the Tenant profiles and Test profiles pages, consent callback and downloads |
-| `ob_brand.py` | Branding and the style layer over Locust's pages, plus the start page fields |
-| `ob_tenants.html`, `ob_profiles.html`, `ob_callback.html` | The pages |
+| `ob_web.py` | Web routes for the Tenant profiles, Test profiles and Run pages, consent callback and downloads |
+| `ob_brand.py` | Branding, and the style layer over Locust's own page (/?locust=1) |
+| `ob_tenants.html`, `ob_profiles.html`, `ob_run.html`, `ob_callback.html` | The pages (Run a test: start, live view, result) |
 | `report.py` | The Ozone Attestation report (HTML and Markdown): attestation summary, performance and schema conformance |
 | `attest_schema.py` | Schema conformance: validates responses against the official specifications (Schemathesis) |
 | `attest_integration.py` | Integration mode: Ozone Connect authentication, `o3-*` headers, the calls and the connection test |

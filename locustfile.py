@@ -4,7 +4,7 @@ Ozone Attestation: performance (Locust) and schema conformance tests for UK Open
 
 Tenants (stable bank configuration):   http://localhost:8089/ob-tenants
 Test profiles (load, APIs, tokens):     http://localhost:8089/ob-profiles
-Choose the test profile on Locust's start page.
+Run a test (choose the test profile, Start, follow it live): http://localhost:8089/ob-run
 Headless:  locust -f locustfile.py --headless -u 20 -r 2 -t 10m --ob-profile "Peak AIS"
 """
 import collections
@@ -886,10 +886,73 @@ def add_report_links(environment, **_):
     environment.web_ui.template_args["extendedCsvFiles"] = links
 
 
+@events.init.add_listener
+def add_run_status(environment, **_):
+    """Live numbers for the Run page (our own start page and dashboard instead of Locust's)."""
+    if environment.web_ui is None:
+        return
+    from flask import request
+    app = environment.web_ui.app
+
+    def pct(e, p):
+        return round(e.get_response_time_percentile(p) or 0) if e.num_requests else None
+
+    @app.route("/ob-run/api/status")
+    def ob_run_status():
+        r, st = environment.runner, environment.stats
+        since = float(request.args.get("since") or 0)
+        tot = st.total
+        rid = os.path.basename(run["dir"]) if run["dir"] else None
+        record = None
+        if rid and os.path.exists(os.path.join(run["dir"], "run.json")):
+            try:
+                with open(os.path.join(run["dir"], "run.json")) as fh:
+                    record = json.load(fh)
+            except (OSError, ValueError):
+                record = {}
+        schema = None
+        if cfg.ready and getattr(cfg, "schema", None) is not None:
+            eps = list(cfg.schema.endpoints.values())
+            schema = {"validated": sum(e["validated"] for e in eps), "passed": sum(e["passed"] for e in eps),
+                      "endpoints": len(eps), "failing": sum(1 for e in eps if e["validated"] > e["passed"])}
+        cur95 = tot.get_current_response_time_percentile(0.95) if tot.use_response_times_cache else None
+        return {
+            "ok": True, "state": r.state if r else "missing", "run_id": rid, "record": record,
+            "started": run.get("started"), "run_time": getattr(environment.parsed_options, "run_time", None) or None,
+            "now": time.time(),
+            "profile": ({"id": cfg.tid, "name": cfg.t.get("profile_name") or cfg.t.get("name"),
+                         "tenant": cfg.t.get("tenant_name"), "mode": cfg.mode, "areas": cfg.areas,
+                         "suites": cfg.suites, "host": cfg.host} if cfg.ready else None),
+            "error": cfg.error,
+            "users": r.user_count if r else 0, "target_users": getattr(r, "target_user_count", None),
+            "user_tps": getattr(cfg, "tps", None),
+            "total": {"requests": tot.num_requests, "failures": tot.num_failures,
+                      "rps": round(tot.current_rps or 0, 2), "fail_per_s": round(tot.current_fail_per_sec or 0, 2),
+                      "avg_ms": round(tot.avg_response_time) if tot.num_requests else None,
+                      "p95_ms": round(cur95) if cur95 is not None else pct(tot, 0.95)},
+            "endpoints": sorted(({"method": e.method, "name": e.name, "requests": e.num_requests,
+                                  "failures": e.num_failures,
+                                  "avg_ms": round(e.avg_response_time) if e.num_requests else None,
+                                  "p95_ms": pct(e, 0.95), "rps": round(e.current_rps or 0, 2)}
+                                 for e in st.entries.values()), key=lambda x: x["name"]),
+            "errors": sorted(({"method": e.method, "name": e.name, "error": str(e.error)[:400], "count": e.occurrences}
+                              for e in st.errors.values()), key=lambda x: -x["count"])[:15],
+            "schema": schema,
+            "notices": [n[1] for n in timeline.get("notices", [])][-10:],
+            "history": [[h[0], h[1], h[4], h[5], h[6] if h[6] != "" else None, h[7] if h[7] != "" else None]
+                        for h in run["history"] if h[0] > since][-900:],
+        }
+
+    @app.route("/ob-run/api/runs")
+    def ob_run_recent():
+        return {"ok": True, "runs": core.list_runs()[:8]}
+
+
 @events.test_start.add_listener
 def start_run_record(environment, **_):
     if _is_worker(environment):
         return
+    run["started"] = time.time()
     run["dir"] = os.path.join(RESULTS, datetime.now().strftime("%Y-%m-%d_%H%M%S"))
     run["history"] = []
     timeline["secs"], timeline["errors"], timeline["phases"], timeline["rtt"] = {}, {}, {}, []

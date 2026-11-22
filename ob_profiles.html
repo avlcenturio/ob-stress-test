@@ -195,7 +195,7 @@ let META = null, P = null;   // P = profile being edited {id, values, weights, t
 const AK = {AIS: "ais", PIS: "pis", CoF: "cof"};
 const fmtExpiry = s => s <= 0 ? "expired" : s < 3600 ? Math.round(s / 60) + " min" : s < 172800 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " days";
 function setActions(nodes, page) { const a = $("#actions"); a.innerHTML = ""; nodes.forEach(n => a.append(n)); $("#brandPage").textContent = "Ozone Attestation · " + page; }
-const nav = () => [el("a", {class: "btn", href: "/ob-tenants"}, "Tenant profiles"), el("a", {class: "btn", href: "/"}, "Run a test →")];
+const nav = () => [el("a", {class: "btn", href: "/ob-tenants"}, "Tenant profiles"), el("a", {class: "btn", href: "/ob-run"}, "Run a test →")];
 
 // -------------------------------------------------------------------- list ----
 async function showList() {
@@ -206,7 +206,7 @@ async function showList() {
   const profiles = (await api("/ob-profiles/api/profiles")).profiles;
   const m = $("#main"); m.innerHTML = "";
   m.append(el("h1", {}, "Test profiles"), el("p", {class: "lede"},
-    "A test profile runs against one tenant profile and holds what changes from test to test: load, which of its APIs to call, tokens and test data. Choose a test profile on Locust’s start page."));
+    "A test profile runs against one tenant profile and holds what changes from test to test: load, which of its APIs to call, tokens and test data. Start a run from Run a test, or with Run on a profile."));
   if (!META.tenants.length) {
     m.append(el("div", {class: "empty"}, el("p", {style: "margin:0 0 14px;font-size:15px"}, "Set up a tenant profile first: a test profile always runs against one."),
       el("a", {class: "btn", href: "/ob-tenants"}, "Go to Tenant profiles"))); return;
@@ -229,7 +229,7 @@ async function showList() {
           (p.mode === "Integration" ? "test data" : p.sources[a] === "Consent flow" ? p.tokens[a] + " token" + (p.tokens[a] === 1 ? "" : "s") : "manual tokens")))),
       !p.ready ? el("div", {style: "font-size:12.5px;color:var(--note)"}, p.issues[0] + (p.issues.length > 1 ? ` (+${p.issues.length - 1} more)` : "")) : "",
       p.runs.length ? lastRun(p.runs[0]) : el("div", {style: "font-size:12.5px;color:var(--muted)"}, "No runs yet."),
-      el("div", {class: "foot"}, el("button", {class: "primary", onclick: () => openWizard(p.id)}, "Edit"),
+      el("div", {class: "foot"}, p.ready ? el("a", {class: "btn primary-link", href: "/ob-run#" + p.id}, "Run") : "", el("button", {class: p.ready ? "" : "primary", onclick: () => openWizard(p.id)}, "Edit"),
         el("button", {onclick: () => showRuns(p)}, "Runs" + (p.run_count ? ` (${p.run_count})` : "")),
         el("button", {onclick: () => duplicate(p)}, "Duplicate"), el("button", {onclick: () => openExport(p)}, "Export"),
         el("button", {class: "danger", onclick: () => del(p)}, "Delete"))))))));
@@ -271,7 +271,7 @@ async function showRuns(p) {
   const j = await api(`/ob-profiles/api/profiles/${p.id}/runs`);
   const m = $("#main"); m.innerHTML = "";
   m.append(el("h1", {}, p.name + " · Runs"), el("p", {class: "lede"}, `Every run of this test profile against ${p.tenant_name}, newest first. Reports are created the first time you download them.`));
-  if (!j.runs.length) { m.append(el("div", {class: "empty"}, el("p", {style: "margin:0"}, "No runs yet. Choose this profile on Locust’s start page and press Start."))); return; }
+  if (!j.runs.length) { m.append(el("div", {class: "empty"}, el("p", {style: "margin:0"}, "No runs yet. ", el("a", {href: "/ob-run#" + p.id}, "Run this profile →")))); return; }
   const dl = (r, kind, label) => el("a", {class: "btn", href: `/ob-runs/${r.id}/${kind}`, target: kind === "report" || kind === "exemption" ? "_blank" : null, rel: "noopener"}, label);
   m.append(el("section", {class: "card"}, el("div", {class: "scroll"}, el("table", {style: "min-width:900px"},
     el("tr", {}, ["Started", "Duration", "Users", "Requests", "Req/s (avg · peak)", "Errors", "p95", "Verdict", "Downloads", ""].map(t => el("th", {}, t))),
@@ -597,7 +597,7 @@ function reviewContent() {
       el("b", {}, t), el("div", {class: "vals"}, v), el("button", {class: "link", onclick: () => go(s)}, "Edit"))))),
     el("section", {class: "card"}, el("h2", {}, P.issues.length ? "Still to do before running" : "Ready to run"),
       el("div", {style: "padding:14px 16px"}, P.issues.length ? el("ul", {class: "issues"}, P.issues.map(i => el("li", {}, i)))
-        : el("p", {style: "margin:0;color:var(--ok)"}, "Choose this profile on Locust’s start page and press Start."),
+        : el("p", {style: "margin:0;color:var(--ok)"}, "Save it, then press Run on the profile (or open Run a test)."),
         P.id ? el("div", {class: "row", style: "margin-top:12px"}, el("button", {onclick: async () => {
           const p = (await api("/ob-profiles/api/profiles")).profiles.find(x => x.id === P.id); if (p) showRuns(p); }}, "See runs of this profile")) : ""))];
 }
