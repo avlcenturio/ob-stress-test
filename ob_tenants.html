@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tenant profiles – Open Banking Stress Test</title>
+<title>Tenant profiles – Ozone Attestation</title>
 <link rel="stylesheet" href="/ob-brand/theme.css">
 <style>
 :root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
@@ -138,7 +138,7 @@ background-repeat:no-repeat;background-position:right 16px center;background-siz
 </head>
 <body>
 <header class="top"><div class="bar">
-  <div class="brand"><span id="brandMark" class="name">Ozone API</span><span class="sep"></span><span class="page" id="brandPage">Open Banking Stress Test · Tenant profiles</span></div>
+  <div class="brand"><span id="brandMark" class="name">Ozone API</span><span class="sep"></span><span class="page" id="brandPage">Ozone Attestation · Tenant profiles</span></div>
   <div class="actions" id="actions"></div>
 </div></header>
 <main id="main"></main>
@@ -185,7 +185,7 @@ const fmtExpiry = s => s <= 0 ? "expired" : s < 3600 ? Math.round(s / 60) + " mi
 // ------------------------------------------------------------------ header ----
 function setActions(nodes, page) {
   const a = $("#actions"); a.innerHTML = ""; nodes.forEach(n => a.append(n));
-  $("#brandPage").textContent = "Open Banking Stress Test · " + page;
+  $("#brandPage").textContent = "Ozone Attestation · " + page;
 }
 
 // ------------------------------------------------------------- tenant list ----
@@ -197,7 +197,7 @@ async function showList() {
   tenants = (await api("/ob-tenants/api/tenants")).tenants;
   const m = $("#main"); m.innerHTML = "";
   if (META.open_to_network) m.append(el("div", {class: "banner"}, "This page holds tokens and keys, and Locust is reachable from other machines. Start Locust with --web-host 127.0.0.1 unless others need access."));
-  m.append(el("h1", {}, "Tenant profiles"), el("p", {class: "lede"}, "Each tenant profile is a financial institution in scope of the stress testing: its URLs, certificates and the APIs it supports. Tests run from test profiles, which use a tenant profile."));
+  m.append(el("h1", {}, "Tenant profiles"), el("p", {class: "lede"}, "Each tenant profile is a financial institution in scope of the attestation: its URLs, certificates and the APIs it supports. Tests run from test profiles, which use a tenant profile."));
   if (!tenants.length) {
     m.append(el("div", {class: "empty"}, el("p", {style: "margin:0 0 14px;font-size:15px"}, "No tenant profiles yet."),
       el("div", {class: "row", style: "justify-content:center"}, el("button", {class: "primary", onclick: () => openWizard(null)}, "Set up the first tenant profile"),

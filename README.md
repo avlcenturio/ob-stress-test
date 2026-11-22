@@ -1,15 +1,23 @@
-# Ozone API – Open Banking Stress Test
+# Ozone Attestation
 
-Stress testing for UK Open Banking APIs (v3.1 and v4.0), built on [Locust](https://locust.io).
-Describe each financial institution once, define reusable test profiles, generate tokens through
-the real consent flow, run the load, and get a report judged against the Open Banking Limited
-(OBL) performance benchmarks, all from the browser.
+Evidence that a financial institution's UK Open Banking APIs (v3.1 and v4.0) are ready to go live. Describe each
+financial institution once, define reusable test profiles, generate tokens through the real consent flow, choose the
+tests to include, and get one **Ozone Attestation report** with a verdict per test, all from the browser.
+
+| Test | What it checks | Judged against |
+|---|---|---|
+| **Performance** | Throughput, response times and error rate under load (built on [Locust](https://locust.io)) | Open Banking Limited (OBL) Operational Guidelines benchmarks |
+| **Schema conformance** | Every response's status code, content type, headers and JSON body (types, formats, code lists, required fields) | The official UK Open Banking OpenAPI specifications, validated with [Schemathesis](https://schemathesis.readthedocs.io) |
+
+The report is readiness evidence. It complements, and doesn't replace, official certification such as OBL's
+Functional Conformance Suite or the OpenID Foundation's FAPI conformance tests.
 
 - **Tenant profiles:** each financial institution in scope, set up from its OpenID discovery document
 - **Test profiles:** load, the APIs to call and their weights, tokens and test data, per test scenario
 - **Consent flow built in:** create consents, approve them in the browser, tokens are captured and renewed automatically
 - **AIS, PIS and CoF:** account information, domestic payments and confirmation of funds
-- **Reports:** Passed/Failed against the OBL benchmarks, charts, per-endpoint results, PDF download
+- **Tests to include:** performance, schema conformance, or both, per test profile
+- **Reports:** an attestation summary with a verdict per test; OBL benchmarks, charts, per-endpoint results; schema issues with the field, the rule in the specification and example interaction IDs; PDF download
 - **Run history:** every run is kept under its test profile, with summary and downloads
 - **Runs anywhere:** Python on your machine, or a Docker image for a laptop or a server (login + HTTPS)
 
@@ -121,6 +129,7 @@ profile and holds everything that changes from test to test.
 | Step | What you set |
 |---|---|
 | **1. Profile** | Name and tenant profile |
+| **Tests** | Which tests to include: Performance and/or Schema conformance, and for schema conformance which responses to validate (see [Schema conformance](#schema-conformance)) |
 | **2. Scope** | The areas to test (only those the tenant profile supports) and, for each, the APIs to call with their weights |
 | **3. Load** | Users, ramp up, requests per second per user (the total is shown live), run time (e.g. 10m, 1h30m; empty = until Stop), payment submissions (at the start or spread), peak-hour requests per second of the existing digital channel and the stress factor (the throughput target is shown live), mix of users between areas |
 | **4. AIS / PIS / CoF tokens** | How tokens are supplied, plus the test data |
@@ -227,6 +236,30 @@ The report contains:
 - **2. Performance:** average response time per endpoint over time, average per endpoint, where the time goes (connection setup, network, server, download), network latency over time, percentiles (for engineers)
 - **3. Error rate:** 5xx errors against the benchmark, all other errors by type, and the errors-by-type table
 - **4. Endpoints summary:** requests, average, p95, 5xx and 4xx per endpoint
+
+### Schema conformance
+
+When a test profile includes **Schema conformance**, the responses the run receives are validated against the official
+UK Open Banking OpenAPI specification for the tenant profile's version (v3.1 → 3.1.11, v4.0 → 4.0.1 Update 1; the
+files are in [`specs/`](specs/README.md), unchanged from Open Banking Limited's repository). For each response:
+
+- the **status code** must be documented for that endpoint;
+- the **content type** must be one the specification allows, and required **headers** must be present;
+- the **JSON body** must match the response schema: required fields, types, formats (dates, URIs, amounts),
+  maximum lengths and **code lists** (e.g. `AccountSubType`, `CardSchemeName`).
+
+Validation runs after each response has been timed, so it doesn't affect the performance results. *Responses to
+validate* sets how many: **Every response** (best for short conformance runs) or **Sampled** (every response for the
+first 25 calls of each endpoint, then one in 20; suits long or heavy runs).
+
+The report's **Schema conformance** section lists every endpoint called with how many responses conformed, then each
+distinct issue once: the rule broken, the field in the response (`Data/Account/*/Description`), where the rule is
+defined in the specification, how many responses had it, and example `x-fapi-interaction-id`s the financial institution
+can look up. The test passes when every validated response conforms. Results are saved as `run_schema.json` beside
+the run's other files.
+
+To cover every endpoint, tick the APIs to call in *Scope* and run long enough for each to be called (the report shows
+any that weren't). Run with a single process (the default); validation results aren't collected from distributed workers.
 
 ### How response times are measured
 
@@ -387,7 +420,9 @@ All in the working folder (`/data` in Docker), private and ignored by git:
 | `ob_web.py` | Web routes for the Tenant profiles and Test profiles pages, consent callback and downloads |
 | `ob_brand.py` | Branding and the style layer over Locust's pages, plus the start page fields |
 | `ob_tenants.html`, `ob_profiles.html`, `ob_callback.html` | The pages |
-| `report.py` | The stress test report (HTML and Markdown) |
+| `report.py` | The Ozone Attestation report (HTML and Markdown): attestation summary, performance and schema conformance |
+| `attest_schema.py` | Schema conformance: validates responses against the official specifications (Schemathesis) |
+| `specs/` | The official UK Open Banking OpenAPI specifications used for schema conformance ([details](specs/README.md)) |
 | `brand/` | `brand.json` (name, colours, font) and the logos |
 | `Dockerfile`, `docker-compose*.yml`, `healthcheck.py` | Docker image and deployment |
 | `.github/workflows/docker-publish.yml` | Build, publish to Docker Hub and deploy |
@@ -432,3 +467,7 @@ All in the working folder (`/data` in Docker), private and ignored by git:
 Load generation uses [Locust](https://locust.io), MIT licence, copyright (c) 2009–2026 Carl
 Byström, Jonatan Heyman and Lars Holmberg. Its licence text ships with the installed package; keep
 it with any copy of this tool you distribute.
+
+Schema conformance uses [Schemathesis](https://schemathesis.readthedocs.io), MIT licence. The UK Open Banking
+OpenAPI specifications in `specs/` are published by Open Banking Limited under its
+[open licence](https://www.openbanking.org.uk/open-licence).

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Test profiles – Open Banking Stress Test</title>
+<title>Test profiles – Ozone Attestation</title>
 <link rel="stylesheet" href="/ob-brand/theme.css">
 <style>
 :root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
@@ -152,7 +152,7 @@ textarea.tpl{min-height:180px;font-size:12px}
 </head>
 <body>
 <header class="top"><div class="bar">
-  <div class="brand"><span id="brandMark" class="name">Ozone API</span><span class="sep"></span><span class="page" id="brandPage">Open Banking Stress Test · Test profiles</span></div>
+  <div class="brand"><span id="brandMark" class="name">Ozone API</span><span class="sep"></span><span class="page" id="brandPage">Ozone Attestation · Test profiles</span></div>
   <div class="actions" id="actions"></div>
 </div></header>
 <main id="main"></main>
@@ -194,7 +194,7 @@ const send = (method, path, body) => api(path, {method, headers: {"Content-Type"
 let META = null, P = null;   // P = profile being edited {id, values, weights, tokens, issues, tenant, step}
 const AK = {AIS: "ais", PIS: "pis", CoF: "cof"};
 const fmtExpiry = s => s <= 0 ? "expired" : s < 3600 ? Math.round(s / 60) + " min" : s < 172800 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " days";
-function setActions(nodes, page) { const a = $("#actions"); a.innerHTML = ""; nodes.forEach(n => a.append(n)); $("#brandPage").textContent = "Open Banking Stress Test · " + page; }
+function setActions(nodes, page) { const a = $("#actions"); a.innerHTML = ""; nodes.forEach(n => a.append(n)); $("#brandPage").textContent = "Ozone Attestation · " + page; }
 const nav = () => [el("a", {class: "btn", href: "/ob-tenants"}, "Tenant profiles"), el("a", {class: "btn", href: "/"}, "Run a test →")];
 
 // -------------------------------------------------------------------- list ----
@@ -390,6 +390,15 @@ function stepContent(step) {
       t ? el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:13px"},
         `${t.name} · resource server ${t.rs_host || "(not set)"} · UK OB v${t.version} · supports ${t.areas.join(", ") || "nothing yet"}`) : "")];
   }
+  if (step.id === "tests") {
+    const suites = META.schema.filter(f => f.step === "tests" && f.kind === "check");
+    const opts = fieldsOf("tests", f => f.kind !== "check");
+    return [el("section", {class: "card"}, el("h2", {}, "Tests to include", el("small", {}, "each one gets its own section and verdict in the report")),
+      el("div", {class: "scope"}, suites.map(f => el("label", {}, el("input", {type: "checkbox", checked: val(f.key) === "Yes",
+          onchange: e => { P.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
+        el("div", {}, el("b", {}, f.label), el("span", {}, f.hint))))),
+      opts.length ? el("div", {class: "grid"}, opts.map(fieldNode)) : "")];
+  }
   if (step.id === "scope") {
     const checks = META.schema.filter(f => f.step === "scope");
     const out = [el("section", {class: "card"}, el("h2", {}, "Areas to test", el("small", {}, "only what " + (P.tenant ? P.tenant.name : "the tenant") + " supports")),
@@ -549,6 +558,7 @@ async function removeToken(area, consent_id) { P.tokens = (await send("POST", `/
 function reviewContent() {
   const u = parseFloat(val("users")) || 0, r = parseFloat(val("user_tps")) || 0;
   const rows = [["Profile", `${val("name")} · tenant profile ${P.tenant ? P.tenant.name : "–"}`, "profile"],
+    ["Tests", [val("suite_performance") !== "No" ? "Performance" : "", val("suite_schema") === "Yes" ? `Schema conformance (${(val("schema_mode") || "Sampled").toLowerCase()})` : ""].filter(Boolean).join(", ") || "–", "tests"],
     ["Scope", areasOn().join(", ") || "–", "scope"],
     ["Load", `${u} users · ramp up ${val("spawn_rate")}/s · ${r} req/s each · ≈ ${Math.round(u * r * 10) / 10} req/s total` +
       (areasOn().length > 1 ? " · mix " + areasOn().map(a => a + " " + val("mix_" + AK[a])).join(" / ") : ""), "load"],

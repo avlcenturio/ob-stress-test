@@ -1,5 +1,6 @@
 """
-Locust stress tests for UK Open Banking Read/Write APIs (v3.1 and v4.0): AIS, PIS and CoF.
+Ozone Attestation: performance (Locust) and schema conformance tests for UK Open Banking Read/Write APIs
+(v3.1 and v4.0): AIS, PIS and CoF.
 
 Tenants (stable bank configuration):   http://localhost:8089/ob-tenants
 Test profiles (load, APIs, tokens):     http://localhost:8089/ob-profiles
@@ -20,6 +21,7 @@ from datetime import datetime
 
 from locust import HttpUser, between, constant_throughput, events
 
+import attest_schema
 import ob_brand
 import ob_core as core
 import ob_web
@@ -123,7 +125,7 @@ def _protect(app):
         a = request.authorization
         if a and hmac.compare_digest(a.username or "", user) and hmac.compare_digest(a.password or "", password):
             return None
-        return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="Open Banking Stress Test"'})
+        return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="Ozone Attestation"'})
 
 
 # ------------------------------------------------------------- live settings ----
@@ -219,8 +221,27 @@ def configure(environment):
     c.cof_cycle = itertools.cycle(c.cof_entries or [None])
     c.manual_cc = {"AIS": t.get("aisp_cc_token", ""), "PIS": t.get("pisp_cc_token", ""), "CoF": t.get("cof_cc_token", "")}
     tps_raw = (getattr(o, "ob_user_tps", "") or "").strip() or t.get("user_tps") or "0"
+    # Attestation suites in this run
+    c.suites = [s for s, on in (("performance", t.get("suite_performance", "Yes") == "Yes"),
+                                ("schema", t.get("suite_schema") == "Yes")) if on]
+    c.schema = None
+    if "schema" in c.suites:
+        mode = "every" if (t.get("schema_mode") or "").startswith("Every") else "sampled"
+        c.schema = attest_schema.SchemaRecorder(attest_schema.SchemaChecker(t.get("version"), c.paths), mode, c.areas)
     c.ready = True
     return c, float(tps_raw)
+
+
+@events.request.add_listener
+def validate_schema(request_type, name, response=None, exception=None, **_):
+    """Schema conformance: runs after Locust has timed the request, so response times are not affected."""
+    rec = getattr(cfg, "schema", None)
+    if rec is None or response is None or request_type not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        return
+    req = getattr(response, "request", None)
+    if req is None or getattr(response, "status_code", 0) in (0, None):
+        return
+    rec.record(request_type, req.path_url, response, name)
 
 
 @events.test_start.add_listener
@@ -354,7 +375,7 @@ class OpenBankingUser(HttpUser):
         file: {"content": bytes, "type": content type} to send a payment file instead of JSON."""
         extra, data = {}, None
         if body is not None or file is not None:
-            data = file["content"] if file is not None else json.dumps(body).encode()
+            data = file["content"] if file is not None else core.body_bytes(body)
             extra = {"Content-Type": file["type"] if file is not None else "application/json",
                      "x-idempotency-key": uuid.uuid4().hex}
             if sign and (sig := core.jws_signature(cfg.t, data)):
@@ -776,6 +797,10 @@ def _snapshot(environment):
         w.writerow(["Timestamp", "User Count", "Type", "Name", "Requests/s", "Failures/s", "50%", "95%", "99%"])
         w.writerows(run["history"])
     _write_timeline(prefix)
+    if cfg.ready and getattr(cfg, "schema", None) is not None:
+        cfg.schema.save(prefix)
+    with open(f"{prefix}_suites.json", "w") as fh:
+        json.dump({"suites": getattr(cfg, "suites", ["performance"]) if cfg.ready else ["performance"]}, fh)
     return prefix
 
 
@@ -822,7 +847,7 @@ def add_report_links(environment, **_):
         return send_file(path, as_attachment=kind in ("summary", "exemption-pdf"),
                          download_name=os.path.basename(path))
 
-    links = [{"href": "/ob-reports/report", "title": "Open Banking stress test report (HTML)"},
+    links = [{"href": "/ob-reports/report", "title": "Ozone Attestation report (HTML)"},
              {"href": "/ob-reports/summary", "title": "Open Banking summary (Markdown)"}]
     environment.web_ui.template_args["extendedCsvFiles"] = links
 

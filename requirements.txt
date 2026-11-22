@@ -4,3 +4,5 @@ requests>=2.31,<3
 matplotlib>=3.8,<4
 pyyaml>=6,<7
 pyjwt[crypto]>=2.7,<3
+# Schema conformance: response validation against the official OpenAPI specifications
+schemathesis>=4.3,<5

@@ -20,6 +20,8 @@ import re
 import sys
 from datetime import datetime, timezone
 
+import attest_schema
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -739,6 +741,13 @@ main h3{font-size:1rem;margin:22px 0 4px}
 table.bench th,table.bench td{text-align:left!important;white-space:normal!important;vertical-align:top}
 table.bench th:nth-child(1){width:18%%} table.bench th:nth-child(2){width:30%%} table.bench th:nth-child(4){width:14%%}
 table.urls{width:100%%;border-collapse:collapse;font-size:.88rem;table-layout:fixed}
+.issue{border:1px solid var(--rule);border-left:4px solid var(--fail);border-radius:6px;padding:12px 16px;margin:0 0 12px;break-inside:avoid}
+.issue.warn{border-left-color:var(--muted)}
+.issue p{margin:6px 0} .issue .ihead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.issue .cnt{margin-left:auto;color:var(--muted);font-size:.9rem}
+.issue .where,.issue ul.ex{color:var(--muted);font-size:.88rem} .issue ul.ex{margin:4px 0 0;padding-left:18px}
+.issue code,ul.obs code{font-family:ui-monospace,Consolas,monospace;font-size:.85em;overflow-wrap:anywhere}
+main a{color:var(--steel)}
 table.urls caption{text-align:left;color:var(--muted);font-size:.8rem;padding:4px 0 6px}
 table.urls th{text-align:left!important;font-weight:500;color:var(--muted);width:24%%;padding:6px 12px 6px 0;vertical-align:top;border-top:1px solid var(--rule);white-space:normal!important}
 table.urls td{text-align:left;white-space:normal!important;word-break:break-all;padding:6px 0;border-top:1px solid var(--rule);font-family:ui-monospace,Consolas,monospace;font-size:.82rem;overflow-wrap:anywhere}
@@ -805,6 +814,86 @@ BENCH_NOTE = ("Throughput is set from the existing digital channel: the requests
               "TPP. Availability is not in the scope of a stress test.")
 
 
+SUITE_TITLES = {"performance": "Performance", "schema": "Schema conformance"}
+SCHEMA_NOTE = ("Every validated response is checked against the official UK Open Banking OpenAPI specification "
+               "published by Open Banking Limited: the status code must be documented for the endpoint, the content "
+               "type must be one the specification allows, required headers must be present, and the JSON body must "
+               "match the response schema: required fields, types, formats (dates, URIs, amounts) and code lists "
+               "(enumerations). Validation runs after each response has been timed, so it doesn't affect the "
+               "performance results.")
+
+
+def suite_rows(ctx):
+    """One row per suite in this run: (title, status, text)."""
+    rows = []
+    for s in ctx["suites"]:
+        if s == "performance":
+            rows.append((SUITE_TITLES[s], ctx["perf_verdict"][0].lower(), ctx["perf_verdict"][1]))
+        elif s == "schema":
+            a = ctx["schema_assess"]
+            rows.append((SUITE_TITLES[s], a["status"], a["text"]))
+    return rows
+
+
+def _status_word(status):
+    return {"passed": "Passed", "failed": "Failed"}.get(status, "Not assessed")
+
+
+def schema_html(ctx, number):
+    e = html.escape
+    sc = ctx.get("schema") or {}
+    a = ctx["schema_assess"]
+    specs = "".join(f"<li><a href=\"{e(s['url'])}\">{e(s['title'])} v{e(s['release'])}</a> "
+                    f"<span class=\"note\">({e(s['file'])})</span></li>" for s in (sc.get("specs") or {}).values())
+    mode = ("Every response was validated." if sc.get("mode") == "every" else
+            f"Sampled: every response for the first {sc.get('sampling', {}).get('full_per_endpoint', 25)} calls of "
+            f"each endpoint, then one in {sc.get('sampling', {}).get('every_nth', 20)}.")
+    parts = [f"<h2>{number}. Schema conformance</h2><p class=\"note\">{e(SCHEMA_NOTE)}</p>"
+             f"<p class=\"note\"><b>Specifications:</b></p><ul class=\"obs\">{specs}</ul>"
+             f"<p class=\"note\"><b>Responses validated:</b> {sc.get('validated', 0):,}. {e(mode)}</p>"]
+    if not sc.get("validated"):
+        parts.append(f"<p class=\"note\">{e(a['text'])}</p>")
+        return "".join(parts)
+    rows = "".join(
+        f"<tr><td class=\"l\">{e(x['area'])}</td><td class=\"l\">{e(x['method'])} {e(x['path'])}</td>"
+        f"<td>{x['validated']:,}</td><td>{x['passed']:,}</td>"
+        f"<td class=\"l\">{e(', '.join(f'{k}×{v}' for k, v in sorted(x['statuses'].items())))}</td>"
+        f"<td class=\"{'bad' if x['failed'] else 'ok'}\">{'Fail' if x['failed'] else ('Pass*' if x['issues'] else 'Pass')}</td></tr>"
+        for x in sc["endpoints"])
+    parts.append("<h3>Endpoints</h3><div class=\"scroll\"><table><thead><tr><th class=\"l\">Area</th>"
+                 "<th class=\"l\">Endpoint</th><th>Validated</th><th>Conforming</th><th class=\"l\">Status codes</th>"
+                 f"<th>Result</th></tr></thead><tbody>{rows}</tbody></table></div>"
+                 + ("<p class=\"note\">Pass* = conforming, with warnings below.</p>"
+                    if any(x["issues"] and not x["failed"] for x in sc["endpoints"]) else ""))
+    issues = [(x, i) for x in sc["endpoints"] for i in x["issues"]]
+    if issues:
+        blocks = []
+        for x, i in issues:
+            fail = i["severity"] == "fail"
+            ex = "".join(
+                f"<li>{('value <code>' + e(str(s['value'])) + '</code>') if s.get('value') is not None else e(s.get('path') or '')}"
+                f"{(' · interaction <code>' + e(s['interaction_id']) + '</code>') if s.get('interaction_id') else ''}</li>"
+                for s in i["examples"])
+            blocks.append(
+                f"<div class=\"issue {'fail' if fail else 'warn'}\"><div class=\"ihead\"><span class=\"{'bad' if fail else 'na'}\">"
+                f"{'Fail' if fail else 'Warning'}</span><b>{e(x['method'])} {e(x['path'])}</b>"
+                f"<span class=\"cnt\">{i['count']:,} response{'s' if i['count'] != 1 else ''}</span></div>"
+                f"<p><b>{e(i['title'])}:</b> {e(i['message'])}</p>"
+                + (f"<p class=\"where\">Field <code>{e(i['where'])}</code>"
+                   + (f" · rule <code>{e(i['spec'])}</code>" if i["spec"] else "") + "</p>" if i["where"] or i["spec"] else "")
+                + (f"<ul class=\"ex\">{ex}</ul>" if ex else "") + "</div>")
+        parts.append("<h3>Issues found</h3><p class=\"note\">Each distinct issue once, with how many validated responses "
+                     "had it. <b>Field</b> is where it is in the response body (* = any item of a list); <b>rule</b> is "
+                     "where the requirement is defined in the specification. The interaction IDs "
+                     "(x-fapi-interaction-id) can be looked up in the financial institution's logs.</p>" + "".join(blocks))
+    else:
+        parts.append("<p class=\"note\">No issues found.</p>")
+    if sc.get("errors"):
+        parts.append("<p class=\"note\">Responses that could not be validated: " +
+                     e("; ".join(sc["errors"][:5])) + "</p>")
+    return "".join(parts)
+
+
 def build_html(ctx):
     e = html.escape
     a = ctx["args"]
@@ -839,6 +928,18 @@ def build_html(ctx):
 {details_html(ctx)}
 <section class="verdict {status}"><strong>{ctx['verdict'][0]}</strong><p>{e(ctx['verdict'][1])}</p></section>
 <dl class="facts">{facts}</dl>"""]
+    if len(ctx["suites"]) > 1 or ctx["suites"] != ["performance"]:
+        srows = "".join(f"<tr><td class=\"l\"><b>{e(t)}</b></td><td class=\"{'ok' if s == 'passed' else 'bad' if s == 'failed' else 'na'}\">"
+                        f"{_status_word(s)}</td><td class=\"l\">{e(x)}</td></tr>" for t, s, x in suite_rows(ctx))
+        parts.append("<h2>Attestation summary</h2><p class=\"note\">The tests included in this run. The overall result "
+                     "is passed only when every included test passes.</p><div class=\"scroll\"><table class=\"bench\">"
+                     "<thead><tr><th class=\"l\">Test</th><th>Result</th><th class=\"l\">Summary</th></tr></thead>"
+                     f"<tbody>{srows}</tbody></table></div>")
+    if "performance" not in ctx["suites"]:
+        parts.append(schema_html(ctx, 1))
+        parts.append(f"<footer>Generated {e(fmt_time(datetime.now(timezone.utc).timestamp()))} from "
+                     f"{e(os.path.basename(ctx['prefix']))}_*</footer></main>{PDF_JS}</body></html>")
+        return "".join(parts)
     if ctx.get("callout"):
         parts.append(f"<div class=\"callout\">{ctx['callout']}</div>")
     if ctx.get("run_notes"):
@@ -848,7 +949,7 @@ def build_html(ctx):
     parts.append(f"<h2>Benchmarks</h2><p class=\"note\">{e(BENCH_NOTE)}</p>"
                  "<div class=\"scroll\"><table class=\"bench\"><thead><tr><th>Requirement</th><th>Benchmark</th>"
                  f"<th>This run</th><th>Result</th></tr></thead><tbody>{bench}</tbody></table></div>")
-    if obs and ctx["verdict"][0] != "Passed":
+    if obs and ctx["perf_verdict"][0] != "Passed":
         parts.append(f"<h2>What we found</h2><ul class=\"obs\">{obs}</ul>")
     if charts.get("throughput"):
         tnote = ("Requests per second and concurrent users over the run." +
@@ -909,6 +1010,8 @@ def build_html(ctx):
                  "Endpoint</th><th>Requests</th><th>Average</th><th>Server (est.)</th><th>p95</th><th>5xx</th><th>4xx</th>"
                  "<th>Status</th>"
                  f"</tr></thead><tbody>{rows}</tbody></table></div>")
+    if "schema" in ctx["suites"]:
+        parts.append(schema_html(ctx, 5))
     parts.append(f"<footer>Generated {e(fmt_time(datetime.now(timezone.utc).timestamp()))} from "
                  f"{e(os.path.basename(ctx['prefix']))}_*.csv</footer></main>{PDF_JS}</body></html>")
     return "".join(parts)
@@ -920,12 +1023,26 @@ def build_md(ctx):
     lines += [f"- {k}: {v}" for k, v in ctx["facts"]] + [""]
     if ctx.get("callout_text"):
         lines += [f"> {ctx['callout_text']}", ""]
+    if ctx["suites"] != ["performance"]:
+        lines += ["## Attestation summary", "", "| Test | Result | Summary |", "|---|---|---|"]
+        lines += [f"| {t} | {'✅ ' if s == 'passed' else '❌ ' if s == 'failed' else '➖ '}{_status_word(s)} | {x} |"
+                  for t, s, x in suite_rows(ctx)] + [""]
+    if "schema" in ctx["suites"]:
+        sc = ctx.get("schema") or {}
+        lines += ["## Schema conformance", "", f"Responses validated: {sc.get('validated', 0):,}", ""]
+        for x in sc.get("endpoints", []):
+            lines += [f"- {'❌' if x['failed'] else '✅'} {x['method']} {x['path']}: {x['passed']:,}/{x['validated']:,} conforming"]
+            lines += [f"  - {i['title']} at `{i['where'] or '-'}`: {i['message'].splitlines()[0]} ({i['count']:,}×)"
+                      for i in x["issues"]]
+        lines += [""]
+    if "performance" not in ctx["suites"]:
+        return "\n".join(lines) + "\n"
     lines += ["## Benchmarks", "", BENCH_NOTE, "", "| Requirement | Benchmark | This run | Result |", "|---|---|---|---|"]
     lines += [f"| {c['name']} | {c['target']} | {c['measured']} | "
               f"{'➖ ' + c.get('na', 'Not in scope') if c['ok'] is None else '✅ Met' if c['ok'] else '❌ Not met'} |"
               for c in ctx["checks"]]
     lines += [""]
-    if ctx["notes"] and ctx["verdict"][0] != "Passed":
+    if ctx["notes"] and ctx["perf_verdict"][0] != "Passed":
         lines += ["## What we found", ""] + [f"- {n}" for n in ctx["notes"]] + [""]
     split = ctx.get("split") or {}
     if split:
@@ -953,7 +1070,8 @@ def build_md(ctx):
 def main():
     p = argparse.ArgumentParser(description="Generate a stress-test report from Locust CSV output.")
     p.add_argument("prefix", help="the value you passed to locust --csv, e.g. results/run1")
-    p.add_argument("--title", default="Open Banking API Stress Test")
+    p.add_argument("--title", default=None, help="report title (default: Ozone Attestation report, or the stress test "
+                                                "title when only performance is included)")
     p.add_argument("--context", help="run details JSON (default: context.json next to the CSVs)")
     p.add_argument("--env", default=os.getenv("OB_ENV_NAME", ""), help="environment label, e.g. Sandbox")
     p.add_argument("--target", default=os.getenv("OB_BASE_URL", ""), help="API base URL tested")
@@ -1039,12 +1157,42 @@ def main():
     else:
         print("Note: no usable _stats_history.csv, so time-series charts are skipped.")
 
+    suites = ["performance"]
+    try:
+        import json as _json
+        with open(f"{args.prefix}_suites.json") as fh:
+            suites = _json.load(fh).get("suites") or suites
+    except (OSError, ValueError):
+        pass
+    schema = attest_schema.load_result(args.prefix)
+    if schema and "schema" not in suites:
+        suites.append("schema")
+    schema_assess = attest_schema.assess(schema)
+    perf_verdict = verdict_text(assess, total, hist, bp, args)
+    if suites == ["performance"]:
+        verdict = perf_verdict
+        title = args.title or "Open Banking API Stress Test"
+    else:
+        statuses = [perf_verdict[0].lower() if s == "performance" else schema_assess["status"] for s in suites]
+        n_fail = sum(1 for s in statuses if s == "failed")
+        names = [SUITE_TITLES[s] for s in suites]
+        if n_fail:
+            failed = [SUITE_TITLES[s] for s, st in zip(suites, statuses) if st == "failed"]
+            verdict = ("Failed", f"{n_fail} of {len(suites)} tests failed: {', '.join(failed)}. See the attestation "
+                                 "summary and the sections below.")
+        elif all(s == "passed" for s in statuses):
+            verdict = ("Passed", f"All {len(suites)} tests passed: {', '.join(names)}.")
+        else:
+            verdict = ("Failed", "Not every test could be assessed; see the attestation summary.")
+        title = args.title or "Ozone Attestation report"
+
     ctx = {
-        "args": args, "prefix": args.prefix, "title": args.title,
+        "args": args, "prefix": args.prefix, "title": title,
+        "suites": suites, "schema": schema, "schema_assess": schema_assess, "perf_verdict": perf_verdict,
         "subtitle": (" · ".join(x for x in (run_ctx.get("tenant"), run_ctx.get("profile")) if x) if run_ctx else
                      " – ".join(x for x in (args.env, args.target) if x) or "Locust run"),
         "run_ctx": run_ctx, "target": target, "bp": bp,
-        "verdict": verdict_text(assess, total, hist, bp, args), "checks": assess["checks"],
+        "verdict": verdict, "checks": assess["checks"],
         "facts": facts, "notes": assess["findings"] + ([f"Performance started to degrade at about {bp['users']:,.0f} concurrent users."] if bp else []),
         "endpoints": endpoints, "failures": failures, "charts": charts, "error_types": error_types,
         "callout": callout, "callout_text": callout_text, "split": split,

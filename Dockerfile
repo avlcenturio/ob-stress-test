@@ -1,4 +1,4 @@
-# Ozone API – Open Banking Stress Test
+# Ozone Attestation (Ozone API): performance and schema conformance tests for UK Open Banking APIs
 #   docker build -t ob-stress-test .
 #   docker run -d -p 127.0.0.1:8089:8089 -v ob-data:/data ob-stress-test
 FROM python:3.12-slim-bookworm
@@ -20,9 +20,10 @@ RUN pip install --no-cache-dir -r requirements.txt \
     fi
 
 # Application code (read-only at runtime)
-COPY locustfile.py ob_core.py ob_web.py ob_brand.py report.py exemption_report.py exemption_config.yaml \
+COPY locustfile.py ob_core.py ob_web.py ob_brand.py report.py attest_schema.py exemption_report.py exemption_config.yaml \
      ob_tenants.html ob_profiles.html ob_callback.html healthcheck.py ./
 COPY brand ./brand
+COPY specs ./specs
 
 # Everything you create lives in /data: tenant profiles, test profiles, tokens, certificates, results
 RUN useradd --create-home --uid 10001 tester && mkdir -p /data && chown tester:tester /data

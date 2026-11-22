@@ -741,6 +741,12 @@ def funds_confirmation_body(t, consent_id):
                      "InstructedAmount": {"Amount": t.get("cof_amount") or "10.00", "Currency": t.get("cof_currency") or "GBP"}}}
 
 
+def body_bytes(body):
+    """Request bodies are sent as compact JSON, exactly the bytes that are signed. Compact (no spaces) because some
+    platforms verify x-jws-signature against a re-serialised body rather than the raw bytes."""
+    return json.dumps(body, separators=(",", ":")).encode()
+
+
 def jws_signature(t, body: bytes):
     """Detached JWS per OB v3.1.4+ / v4.0 (no b64 claim): header..signature"""
     if t.get("sign_payments") != "Yes" or not t.get("signing_key"):
@@ -908,6 +914,8 @@ PROFILES_FILE = os.getenv("OB_PROFILES_FILE", os.path.join(WORKDIR, "ob_profiles
 
 PROFILE_STEPS = [
     {"id": "profile", "title": "Profile", "intro": "Name the test profile and choose the tenant profile it runs against."},
+    {"id": "tests", "title": "Tests", "intro": "Choose what this run attests. Each test you include gets its own "
+                                                "section and verdict in the Ozone Attestation report."},
     {"id": "scope", "title": "Scope", "intro": "Choose the areas this test covers and, for each, which of the "
                                                 "tenant profile's supported APIs to call and how often."},
     {"id": "load", "title": "Load", "intro": "How many users, how fast they start, and how many requests each one sends."},
@@ -920,6 +928,17 @@ PROFILE_STEPS = [
 PROFILE_SCHEMA = [
     F("name", "profile", "text", "Profile name", "", "e.g. AIS soak test, or Peak load 200 users."),
     F("tenant", "profile", "tenant", "Tenant profile", "", "The financial institution this test profile runs against."),
+
+    F("suite_performance", "tests", "check", "Performance", "Yes",
+      "Throughput, response times and error rate, judged against the Open Banking Limited benchmarks."),
+    F("suite_schema", "tests", "check", "Schema conformance", "No",
+      "Responses checked against the official UK Open Banking OpenAPI specifications (types, formats, code lists, "
+      "required fields, status codes, content types)."),
+    F("schema_mode", "tests", "choice", "Responses to validate", "Sampled",
+      "Sampled: every response for the first 25 calls of each endpoint, then one in 20 (suits long or heavy runs). "
+      "Every response: all of them (best for short conformance runs). Validation happens after each response is "
+      "timed, so it doesn't affect the performance results.",
+      choices=["Sampled", "Every response"], show={"suite_schema": "Yes"}),
 
     F("run_ais", "scope", "check", "AIS", "Yes", "Account information"),
     F("run_pis", "scope", "check", "PIS", "No", "Payment initiation"),
@@ -1121,6 +1140,8 @@ def list_profiles():
                     "pis_submit_mode": p.get("pis_submit_mode") or "At the start, as fast as possible",
                     "pis_submits": _pis_submits(p, pid) if "PIS" in areas else 0,
                     "stress_factor": p.get("stress_factor", "2"),
+                    "suites": [n for k, n in (("suite_performance", "Performance"), ("suite_schema", "Schema conformance"))
+                               if p.get(k, "Yes" if k == "suite_performance" else "No") == "Yes"],
                     "issues": issues, "ready": not issues,
                     "tokens": {a: len(tk.get(a.lower(), [])) for a in AREAS},
                     "sources": {a: p.get(a.lower() + "_source", MANUAL) for a in AREAS},
@@ -1228,6 +1249,8 @@ def validate_profile(run):
     areas = [a for a in AREAS if run.get("test_" + a.lower()) == "Yes"]
     if not areas:
         issues.append("No area selected that the tenant profile supports (Scope).")
+    if run.get("suite_performance", "Yes") != "Yes" and run.get("suite_schema") != "Yes":
+        issues.append("No test included (Tests): include Performance, Schema conformance or both.")
     for a in areas:
         if not run.get(a.lower() + "_endpoints"):
             issues.append(f"{a}: no APIs ticked.")
@@ -1332,7 +1355,7 @@ def create_consents(pid, area, count, ptype=None, role="payment"):
             body, file = payment_consent_body_for(run, ptype)
         else:
             body = body_fn(run)
-        data = json.dumps(body).encode()
+        data = body_bytes(body)
         extra = {"Content-Type": "application/json", "x-idempotency-key": uuid.uuid4().hex}
         if sign and (sig := jws_signature(run, data)):
             extra["x-jws-signature"] = sig

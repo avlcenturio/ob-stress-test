@@ -6,7 +6,7 @@ import os
 import re
 
 BRAND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brand")
-DEFAULTS = {"name": "Ozone API", "product": "Open Banking Stress Test", "navy": "#0B1340",
+DEFAULTS = {"name": "Ozone API", "product": "Ozone Attestation", "navy": "#0B1340",
             "navy_soft": "#1B2766", "accent": "#35BFD4", "accent_ink": "#0B1340", "accent_text": "#167A8A",
             "accent_on_dark": "#35BFD4", "orange": "#FDAA35", "coral": "#FD6435", "logo_on_dark": "logo_on_dark.svg",
             "ok": "#1A7F52", "bad": "#C62828",
@@ -212,7 +212,8 @@ LOCUST_JS = """
     if (!s) { s = document.createElement('div'); s.id = 'ob-summary'; after.after(s); }
     var u = parseFloat(t.users) || 0, r = parseFloat(t.user_tps) || 0, peak = parseFloat(t.peak_rps) || 0,
         factor = parseFloat(t.stress_factor) || 2;
-    var rows = [['Users', u + (u === 1 ? ' user' : ' users') + ', ramp up ' + t.spawn_rate + ' per second'],
+    var rows = [['Tests', (t.suites || ['Performance']).join(', ')],
+                ['Users', u + (u === 1 ? ' user' : ' users') + ', ramp up ' + t.spawn_rate + ' per second'],
                 ['Requests per second', r > 0 ? r + ' per user, ≈ ' + Math.round(u * r * 10) / 10 + ' in total' : 'users pause 1–3 s between requests'],
                 ['Run time', humanTime(t.run_time)]];
     if (peak > 0) rows.push(['Throughput target', Math.round(peak * factor * 10) / 10 + ' req/s (peak ' + peak + ' × ' + factor + ')']);
