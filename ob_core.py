@@ -1422,11 +1422,9 @@ PROFILE_SCHEMA = [
       "or the Ozone Connect specifications (Integration). Types, formats, code lists, required fields, status codes, "
       "content types."),
     F("suite_functional", "tests", "check", "Functional conformance", "No",
-      "Test cases run one at a time before any load: positive cases, negative cases (missing or wrong headers, "
-      "authentication, unknown IDs, invalid parameters) and business logic (only the requested accounts, filters, "
-      "date windows, paging, payment consistency), each tied to a numbered requirement of the Ozone Connect "
-      "specification, plus the UK Open Banking v4.0 code lists (Integration); consents, permissions, consent "
-      "lifecycle, idempotency and payments against the UK Open Banking specification (E2E)."),
+      "Test cases run one at a time before any load: positive, negative and business logic. E2E: consents, tokens, "
+      "permissions, consent lifecycle and payments against the UK Open Banking specification. Integration: each "
+      "numbered requirement of the Ozone Connect specification, plus the v4.0 code lists."),
     F("func_negative", "tests", "check", "Negative cases", "Yes", "Requests the bank must refuse.",
       show={"suite_functional": "Yes"}, sub=True),
     F("func_business", "tests", "check", "Business logic", "Yes", "Filters, date windows, paging, consistency.",
