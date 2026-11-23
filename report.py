@@ -20,6 +20,7 @@ import re
 import sys
 from datetime import datetime, timezone
 
+import attest_functional
 import attest_schema
 
 import matplotlib
@@ -734,6 +735,12 @@ button.pdf:hover{filter:brightness(1.08)}
 dl.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 24px;margin:0 0 12px}
 dl.meta dt{color:var(--muted);font-size:.8rem} dl.meta dd{margin:2px 0 0;font-weight:600}
 table.bench{table-layout:fixed}
+table.ftable{table-layout:auto} table.ftable td{vertical-align:top}
+.fst{font-weight:700} .fst.failed,.fst.error{color:var(--fail)} .fst.warning{color:#8a5300} .fst.passed{color:var(--pass)}
+.fmeta{font:.78rem ui-monospace,Consolas,monospace;color:var(--muted);margin-top:2px} .freq{border:1px solid var(--rule);border-radius:4px;padding:0 4px;color:var(--ink)}
+.flevel{font-size:.7rem;letter-spacing:.04em}
+.fev{margin-top:6px;font-size:.8rem} .fev code{font-size:.78rem;word-break:break-all}
+.fev pre{margin:4px 0 0;max-height:220px;overflow:auto;font-size:.75rem;white-space:pre-wrap;word-break:break-all;background:color-mix(in srgb,var(--ink) 5%%,transparent);padding:6px 8px;border-radius:4px}
 .callout{border-left:4px solid var(--steel);background:color-mix(in srgb,var(--steel) 8%%,transparent);padding:10px 14px;border-radius:6px;margin:0 0 20px;font-size:.95rem}
 td.l,th.l{text-align:left!important;white-space:normal!important}
 td.err{white-space:normal!important;min-width:220px;max-width:340px;color:var(--muted);font-size:.85rem;font-family:ui-monospace,Consolas,monospace}
@@ -829,6 +836,17 @@ def verdict_lines(ctx):
     Each line: {"kind": "fail"|"na", "label", "text", "link": (text, anchor) or None}."""
     lines, na = [], []
     for s in ctx["suites"]:
+        if s == "functional":
+            a, fr = ctx["fn_assess"], ctx.get("functional") or {}
+            if a["status"] == "failed":
+                bad = [r for r in fr.get("results", []) if r["status"] in ("failed", "error")]
+                ran = sum(1 for r in fr.get("results", []) if r["status"] != "skipped")
+                eps = len({r["endpoint"] for r in bad})
+                lines.append({"kind": "fail", "label": SUITE_TITLES[s],
+                              "text": f"{len(bad)} of {ran} test cases failed, on {eps} endpoint{'s' if eps != 1 else ''}",
+                              "link": ("View failed test cases ›", "functional")})
+            elif a["status"] != "passed":
+                na.append({"kind": "na", "label": SUITE_TITLES[s], "text": a["text"].rstrip("."), "link": None})
         if s == "schema":
             a, sc = ctx["schema_assess"], ctx.get("schema") or {}
             if a["status"] == "failed":
@@ -901,7 +919,7 @@ BENCH_NOTE = ("Throughput is set from the existing digital channel: the requests
               "TPP. Availability is not in the scope of a stress test.")
 
 
-SUITE_TITLES = {"performance": "Performance", "schema": "Schema conformance"}
+SUITE_TITLES = {"functional": "Functional conformance", "performance": "Performance", "schema": "Schema conformance"}
 SCHEMA_NOTE = ("Every validated response is checked against the official UK Open Banking OpenAPI specification "
                "published by Open Banking Limited: the status code must be documented for the endpoint, the content "
                "type must be one the specification allows, required headers must be present, and the JSON body must "
@@ -922,7 +940,10 @@ def suite_rows(ctx):
     """One row per suite in this run: (title, status, text)."""
     rows = []
     for s in ctx["suites"]:
-        if s == "performance":
+        if s == "functional":
+            a = ctx["fn_assess"]
+            rows.append((SUITE_TITLES[s], a["status"], a["text"]))
+        elif s == "performance":
             rows.append((SUITE_TITLES[s], ctx["perf_verdict"][0].lower(), ctx["perf_verdict"][1]))
         elif s == "schema":
             a = ctx["schema_assess"]
@@ -991,6 +1012,82 @@ def schema_html(ctx, number):
     return "".join(parts)
 
 
+FN_NOTE = ("Test cases run one at a time against the bank's Ozone Connect, the way the Ozone platform calls it, before "
+           "any load. Each case is tied to a numbered requirement of the Ozone Connect specification where one exists, "
+           "and to the UK Open Banking code lists of the version under test. A failed MUST requirement fails the test; a "
+           "failed SHOULD is a warning; MAY requirements are reported for information only. Positive cases are also "
+           "validated against the specification's response schemas.")
+FN_KIND = {"positive": "Positive", "negative": "Negative", "business": "Business logic", "version": "OBIE version"}
+FN_WORD = {"failed": "Failed", "error": "Error", "warning": "Warning", "passed": "Passed", "info": "Info", "skipped": "Skipped"}
+
+
+def functional_html(ctx):
+    e = html.escape
+    fr = ctx.get("functional") or {}
+    res = fr.get("results") or []
+    c = fr.get("counts") or {}
+    kinds = {}
+    for r in res:
+        k = kinds.setdefault(r["kind"], {})
+        k[r["status"]] = k.get(r["status"], 0) + 1
+    krows = "".join(f"<tr><td class=\"l\"><b>{e(FN_KIND.get(k, k))}</b></td>"
+                    + "".join(f"<td>{v.get(st, 0):,}</td>" for st in ("passed", "failed", "warning", "info", "skipped"))
+                    + "</tr>" for k, v in kinds.items())
+
+    def ev_html(r):
+        out = []
+        for ev in r.get("evidence") or []:
+            rq, rs = ev.get("request", {}), ev.get("response", {})
+            out.append(f"<div class=\"fev\"><code>{e(rq.get('method', ''))} {e(rq.get('url', ''))}</code>"
+                       + (f"<br><code>→ HTTP {rs['status']}</code>" if rs.get("status") is not None else f"<br><code>→ {e(str(rs.get('error', '')))}</code>")
+                       + (f"<pre>{e(rs['body'][:1200])}</pre>" if rs.get("body") else "") + "</div>")
+        return "".join(out)
+
+    def table(rows, with_ev):
+        if not rows:
+            return ""
+        body = "".join(
+            f"<tr class=\"f-{r['status']}\"><td class=\"l\"><span class=\"fst {r['status']}\">{FN_WORD.get(r['status'], r['status'])}</span></td>"
+            f"<td class=\"l\">{e(r['title'])}<div class=\"fmeta\">{e(r['endpoint'])}"
+            + "".join(f" <span class=\"freq\">{e(q)}</span>" for q in r.get("requirements") or [])
+            + f" <span class=\"flevel\">{e(r.get('level', '').upper())}</span></div>"
+            + (f"<div class=\"note\">{e(r['why'])}</div>" if r.get("why") and with_ev else "")
+            + (ev_html(r) if with_ev else "")
+            + f"</td><td class=\"l\">{e(FN_KIND.get(r['kind'], r['kind']))}</td><td class=\"l\">{e(r.get('expected') or '–')}</td>"
+            f"<td class=\"l\">{e(r.get('actual') or '–')}</td></tr>" for r in rows)
+        return ("<div class=\"scroll\"><table class=\"bench ftable\"><thead><tr><th class=\"l\">Result</th><th class=\"l\">Test case</th>"
+                "<th class=\"l\">Kind</th><th class=\"l\">Expected</th><th class=\"l\">Got</th></tr></thead>"
+                f"<tbody>{body}</tbody></table></div>")
+    problems = [r for r in res if r["status"] in ("failed", "error", "warning")]
+    problems.sort(key=lambda r: ["failed", "error", "warning"].index(r["status"]))
+    others = [r for r in res if r["status"] in ("info", "skipped")]
+    passed = [r for r in res if r["status"] == "passed"]
+    specs = "".join(f"<li>{e(sp.get('title', a))} {e(sp.get('release', ''))} <span class=\"note\">({e(sp.get('file', ''))})</span></li>"
+                    for a, sp in (fr.get("specs") or {}).items())
+    return (f"<h2 id=\"functional\">Functional conformance</h2><p class=\"note\">{e(FN_NOTE)}</p>"
+            f"<p class=\"note\">UK Open Banking v{e(str(fr.get('obie_version') or '3.1'))} · {len(res):,} test cases · "
+            f"{fr.get('calls', 0):,} calls</p>" + (f"<ul class=\"note\">{specs}</ul>" if specs else "")
+            + "<div class=\"scroll\"><table class=\"bench\"><thead><tr><th class=\"l\">Kind</th><th>Passed</th><th>Failed</th>"
+              f"<th>Warnings</th><th>Info</th><th>Skipped</th></tr></thead><tbody>{krows}</tbody></table></div>"
+            + (f"<h3>Failed cases and warnings ({len(problems)})</h3><p class=\"note\">Each with the request sent and the "
+               f"response received.</p>{table(problems, True)}" if problems else "<p>No failed cases and no warnings.</p>")
+            + (f"<h3>Informational and skipped ({len(others)})</h3>{table(others, False)}" if others else "")
+            + (f"<h3>Passed ({len(passed)})</h3>{table(passed, False)}" if passed else ""))
+
+
+def functional_md(ctx):
+    fr = ctx.get("functional") or {}
+    res = fr.get("results") or []
+    lines = ["## Functional conformance", "", FN_NOTE, "",
+             f"UK Open Banking v{fr.get('obie_version') or '3.1'} · {len(res)} test cases", ""]
+    lines += ["| Result | Test case | Requirement | Expected | Got |", "|---|---|---|---|---|"]
+    order = ["failed", "error", "warning", "info", "skipped", "passed"]
+    for r in sorted(res, key=lambda r: order.index(r["status"]) if r["status"] in order else 9):
+        lines.append(f"| {FN_WORD.get(r['status'], r['status'])} | {r['title']} | {', '.join(r.get('requirements') or []) or '–'} "
+                     f"({(r.get('level') or '').upper()}) | {(r.get('expected') or '–').replace('|', '/')} | {(r.get('actual') or '–').replace('|', '/')} |")
+    return lines + [""]
+
+
 def build_html(ctx):
     e = html.escape
     a = ctx["args"]
@@ -1031,8 +1128,11 @@ def build_html(ctx):
                      "is passed only when every included test passes.</p><div class=\"scroll\"><table class=\"bench\">"
                      "<thead><tr><th class=\"l\">Test</th><th>Result</th><th class=\"l\">Summary</th></tr></thead>"
                      f"<tbody>{srows}</tbody></table></div>")
+    if "functional" in ctx["suites"]:
+        parts.append(functional_html(ctx))
     if "performance" not in ctx["suites"]:
-        parts.append(schema_html(ctx, 1))
+        if "schema" in ctx["suites"]:
+            parts.append(schema_html(ctx, 1))
         parts.append(f"<footer>Generated {e(fmt_time(datetime.now(timezone.utc).timestamp()))} from "
                      f"{e(os.path.basename(ctx['prefix']))}_*</footer></main>{PDF_JS}</body></html>")
         return "".join(parts)
@@ -1118,7 +1218,7 @@ def build_md(ctx):
     lines = [f"# {ctx['title']}", "", f"**{ctx['verdict'][0]}.** {ctx['verdict'][1]}", ""]
     vl = verdict_lines(ctx)
     if vl:
-        anchors = {"schema": "schema-conformance", "benchmarks": "benchmarks"}
+        anchors = {"schema": "schema-conformance", "benchmarks": "benchmarks", "functional": "functional-conformance"}
         lines += [(f"- ❌ **{x['label']}** · {x['text']}" if x["kind"] == "fail" else
                    f"- ➖ Not assessed · **{x['label']}**: {x['text']}")
                   + (f" ([{x['link'][0].rstrip(' ›')}](#{anchors[x['link'][1]]}))" if x["link"] else "")
@@ -1142,6 +1242,8 @@ def build_md(ctx):
             lines += [f"  - {i['title']} at `{i['where'] or '-'}`: {i['message'].splitlines()[0]} ({i['count']:,}×)"
                       for i in x["issues"]]
         lines += [""]
+    if "functional" in ctx["suites"]:
+        lines += functional_md(ctx)
     if "performance" not in ctx["suites"]:
         return "\n".join(lines) + "\n"
     lines += ["## Benchmarks", "", BENCH_NOTE, "", "| Requirement | Benchmark | This run | Result |", "|---|---|---|---|"]
@@ -1275,12 +1377,19 @@ def main():
     if schema and "schema" not in suites:
         suites.append("schema")
     schema_assess = attest_schema.assess(schema)
+    functional = attest_functional.load_result(args.prefix)
+    if functional and "functional" not in suites:
+        suites.insert(0, "functional")
+    if not functional and "functional" in suites:
+        functional = {"results": []}
+    fn_assess = attest_functional.assess(functional)
     perf_verdict = verdict_text(assess, total, hist, bp, args)
     if suites == ["performance"]:
         verdict = perf_verdict
         title = args.title or "Open Banking API Stress Test"
     else:
-        statuses = [perf_verdict[0].lower() if s == "performance" else schema_assess["status"] for s in suites]
+        statuses = [perf_verdict[0].lower() if s == "performance" else fn_assess["status"] if s == "functional"
+                    else schema_assess["status"] for s in suites]
         n_fail = sum(1 for s in statuses if s == "failed")
         names = [SUITE_TITLES[s] for s in suites]
         if n_fail:
@@ -1296,11 +1405,16 @@ def main():
     ctx = {
         "args": args, "prefix": args.prefix, "title": title,
         "suites": suites, "schema": schema, "schema_assess": schema_assess, "perf_verdict": perf_verdict,
+        "functional": functional, "fn_assess": fn_assess,
         "subtitle": (" · ".join(x for x in (run_ctx.get("tenant"), run_ctx.get("profile")) if x) if run_ctx else
                      " – ".join(x for x in (args.env, args.target) if x) or "Locust run"),
         "run_ctx": run_ctx, "target": target, "bp": bp,
         "verdict": verdict, "checks": assess["checks"],
-        "facts": facts, "notes": assess["findings"] + ([f"Performance started to degrade at about {bp['users']:,.0f} concurrent users."] if bp else []),
+        "facts": facts if any(x in suites for x in ("performance", "schema")) or not functional or not functional.get("results")
+                 else [("Started", fmt_time(functional.get("started") or 0)),
+                       ("Duration", fmt_duration((functional.get("ended") or 0) - (functional.get("started") or 0))),
+                       ("Test cases", f"{len(functional['results']):,}"), ("Calls to Ozone Connect", f"{functional.get('calls', 0):,}"),
+                       ("UK Open Banking version", f"v{functional.get('obie_version') or '3.1'}")], "notes": assess["findings"] + ([f"Performance started to degrade at about {bp['users']:,.0f} concurrent users."] if bp else []),
         "endpoints": endpoints, "failures": failures, "charts": charts, "error_types": error_types,
         "callout": callout, "callout_text": callout_text, "split": split,
         "run_notes": [m for _, m in ((tl or {}).get("notices") or [])],

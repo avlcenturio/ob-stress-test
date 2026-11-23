@@ -21,6 +21,7 @@ from datetime import datetime
 
 from locust import HttpUser, between, constant_throughput, events
 
+import attest_functional
 import attest_integration
 import attest_schema
 import ob_brand
@@ -88,8 +89,15 @@ def add_pages(environment, **_):
                 if k not in ("user_count", "spawn_rate", "run_time", "host", "ob_user_tps")]
         form += [("user_count", str(int(float(p.get("users") or 1)))), ("spawn_rate", str(p.get("spawn_rate") or 1)),
                  ("host", run_cfg.get("rs_host", "")), ("ob_user_tps", str(p.get("user_tps") or ""))]
+        run["deferred_run_time"] = None
         if (p.get("run_time") or "").strip():
-            form.append(("run_time", p["run_time"].strip()))
+            if p.get("suite_functional") == "Yes" and run_cfg.get("mode") == "Integration":
+                try:   # functional cases run first: the load's run time starts after them
+                    run["deferred_run_time"] = core.run_time_seconds(p["run_time"])
+                except ValueError:
+                    pass
+            else:
+                form.append(("run_time", p["run_time"].strip()))
         request.form = ImmutableMultiDict(form)   # what Locust's start handler reads
         return None
 
@@ -256,6 +264,14 @@ def configure_integration(environment, c, t):
     if "schema" in c.suites:
         mode = "every" if (t.get("schema_mode") or "").startswith("Every") else "sampled"
         c.schema = attest_schema.SchemaRecorder(attest_integration.schema_checker(t, c.areas), mode, c.areas)
+    c.functional = None
+    if t.get("suite_functional") == "Yes":
+        c.suites.insert(0, "functional")
+        eps = [k for a in c.areas for k in c.eps.get(a, ()) if k.startswith("oc-")]
+        c.functional = attest_functional.FunctionalRun(t, c.areas, eps, {
+            "negative": t.get("func_negative", "Yes") == "Yes", "business": t.get("func_business", "Yes") == "Yes",
+            "optional": t.get("func_optional", "Yes") == "Yes"})
+    c.load = any(x in c.suites for x in ("performance", "schema"))
     tps_raw = (getattr(o, "ob_user_tps", "") or "").strip() or t.get("user_tps") or "0"
     c.ready = True
     return c, float(tps_raw)
@@ -364,6 +380,13 @@ class OpenBankingUser(HttpUser):
         self.client.base_url = cfg.host
         self.client.cert, self.client.verify = cfg.cert, cfg.verify
         self.role = next_role()
+        done = getattr(cfg, "func_done", None)
+        if done is not None:
+            done.wait()                     # functional cases first, then the load
+        if getattr(cfg, "integration", None) is not None and not getattr(cfg, "load", True):
+            self.disabled = True            # functional conformance only: no load
+            self.tasks = [lambda u: None]
+            return
         if getattr(cfg, "integration", None) is not None:
             self.tasks = cfg.integration.tasks(self.role, cfg.eps[self.role], cfg.weights.get(self.role))
             if not self.tasks:
@@ -660,6 +683,7 @@ import subprocess
 import sys
 
 import gevent
+import gevent.event
 from flask import Response, send_file
 from locust.runners import WorkerRunner
 from locust.stats import PERCENTILES_TO_REPORT, StatsCSV
@@ -833,6 +857,8 @@ def _snapshot(environment):
     _write_timeline(prefix)
     if cfg.ready and getattr(cfg, "schema", None) is not None:
         cfg.schema.save(prefix)
+    if cfg.ready and getattr(cfg, "functional", None) is not None:
+        cfg.functional.save(prefix)
     with open(f"{prefix}_suites.json", "w") as fh:
         json.dump({"suites": getattr(cfg, "suites", ["performance"]) if cfg.ready else ["performance"]}, fh)
     return prefix
@@ -918,7 +944,10 @@ def add_run_status(environment, **_):
         cur95 = tot.get_current_response_time_percentile(0.95) if tot.use_response_times_cache else None
         return {
             "ok": True, "state": r.state if r else "missing", "run_id": rid, "record": record,
-            "started": run.get("started"), "run_time": getattr(environment.parsed_options, "run_time", None) or None,
+            "started": run.get("started"),
+            "run_time": getattr(environment.parsed_options, "run_time", None) or run.get("deferred_run_time") or None,
+            "load_started": run.get("load_started"),
+            "functional": _functional_status(),
             "now": time.time(),
             "profile": ({"id": cfg.tid, "name": cfg.t.get("profile_name") or cfg.t.get("name"),
                          "tenant": cfg.t.get("tenant_name"), "mode": cfg.mode, "areas": cfg.areas,
@@ -942,6 +971,14 @@ def add_run_status(environment, **_):
             "history": [[h[0], h[1], h[4], h[5], h[6] if h[6] != "" else None, h[7] if h[7] != "" else None]
                         for h in run["history"] if h[0] > since][-900:],
         }
+
+    def _functional_status():
+        fr = getattr(cfg, "functional", None) if cfg.ready else None
+        if fr is None:
+            return None
+        keep = ("id", "title", "kind", "area", "endpoint", "requirements", "level", "status", "expected", "actual", "why")
+        return {**fr.summary(), "running": fr.ended is None and fr.started is not None,
+                "results": [{k: r[k] for k in keep if k in r} for r in fr.results]}
 
     @app.route("/ob-run/api/runs")
     def ob_run_recent():
@@ -971,12 +1008,51 @@ def start_run_record(environment, **_):
     if run["sampler"]:
         run["sampler"].kill(block=False)
     run["sampler"] = gevent.spawn(_sample, environment)
+    run["load_started"] = run["started"]
+    cfg.func_done = None
+    if cfg.ready and getattr(cfg, "functional", None) is not None:
+        cfg.func_done = gevent.event.Event()
+        run["functional"] = gevent.spawn(_run_functional, environment)
+
+
+def _run_functional(environment):
+    """Functional conformance first; then start the load's run time, or stop when there is no load."""
+    fr = cfg.functional
+    try:
+        fr.execute()
+    except Exception as e:  # noqa: BLE001
+        log.error("Functional conformance stopped: %s", e)
+    finally:
+        try:
+            if run["dir"]:
+                os.makedirs(run["dir"], exist_ok=True)
+                fr.save(os.path.join(run["dir"], "run"))
+        except OSError as e:
+            log.warning("Could not save the functional results: %s", e)
+        run["load_started"] = time.time()
+        cfg.func_done.set()
+    if fr.stop_flag.is_set():
+        return
+    if not getattr(cfg, "load", True):
+        gevent.sleep(0.5)
+        environment.runner.stop()
+    elif run.get("deferred_run_time"):
+        run["stop_timer"] = gevent.spawn_later(run["deferred_run_time"], environment.runner.stop)
 
 
 @events.test_stop.add_listener
 def finish_run_record(environment, **_):
     if _is_worker(environment) or not run["dir"]:
         return
+    fr = getattr(cfg, "functional", None) if cfg.ready else None
+    if fr is not None:
+        fr.stop_flag.set()
+        if cfg.func_done is not None:
+            cfg.func_done.set()
+    if run.get("stop_timer"):
+        if run["stop_timer"] is not gevent.getcurrent():   # never kill the greenlet that is stopping the run
+            run["stop_timer"].kill(block=False)
+        run["stop_timer"] = None
     if run["sampler"]:
         run["sampler"].kill(block=False)
         run["sampler"] = None

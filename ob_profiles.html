@@ -153,6 +153,9 @@ textarea.tpl{min-height:180px;font-size:12px}
 .ghead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .ghead h4 .gcount{text-transform:none;letter-spacing:0;font-weight:500}
 .loadmain{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))!important}
+.subchecks{margin-top:10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.subcheck{display:flex!important;gap:8px;align-items:flex-start;border:0!important;padding:0!important;font-size:13px;box-shadow:none!important;background:none!important}
+.subcheck small{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -435,12 +438,21 @@ function stepContent(step) {
           : `${t.name} · resource server ${t.rs_host || "(not set)"} · UK OB v${t.version} · supports ${tenantAreas().join(", ") || "nothing yet"}`) : "")];
   }
   if (step.id === "tests") {
-    const suites = META.schema.filter(f => f.step === "tests" && f.kind === "check");
+    const scopeNow = integration() ? "Integration" : "E2E";
+    const suites = META.schema.filter(f => f.step === "tests" && f.kind === "check" && !f.sub);
+    const subs = parent => META.schema.filter(f => f.step === "tests" && f.sub && f.show && f.show[parent.key] === "Yes");
     const opts = fieldsOf("tests", f => f.kind !== "check");
     return [el("section", {class: "card"},
-      el("div", {class: "scope"}, suites.map(f => el("label", {}, el("input", {type: "checkbox", checked: val(f.key) === "Yes",
+      el("div", {class: "scope"}, suites.map(f => {
+        const ok = !f.modes || f.modes.includes(scopeNow), on = ok && val(f.key) === "Yes";
+        return el("label", {style: ok ? "" : "opacity:.55;cursor:default"}, el("input", {type: "checkbox", checked: on, disabled: !ok,
           onchange: e => { P.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
-        el("div", {}, el("b", {}, f.label), el("span", {}, f.hint))))),
+        el("div", {}, el("b", {}, f.label), el("span", {}, f.hint),
+          !ok ? el("span", {style: "display:block;margin-top:4px;color:var(--note)"}, "Integration scope only for now; E2E functional cases come next.") : "",
+          on && subs(f).length ? el("div", {class: "subchecks", onclick: e => e.stopPropagation()}, subs(f).map(x => el("label", {class: "subcheck"},
+            el("input", {type: "checkbox", checked: val(x.key) !== "No", onchange: e => { P.values[x.key] = e.target.checked ? "Yes" : "No"; }}),
+            el("span", {}, el("b", {}, x.label), " ", el("small", {}, x.hint))))) : ""));
+      })),
       opts.length ? el("div", {class: "grid"}, opts.map(fieldNode)) : "")];
   }
   if (step.id === "scope") {
@@ -623,7 +635,8 @@ function testDataSummary() {
 function reviewContent() {
   const u = parseFloat(val("users")) || 0, r = parseFloat(val("user_tps")) || 0;
   const rows = [["Profile", `${val("name")} · tenant profile ${P.tenant ? P.tenant.name : "–"}`, "profile"],
-    ["Tests", [val("suite_performance") !== "No" ? "Performance" : "", val("suite_schema") === "Yes" ? `Schema conformance (${(val("schema_mode") || "Sampled").toLowerCase()})` : ""].filter(Boolean).join(", ") || "–", "tests"],
+    ["Tests", [integration() && val("suite_functional") === "Yes" ? "Functional conformance (" + ["positive", val("func_negative") !== "No" ? "negative" : "", val("func_business") !== "No" ? "business logic" : ""].filter(Boolean).join(", ") + ")" : "",
+      val("suite_performance") !== "No" ? "Performance" : "", val("suite_schema") === "Yes" ? `Schema conformance (${(val("schema_mode") || "Sampled").toLowerCase()})` : ""].filter(Boolean).join(", ") || "–", "tests"],
     ["Scope", areasOn().join(", ") || "–", "scope"],
     ["Load", `${u} users · ramp up ${val("spawn_rate")}/s · ${r} req/s each · ≈ ${Math.round(u * r * 10) / 10} req/s total` +
       (areasOn().length > 1 ? " · mix " + areasOn().map(a => a + " " + val("mix_" + AK[a])).join(" / ") : ""), "load"],

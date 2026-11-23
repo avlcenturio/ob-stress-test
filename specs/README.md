@@ -26,5 +26,6 @@ To update, download the files from the new tag into a new folder and change `SPE
 The Ozone Connect specifications that ship with Ozone release 2026.22.5 for UK OBIE. One correction, marked with a
 comment in the file: the account subtype code list in the AIS specification has a typo upstream (`PrePaidCardSavings`),
 which would make the valid value `Savings` fail; it is split into `PrePaidCard` and `Savings`, as the field's own
-description lists them.
+description lists them. Second correction: the transaction `status` code list has `PNDG` where the description and UK OBIE
+v4.0 say `PDNG`; both are accepted.
 

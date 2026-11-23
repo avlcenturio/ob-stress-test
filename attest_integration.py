@@ -28,7 +28,17 @@ OC_SPECS = {
     "PIS": {"file": "specs/ozone-connect/obie/oc-obie-api-spec-pis-2025.29.0.yaml", "release": "2025.29.0",
             "title": "Ozone Connect · UK OBIE payment initiation"},
 }
-OBIE_URI = {"AIS": "/open-banking/v3.1/aisp", "PIS": "/open-banking/v3.1/pisp"}   # what the TPP called (o3-api-uri)
+def obie_version(t):
+    """The UK Open Banking version the bank implements (tenant profile, Supported APIs): "3.1" or "4.0"."""
+    return "4.0" if str(t.get("version") or "").startswith("4") else "3.1"
+
+
+def obie_uri(t, area):
+    """What the TPP called, as Ozone passes it in o3-api-uri: the version is only visible here."""
+    return f"/open-banking/v{obie_version(t)}/{'aisp' if area == 'AIS' else 'pisp'}"
+
+
+OBIE_URI = {"AIS": "/open-banking/v3.1/aisp", "PIS": "/open-banking/v3.1/pisp"}   # kept for older callers
 
 
 def base_paths(t):
@@ -61,7 +71,7 @@ class OcAuth:
         with open(p, "rb") as fh:
             return fh.read()
 
-    def _jwt(self):
+    def _jwt(self, overrides=None, key=None):
         import jwt
         t, now = self.t, int(time.time())
         alg = t.get("oc_jwt_alg") or "PS256"
@@ -69,12 +79,14 @@ class OcAuth:
                   "sub": t.get("oc_jwt_sub", ""), "aud": t.get("oc_jwt_aud", ""),
                   "exp": now + int(float(t.get("oc_jwt_validity") or 10)), "iat": now, "nbf": now,
                   "jti": str(uuid.uuid4())}
+        claims.update(overrides or {})
         headers = {"typ": "JOSE", "cty": "json"}
         if t.get("oc_jwt_kid"):
             headers["kid"] = t["oc_jwt_kid"]
         if alg == "none":
             return jwt.encode(claims, None, algorithm="none", headers=headers)
-        key = (t.get("oc_jwt_secret") or "").encode() if alg == "HS256" else self._key()
+        if key is None:
+            key = (t.get("oc_jwt_secret") or "").encode() if alg == "HS256" else self._key()
         return jwt.encode(claims, key, algorithm=alg, headers=headers)
 
     def _token_endpoint(self):
@@ -138,6 +150,7 @@ class Runtime:
         self.psu = base64.b64encode(json.dumps(json.loads(run.get("oc_psu") or "{}"), separators=(",", ":"))
                                     .encode()).decode()
         self.ids = {"transactions": {}, "statements": {}, "payments": []}
+        self.version = obie_version(run)
 
     # ---------------------------------------------------------------- headers ----
     def o3_headers(self, method, area, obie_path):
@@ -145,7 +158,7 @@ class Runtime:
         h = {"o3-aspsp-id": t.get("oc_aspsp_id", ""), "o3-provider-id": t.get("oc_aspsp_id", ""),
              "o3-caller-org-id": t.get("oc_org_id", ""), "o3-caller-client-id": t.get("oc_client_id_tpp", ""),
              "o3-caller-software-statement-id": t.get("oc_ss_id", ""),
-             "o3-api-uri": OBIE_URI[area] + obie_path, "o3-api-operation": f"{method} {obie_path.split('?')[0]}",
+             "o3-api-uri": obie_uri(t, area) + obie_path, "o3-api-operation": f"{method} {obie_path.split('?')[0]}",
              "o3-consent-id": t.get("oc_consent_id") or f"attest-{uuid.uuid4().hex[:12]}",
              "o3-caller-interaction-id": iid, "o3-ozone-interaction-id": iid, "o3-psu-identifier": self.psu,
              "operation": f"{method} {obie_path.split('?')[0]}", "Accept": "application/json"}
@@ -176,24 +189,49 @@ class Runtime:
     def account(self):
         return random.choice(self.accounts)
 
-    def payment_body(self):
+    def initiation(self, amount=None):
+        t, v4 = self.t, self.version == "4.0"
+        ini = {"InstructionIdentification": f"ATT{uuid.uuid4().hex[:20]}", "EndToEndIdentification": f"E2E{uuid.uuid4().hex[:20]}",
+               "InstructedAmount": {"Amount": amount or t.get("oc_amount") or "1.00", "Currency": t.get("oc_currency") or "GBP"},
+               "DebtorAccount": {"SchemeName": "UK.OBIE.SortCodeAccountNumber",
+                                 "Identification": t.get("oc_debtor_account") or self.accounts[0]},
+               "CreditorAccount": {"SchemeName": t.get("oc_creditor_scheme") or "UK.OBIE.SortCodeAccountNumber",
+                                   "Identification": t.get("oc_creditor_id") or "",
+                                   "Name": t.get("oc_creditor_name") or "Attestation Payee"}}
+        # v4.0: RemittanceInformation.Unstructured is an array and Reference moved under Structured/Reference
+        ini["RemittanceInformation"] = ({"Unstructured": ["Ozone Attestation"]} if v4
+                                        else {"Reference": "ATTESTATION", "Unstructured": "Ozone Attestation"})
+        return ini
+
+    def risk(self):
+        return {"PaymentContextCode": "TransferToThirdParty" if self.version == "4.0" else "PartyToParty"}
+
+    def tpp(self):
         t = self.t
-        iid = f"ATT{uuid.uuid4().hex[:20]}"
-        initiation = {"InstructionIdentification": iid, "EndToEndIdentification": f"E2E{uuid.uuid4().hex[:20]}",
-                      "InstructedAmount": {"Amount": t.get("oc_amount") or "1.00", "Currency": t.get("oc_currency") or "GBP"},
-                      "DebtorAccount": {"SchemeName": "UK.OBIE.SortCodeAccountNumber",
-                                        "Identification": t.get("oc_debtor_account") or self.accounts[0]},
-                      "CreditorAccount": {"SchemeName": t.get("oc_creditor_scheme") or "UK.OBIE.SortCodeAccountNumber",
-                                          "Identification": t.get("oc_creditor_id") or "",
-                                          "Name": t.get("oc_creditor_name") or "Attestation Payee"},
-                      "RemittanceInformation": {"Reference": "ATTESTATION", "Unstructured": "Ozone Attestation"}}
-        return {"requestUrl": f"https://ozone.invalid{OBIE_URI['PIS']}/domestic-payments", "paymentType": "domestic-payment",
-                "request": {"Data": {"ConsentId": t.get("oc_consent_id") or f"pdc-attest-{uuid.uuid4().hex[:12]}",
-                                     "Initiation": initiation}, "Risk": {"PaymentContextCode": "PartyToParty"}},
+        return {"clientId": t.get("oc_client_id_tpp", ""), "orgId": t.get("oc_org_id", ""),
+                "softwareStatementId": t.get("oc_ss_id", ""), "directoryRecord": ""}
+
+    def payment_body(self, initiation=None, consent_id=None):
+        t = self.t
+        return {"requestUrl": f"https://ozone.invalid{obie_uri(t, 'PIS')}/domestic-payments", "paymentType": "domestic-payment",
+                "request": {"Data": {"ConsentId": consent_id or t.get("oc_consent_id") or f"pdc-attest-{uuid.uuid4().hex[:12]}",
+                                     "Initiation": initiation or self.initiation()}, "Risk": self.risk()},
                 "requestHeaders": {"x-fapi-interaction-id": str(uuid.uuid4()), "x-idempotency-key": uuid.uuid4().hex,
                                    "content-type": "application/json"},
-                "tpp": {"clientId": t.get("oc_client_id_tpp", ""), "orgId": t.get("oc_org_id", ""),
-                        "softwareStatementId": t.get("oc_ss_id", ""), "directoryRecord": ""}}
+                "tpp": self.tpp()}
+
+    def consent_body(self, initiation=None, consent_id=None):
+        """POST /payment-consent/action/validate: the consent as Consent Manager holds it (ConsentGetResponse)."""
+        t, cid = self.t, consent_id or f"pdc-attest-{uuid.uuid4().hex[:12]}"
+        ini = initiation or self.initiation()
+        req = {"Data": {"Initiation": ini}, "Risk": self.risk()}
+        return {"id": cid, "consentType": "domestic-payment-consents", "request": req,
+                "requestHeaders": {"x-fapi-interaction-id": str(uuid.uuid4()), "x-idempotency-key": uuid.uuid4().hex,
+                                   "content-type": "application/json"},
+                "consentBody": {"Data": {"ConsentId": cid, "Status": "AWAU" if self.version == "4.0" else "AwaitingAuthorisation",
+                                         "CreationDateTime": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+                                         "Initiation": ini}, "Risk": self.risk()},
+                "tpp": self.tpp()}
 
     def tasks(self, role, eps, weights):
         """Locust task functions for the ticked Ozone Connect endpoints of one area, by weight."""
@@ -274,10 +312,8 @@ class Runtime:
                       obie_path=f"/domestic-payments/{pid}" + ("/payment-details" if sub else ""))
 
         def consent_validate(user):
-            body = self.payment_body()
             self.call(user, "POST", "PIS", "/payment-consent/action/validate", "POST /payment-consent/action/validate",
-                      body={"consent": {"Data": {"Initiation": body["request"]["Data"]["Initiation"]},
-                                        "Risk": body["request"]["Risk"]}, "tpp": body["tpp"]},
+                      body=self.consent_body(),
                       expect=(200, 201, 204), obie_path="/domestic-payment-consents")
 
         fns = {"oc-accounts": accounts, "oc-account": account, "oc-transactions": transactions,
@@ -318,7 +354,7 @@ def test_connection(t):
                     + (" · client certificate presented" if auth.cert else " · no client certificate")))
     except Exception as e:  # noqa: BLE001
         return [(False, f"Authentication could not be set up: {e}")]
-    rt_headers = {"o3-aspsp-id": t.get("oc_aspsp_id", ""), "o3-api-uri": OBIE_URI["AIS"] + "/accounts",
+    rt_headers = {"o3-aspsp-id": t.get("oc_aspsp_id", ""), "o3-api-uri": obie_uri(t, "AIS") + "/accounts",
                   "o3-api-operation": "GET /accounts", "o3-ozone-interaction-id": str(uuid.uuid4()),
                   "o3-psu-identifier": base64.b64encode(b'{"userId":"connection-test"}').decode(), **h}
     url = (t.get("oc_base_uri") or "").rstrip("/") + base_paths(t)["AIS"] + "/accounts"

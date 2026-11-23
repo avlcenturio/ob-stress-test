@@ -3319,6 +3319,9 @@ components:
             - FUTR
             - INFO
             - PNDG
+            # Ozone Attestation correction: the description (and UK OBIE v4.0, ISO ExternalEntryStatus1Code) says PDNG;
+            # upstream lists only the typo PNDG. Both are accepted here so a correct v4.0 value isn't reported as invalid.
+            - PDNG
         transactionMutability:
           description: "Specifies the Mutability of the Transaction record."
           type: string

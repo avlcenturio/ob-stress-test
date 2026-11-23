@@ -78,6 +78,23 @@ details.blocked>summary{color:var(--note)}
 .latest .lt{flex:1;min-width:200px;color:var(--ink)}
 .latest .la{display:flex;gap:14px;align-items:center}
 /* live */
+.fchip{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 9px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.fchip.ok{background:var(--ok-bg);color:var(--ok)} .fchip.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.fchip.warn{background:var(--note-bg);color:var(--note)}
+.fgroup{gap:2px!important;border:1px solid var(--line);border-radius:9px;padding:2px;background:var(--bg)}
+.fpick{border:0;height:28px;padding:0 10px;border-radius:7px;background:none;font-size:12.5px;color:var(--muted)}
+.fpick:hover{background:var(--chip)} .fpick.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+table.ftable td{vertical-align:top} table.ftable td.fexp,table.ftable td.fgot{font-size:12.5px;max-width:320px}
+table.ftable tr.f-failed td.fgot,table.ftable tr.f-error td.fgot{color:var(--bad)}
+.fmeta{font-size:12px;color:var(--muted);margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-family:ui-monospace,Consolas,monospace}
+.freq{background:var(--chip);border-radius:5px;padding:0 5px;color:var(--ink)} .flevel{text-transform:uppercase;font-size:10.5px;letter-spacing:.04em}
+tr.fdetail td{background:var(--bg)} .fwhy{margin:0 0 8px;color:var(--muted)}
+.fev{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 8px;background:var(--card)}
+.fev pre{margin:6px 0 0;max-height:260px;overflow:auto;font:11.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+.fev summary{cursor:pointer;font-size:12px;color:var(--muted);margin-top:4px}
+.rowtog{border:0;background:none;padding:0;height:auto;cursor:pointer;color:var(--muted);font-size:12px;min-width:14px}
+.rowtog::before{content:"▸";display:inline-block;transition:transform .15s} .rowtog[aria-expanded="true"]::before{transform:rotate(90deg)}
+
 .back{display:inline-block;margin:0 0 6px;color:var(--accent-text);font:600 13px var(--font);text-decoration:none}
 .back:hover{text-decoration:underline}
 .lv-side{min-width:300px}
@@ -271,10 +288,11 @@ function showDash() {
         el("div", {id: "lvTime", style: "font-size:12.5px;color:var(--muted);margin-top:4px"}))),
     el("div", {id: "lvBanner"}),
     el("div", {class: "tiles", id: "lvTiles"}),
-    el("div", {class: "charts"},
+    el("section", {class: "card hidden", id: "fnSec"}),
+    el("div", {class: "charts", id: "perfSec"},
       el("section", {class: "card"}, el("h2", {}, "Throughput", el("small", {}, "requests per second")), el("div", {class: "chart", id: "chRps"})),
       el("section", {class: "card"}, el("h2", {}, "Response time", el("small", {}, "milliseconds, rolling")), el("div", {class: "chart", id: "chRt"}))),
-    el("section", {class: "card", style: "margin-top:18px"}, el("h2", {}, "Endpoints", el("small", {}, "whole run")), el("div", {class: "scroll", id: "lvTable"})),
+    el("section", {class: "card", style: "margin-top:18px", id: "epSec"}, el("h2", {}, "Endpoints", el("small", {}, "whole run")), el("div", {class: "scroll", id: "lvTable"})),
     el("section", {class: "card hidden", id: "lvErrSec"}, el("h2", {}, "Failures", el("small", {}, "most frequent first")), el("div", {class: "scroll", id: "lvErrors"})));
 }
 function dashActions(st, finished, stopping) {
@@ -295,7 +313,7 @@ function renderDash(st) {
   $("#lvTitle").textContent = p.name || "Running";
   const meta = $("#lvMeta"); meta.innerHTML = "";
   meta.append(el("span", {class: "chip"}, p.tenant || ""), el("span", {class: "chip"}, p.mode === "Integration" ? "Integration · Ozone Connect" : "E2E"),
-    ...(p.suites || []).map(s => el("span", {class: "chip"}, s === "schema" ? "Schema conformance" : "Performance")),
+    ...(p.suites || []).map(s => el("span", {class: "chip"}, {schema: "Schema conformance", functional: "Functional conformance"}[s] || "Performance")),
     el("span", {class: "chip"}, (p.areas || []).join(" + ")));
   const stopping = !finished && (st.state === "stopping" || st.state === "cleanup" || (st.state === "stopped" && !st.record));
   const stEl = $("#lvState"), s = (st.record || {}).summary || {};
@@ -311,9 +329,17 @@ function renderDash(st) {
   $("#lvProg").classList.toggle("hidden", finished);
   if (finished) $("#lvTime").textContent = `${UI.when(st.started)} · ran ${fmtDur(st.duration_s)}` + (s.verdict_text ? " · " + s.verdict_text : "");
   else {
-    const el_ = st.started ? st.now - st.started : 0;
-    $("#lvTime").textContent = st.run_time ? `${fmtDur(el_)} of ${fmtDur(st.run_time)} · ends by itself` : `${fmtDur(el_)} · runs until you press Stop`;
-    $("#lvBar").style.width = st.run_time ? Math.min(100, 100 * el_ / st.run_time) + "%" : (stopping ? "100%" : "0");
+    const fnRun = st.functional && st.functional.running;
+    if (fnRun) {
+      const f = st.functional;
+      stEl.lastChild.textContent = "Functional conformance";
+      $("#lvTime").textContent = `Test case ${Math.min(f.done + 1, f.total)} of ${f.total}` + (f.current ? ": " + f.current : "") + ((p.suites || []).length > 1 ? " · the load starts after" : "");
+      $("#lvBar").style.width = Math.min(100, 100 * f.done / Math.max(1, f.total)) + "%";
+    } else {
+      const from = st.load_started || st.started, el_ = from ? st.now - from : 0;
+      $("#lvTime").textContent = st.run_time ? `${fmtDur(el_)} of ${fmtDur(st.run_time)} · ends by itself` : `${fmtDur(el_)} · runs until you press Stop`;
+      $("#lvBar").style.width = st.run_time ? Math.min(100, 100 * el_ / st.run_time) + "%" : (stopping ? "100%" : "0");
+    }
   }
   const b = $("#lvBanner"); b.innerHTML = "";
   if (st.error) b.append(el("div", {class: "banner bad"}, "Settings problem, no requests are being sent: " + st.error));
@@ -327,6 +353,16 @@ function renderDash(st) {
     ["Response time p95", fmtMs(t.p95_ms), "average " + fmtMs(t.avg_ms)]];
   if (st.schema) tiles.push(["Schema conformance", st.schema.validated ? `${fmtNum(st.schema.passed)} / ${fmtNum(st.schema.validated)}` : "–",
     st.schema.failing ? `${st.schema.failing} of ${st.schema.endpoints} endpoints failing` : `${st.schema.endpoints} endpoints, all conform`, st.schema.failing > 0]);
+  const fn = st.functional, load = (p.suites || []).some(x => x === "performance" || x === "schema");
+  if (fn) {
+    const c = fn.counts || {}, bad = (c.failed || 0) + (c.error || 0);
+    tiles.unshift(["Functional conformance", fn.running ? `${fn.done} / ${fn.total}` : bad ? `${bad} failed` : `${c.passed || 0} passed`,
+      fn.running ? "test cases run" : `${bad ? (c.passed || 0) + " passed · " : ""}${c.warning || 0} warnings · of ${fn.total}`, !fn.running && bad > 0]);
+  }
+  if (fn && !load) tiles.splice(1);   // functional only: no load figures
+  $("#perfSec").classList.toggle("hidden", !!fn && !load);
+  $("#epSec").classList.toggle("hidden", !!fn && !load);
+  renderFunctional(fn, finished);
   const tl = $("#lvTiles"); tl.innerHTML = "";
   tiles.forEach(([k, v, sub, bad]) => tl.append(el("div", {class: "tile" + (bad ? " bad" : "")}, el("div", {class: "k"}, k), el("div", {class: "v"}, v), el("div", {class: "s"}, sub))));
   const t0 = series.length ? series[0][0] : 0;
@@ -345,6 +381,57 @@ function renderDash(st) {
   $("#lvErrors").replaceChildren(el("table", {}, el("tr", {}, el("th", {}, "Endpoint"), el("th", {}, "Failure"), el("th", {}, "Count")),
     st.errors.map(e => el("tr", {}, el("td", {class: "mono"}, e.method + " " + e.name), el("td", {class: "mono"}, e.error), el("td", {class: "n"}, fmtNum(e.count))))));
 }
+// ---------------------------------------------------- functional conformance ----
+const FN_KIND = {positive: "Positive", negative: "Negative", business: "Business logic", version: "OBIE version"};
+const FN_STATUS = {failed: ["Failed", "bad"], error: ["Error", "bad"], warning: ["Warning", "warn"], passed: ["Passed", "ok"], info: ["Info", ""], skipped: ["Skipped", ""]};
+let FN_VIEW = {status: "problems", kind: "all"};
+function renderFunctional(fn, finished) {
+  const sec = $("#fnSec");
+  if (!fn) { sec.classList.add("hidden"); return; }
+  sec.classList.remove("hidden");
+  const key = JSON.stringify([fn.done, fn.running, finished, FN_VIEW]);
+  if (sec.dataset.key === key) return;
+  sec.dataset.key = key;
+  const c = fn.counts || {}, res = fn.results || [];
+  const chip = (st, n) => n ? el("span", {class: "fchip " + FN_STATUS[st][1]}, `${n} ${FN_STATUS[st][0].toLowerCase()}`) : "";
+  const pick = (k, v, label) => el("button", {class: "fpick" + (FN_VIEW[k] === v ? " on" : ""), "aria-pressed": String(FN_VIEW[k] === v),
+    onclick: () => { FN_VIEW[k] = v; sec.dataset.key = ""; renderFunctional(fn, finished); }}, label);
+  const rows = res.filter(r => (FN_VIEW.status === "all" || (FN_VIEW.status === "problems" ? ["failed", "error", "warning"].includes(r.status) : r.status === FN_VIEW.status))
+    && (FN_VIEW.kind === "all" || r.kind === FN_VIEW.kind));
+  const kinds = [...new Set(res.map(r => r.kind))];
+  sec.replaceChildren(
+    el("h2", {}, "Functional conformance", el("small", {}, `Ozone Connect · UK OBIE v${fn.version || "3.1"} · ${fn.total} test cases` + (fn.running ? ` · running ${fn.done} / ${fn.total}` : ""))),
+    el("div", {class: "pad", style: "padding-bottom:8px"},
+      el("div", {class: "row", style: "gap:6px;margin-bottom:10px"}, ...["failed", "error", "warning", "passed", "info", "skipped"].map(st => chip(st, c[st]))),
+      el("div", {class: "row", style: "gap:14px;justify-content:space-between"},
+        el("div", {class: "row fgroup", role: "group", "aria-label": "Show"}, pick("status", "problems", "Problems"), pick("status", "all", "All"), pick("status", "passed", "Passed"), pick("status", "info", "Info"), pick("status", "skipped", "Skipped")),
+        el("div", {class: "row fgroup", role: "group", "aria-label": "Kind"}, pick("kind", "all", "All kinds"), ...kinds.map(k => pick("kind", k, FN_KIND[k] || k))))),
+    rows.length ? el("div", {class: "scroll"}, el("table", {class: "ftable"},
+      el("tr", {}, ["Result", "Test case", "Kind", "Expected", "Got"].map(h => el("th", {}, h))),
+      rows.map(r => fnRow(r, finished))))
+      : el("div", {class: "pad", style: "color:var(--muted)"}, fn.running && !res.length ? "Starting…" :
+          FN_VIEW.status === "problems" ? (fn.running ? "No problems so far." : "No problems: every required test case passed.") : "No test cases match."));
+}
+function fnRow(r, finished) {
+  const [label, cls] = FN_STATUS[r.status] || [r.status, ""];
+  const ev = r.evidence && r.evidence.length;
+  const detail = el("tr", {class: "fdetail", hidden: true}, el("td", {colspan: 5}, r.why ? el("p", {class: "fwhy"}, r.why) : "",
+    (r.evidence || []).map(e => el("div", {class: "fev"},
+      el("div", {class: "mono"}, el("b", {}, e.request.method + " "), e.request.url),
+      el("details", {}, el("summary", {}, "Request headers" + (e.request.body ? " and body" : "")),
+        el("pre", {}, Object.entries(e.request.headers || {}).map(([k, v]) => `${k}: ${v}`).join("\n") + (e.request.body ? "\n\n" + e.request.body : ""))),
+      el("div", {class: "mono", style: "margin-top:6px"}, el("b", {}, "→ "), e.response.status != null ? `HTTP ${e.response.status}` + (e.response.ms != null ? ` · ${e.response.ms} ms` : "") : (e.response.error || "")),
+      e.response.body ? el("pre", {}, e.response.body) : ""))));
+  const tog = el("button", {class: "rowtog", type: "button", "aria-expanded": "false", disabled: !(ev || r.why) || null,
+    onclick: () => { detail.hidden = !detail.hidden; tog.setAttribute("aria-expanded", String(!detail.hidden)); }}, "");
+  return [el("tr", {class: "f-" + r.status},
+    el("td", {}, el("span", {class: "fchip " + cls}, label)),
+    el("td", {}, el("div", {class: "row", style: "gap:6px;flex-wrap:nowrap;align-items:flex-start"}, (ev || r.why) ? tog : "",
+      el("div", {}, el("div", {}, r.title), el("div", {class: "fmeta"}, r.endpoint, (r.requirements || []).map(q => el("span", {class: "freq", title: "Ozone Connect specification requirement"}, q)),
+        el("span", {class: "flevel"}, r.level))))),
+    el("td", {}, FN_KIND[r.kind] || r.kind), el("td", {class: "fexp"}, r.expected || "–"), el("td", {class: "fgot"}, r.actual || "–")), detail];
+}
+
 async function openStored(id) {
   const r = await fetch(`/ob-runs/${encodeURIComponent(id)}/dashboard`);
   if (!r.ok) { toast("That run no longer exists.", true); history.replaceState(null, "", "/ob-run"); return showStart(null); }

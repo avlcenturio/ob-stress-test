@@ -218,6 +218,31 @@ and **Data (CSV)**, plus the recent runs of every profile.
 
 Locust's own page is still available at http://localhost:8089/?locust=1 if you need its raw charts.
 
+### Functional conformance (Integration scope)
+
+Tick **Functional conformance** on a test profile's **Tests** step (Integration scope). Before any load, the tool runs
+test cases one at a time against the bank's Ozone Connect, the way the Ozone platform calls it:
+
+- **Positive:** every ticked endpoint answers with its documented success response, validated against the schema.
+- **Negative:** missing or unknown `o3-aspsp-id`, missing `o3-psu-identifier`, missing `accountIds`, no authentication,
+  a JWT signed with another key, expired or for another audience, unknown account / transaction / payment IDs,
+  invalid `fromBookingDateTime` / `toBookingDateTime` / `balanceType`, malformed payment and consent bodies; each must
+  be refused with the right status and an `Error` body.
+- **Business logic:** only the requested accounts come back, one unknown account doesn't stop the others, unknown
+  accounts give an empty list, balance-type / status / credit-debit filters, date windows, paging (no repeats, totals
+  add up), single records match the lists, statement transactions fall inside the statement period, payment ids are
+  unique, a payment reads back with the same id and end-to-end id.
+- **OBIE version:** for UK Open Banking v4.0 tenants (Supported APIs → version), `o3-api-uri` carries
+  `/open-banking/v4.0/…`, payment bodies use the v4.0 format, and responses must use the v4.0 code lists the
+  specification gives per field (account subtype, balance type, transaction status, direct-debit and standing-order
+  status, ISO 20022 payment status).
+
+Cases are generated from the numbered requirements in the vendored Ozone Connect specification (e.g. `ACC-010-020`),
+with their level: a failed **MUST** fails the test, **SHOULD** is a warning, **MAY** is reported only. Options: negative
+cases, business logic and optional requirements can be switched off. The dashboard shows progress and every result
+with the request and response; the report adds a *Functional conformance* section. The load (if included) starts
+after the cases, and its run time counts from then.
+
 ### Navigating the app
 
 Every page has the same header: **Run a test**, **Test profiles** and **Tenant profiles**. Lists show one compact
@@ -483,6 +508,7 @@ All in the working folder (`/data` in Docker), private and ignored by git:
 | `ob_tenants.html`, `ob_profiles.html`, `ob_run.html`, `ob_callback.html` | The pages (Run a test: start, live view, result) |
 | `ob_ui.js`, `ob_ui.css` | Shared page pieces: app header, page header, menus, run history table |
 | `report.py` | The Ozone Attestation report (HTML and Markdown): attestation summary, performance and schema conformance |
+| `attest_functional.py` | Functional conformance: the Integration test-case catalogue and runner |
 | `attest_schema.py` | Schema conformance: validates responses against the official specifications (Schemathesis) |
 | `attest_integration.py` | Integration mode: Ozone Connect authentication, `o3-*` headers, the calls and the connection test |
 | `specs/` | The official UK Open Banking OpenAPI specifications used for schema conformance ([details](specs/README.md)) |

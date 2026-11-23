@@ -335,7 +335,7 @@ SCHEMA = [
     F("test_ais", "capabilities", "check", "AIS", "Yes", "Account information: accounts, balances, transactions…"),
     F("test_pis", "capabilities", "check", "PIS", "No", "Payment initiation: domestic payment consents and payments"),
     F("test_cof", "capabilities", "check", "CoF", "No", "Confirmation of funds for card-based payment instrument issuers"),
-    F("version", "capabilities", "choice", "UK Open Banking standard version", os.getenv("OB_VERSION", "3.1"),
+    F("version", "capabilities", "choice", "UK Open Banking standard version", os.getenv("OB_VERSION", "4.0"),
       "Sets the API paths (/open-banking/v3.1/… or /v4.0/…) and the v4.0 payload formats.", choices=["3.1", "4.0"]),
 
 
@@ -1421,6 +1421,18 @@ PROFILE_SCHEMA = [
       "Responses checked against the API specifications: the official UK Open Banking OpenAPI specifications (E2E) "
       "or the Ozone Connect specifications (Integration). Types, formats, code lists, required fields, status codes, "
       "content types."),
+    F("suite_functional", "tests", "check", "Functional conformance", "No",
+      "Test cases run one at a time before any load: positive cases, negative cases (missing or wrong headers, "
+      "authentication, unknown IDs, invalid parameters) and business logic (only the requested accounts, filters, "
+      "date windows, paging, payment consistency), each tied to a numbered requirement of the Ozone Connect "
+      "specification, plus the UK Open Banking v4.0 code lists. Integration scope.", modes=["Integration"]),
+    F("func_negative", "tests", "check", "Negative cases", "Yes", "Requests the bank must refuse.",
+      show={"suite_functional": "Yes"}, sub=True),
+    F("func_business", "tests", "check", "Business logic", "Yes", "Filters, date windows, paging, consistency.",
+      show={"suite_functional": "Yes"}, sub=True),
+    F("func_optional", "tests", "check", "Optional requirements", "Yes",
+      "Report what the bank does where the specification says it may (never fails the test).",
+      show={"suite_functional": "Yes"}, sub=True),
     F("schema_mode", "tests", "choice", "Responses to validate", "Sampled",
       "Sampled: every response for the first 25 calls of each endpoint, then one in 20 (suits long or heavy runs). "
       "Every response: all of them (best for short conformance runs). Validation happens after each response is "
@@ -1654,8 +1666,10 @@ def list_profiles():
                     "pis_submit_mode": p.get("pis_submit_mode") or "At the start, as fast as possible",
                     "pis_submits": _pis_submits(p, pid) if "PIS" in areas else 0,
                     "stress_factor": p.get("stress_factor", "2"),
-                    "suites": [n for k, n in (("suite_performance", "Performance"), ("suite_schema", "Schema conformance"))
-                               if p.get(k, "Yes" if k == "suite_performance" else "No") == "Yes"],
+                    "suites": [n for k, n in (("suite_functional", "Functional conformance"), ("suite_performance", "Performance"),
+                                              ("suite_schema", "Schema conformance"))
+                               if p.get(k, "Yes" if k == "suite_performance" else "No") == "Yes"
+                               and (k != "suite_functional" or tmode == "Integration")],
                     "issues": issues, "ready": not issues, "fixes": issue_fixes(issues),
                     "tokens": {a: len(tk.get(a.lower(), [])) for a in AREAS},
                     "sources": {a: p.get(a.lower() + "_source", MANUAL) for a in AREAS},
@@ -1779,8 +1793,9 @@ def validate_profile(run):
     areas = [a for a in AREAS if run.get("test_" + a.lower()) == "Yes"]
     if not areas:
         issues.append("No area selected that the tenant profile supports (API scope).")
-    if run.get("suite_performance", "Yes") != "Yes" and run.get("suite_schema") != "Yes":
-        issues.append("No test included (Tests): include Performance, Schema conformance or both.")
+    functional = run.get("suite_functional") == "Yes" and run.get("mode") == "Integration"
+    if run.get("suite_performance", "Yes") != "Yes" and run.get("suite_schema") != "Yes" and not functional:
+        issues.append("No test included (Tests): include Functional conformance, Performance or Schema conformance.")
     if run.get("mode") == "Integration":
         for a in areas:
             if not [k for k in run.get(a.lower() + "_endpoints", "").split(",") if k.startswith("oc-")]:
@@ -2062,7 +2077,11 @@ def summarize_run(d):
         with open(os.path.join(d, "run_stats.csv"), newline="") as fh:
             agg = next((r for r in csv.DictReader(fh) if r.get("Name") == "Aggregated"), None)
         if agg:
-            num = lambda k: float(agg.get(k) or 0)
+            def num(k):
+                try:
+                    return float(agg.get(k) or 0)
+                except ValueError:      # "N/A" when there were no requests
+                    return 0.0
             s.update(requests=int(num("Request Count")), failures=int(num("Failure Count")),
                      avg_ms=round(num("Average Response Time")), p95_ms=round(num("95%")), rps=round(num("Requests/s"), 1))
             s["error_pct"] = round(100 * s["failures"] / s["requests"], 2) if s["requests"] else 0
@@ -2074,6 +2093,15 @@ def summarize_run(d):
                      peak_users=int(max(float(r.get("User Count") or 0) for r in hist)),
                      peak_rps=round(max(float(r.get("Requests/s") or 0) for r in hist), 1))
     except FileNotFoundError:
+        pass
+    try:
+        with open(os.path.join(d, "run_functional.json")) as fh:
+            fr = json.load(fh)
+        s["functional"] = {**(fr.get("counts") or {}), "total": len(fr.get("results") or [])}
+        if fr.get("started") and not s.get("started"):
+            s.update(started=fr["started"], ended=fr.get("ended") or fr["started"],
+                     duration_s=int((fr.get("ended") or fr["started"]) - fr["started"]))
+    except (OSError, ValueError):
         pass
     md = os.path.join(d, "run_summary.md")
     if os.path.exists(md):
@@ -2143,7 +2171,10 @@ def run_dashboard(run_id):
     if isinstance(suites, dict):
         suites = suites.get("suites")
     tl = load("run_timeline.json", {})
-    return {"ok": True, "state": "finished", "run_id": run_id, "record": rec,
+    functional = load("run_functional.json", None)
+    if functional:
+        functional["running"] = False
+    return {"ok": True, "state": "finished", "run_id": run_id, "record": rec, "functional": functional,
             "started": s.get("started"), "ended": s.get("ended"), "duration_s": s.get("duration_s"),
             "profile": {"id": rec.get("profile_id"), "name": rec.get("profile_name") or ctx.get("profile"),
                         "tenant": rec.get("tenant_name") or ctx.get("tenant"), "mode": ctx.get("mode") or "E2E",
