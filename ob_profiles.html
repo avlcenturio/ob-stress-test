@@ -156,6 +156,8 @@ textarea.tpl{min-height:180px;font-size:12px}
 .subchecks{margin-top:10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
 .subcheck{display:flex!important;gap:8px;align-items:flex-start;border:0!important;padding:0!important;font-size:13px;box-shadow:none!important;background:none!important}
 .subcheck small{color:var(--muted)}
+.fneeds{margin-top:10px;border:1px solid color-mix(in srgb,var(--note) 40%,transparent);background:var(--note-bg);border-radius:8px;padding:8px 10px;font-size:13px}
+.fneeds ul{margin:4px 0;padding-left:18px} .fneeds small{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -332,7 +334,7 @@ async function persist() {
   const body = {values: P.values, weights: P.values.weights};
   const j = P.id ? await send("PUT", "/ob-profiles/api/profiles/" + P.id, body) : await send("POST", "/ob-profiles/api/profiles", body);
   if (!P.id) history.replaceState(null, "", location.pathname + location.search + "#" + j.id);
-  Object.assign(P, {id: j.id, values: j.values, tokens: j.tokens, issues: j.issues, fixes: j.fixes || [], tenant: j.tenant});
+  Object.assign(P, {id: j.id, values: j.values, tokens: j.tokens, issues: j.issues, fixes: j.fixes || [], functional_needs: j.functional_needs || [], tenant: j.tenant});
 }
 async function go(stepId) {
   try { if (P.step === "profile" && !val("name").trim()) return toast("Give the profile a name first.", true);
@@ -448,7 +450,11 @@ function stepContent(step) {
         return el("label", {style: ok ? "" : "opacity:.55;cursor:default"}, el("input", {type: "checkbox", checked: on, disabled: !ok,
           onchange: e => { P.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
         el("div", {}, el("b", {}, f.label), el("span", {}, f.hint),
-          !ok ? el("span", {style: "display:block;margin-top:4px;color:var(--note)"}, "Integration scope only for now; E2E functional cases come next.") : "",
+
+          on && f.key === "suite_functional" && !integration() && (P.functional_needs || []).length ? el("div", {class: "fneeds"},
+            el("b", {}, "For the consent-based cases, authorise in advance:"),
+            el("ul", {}, P.functional_needs.map(([a, t]) => el("li", {}, t, " — ", el("a", {href: "#", onclick: ev => { ev.preventDefault(); go(a); }}, a + " tokens ›")))),
+            el("small", {}, "Without them those cases are skipped, with the reason; the rest still run.")) : "",
           on && subs(f).length ? el("div", {class: "subchecks", onclick: e => e.stopPropagation()}, subs(f).map(x => el("label", {class: "subcheck"},
             el("input", {type: "checkbox", checked: val(x.key) !== "No", onchange: e => { P.values[x.key] = e.target.checked ? "Yes" : "No"; }}),
             el("span", {}, el("b", {}, x.label), " ", el("small", {}, x.hint))))) : ""));
@@ -556,14 +562,24 @@ function flowPanel(area) {
   const tickedTypes = [...new Set((val("pis_tests") || "").split(",").filter(Boolean).map(k => k.split(":")[0]))];
   const ptypeSel = area === "PIS" ? el("select", {style: "width:auto"}, (tickedTypes.length ? tickedTypes : ["domestic"]).map(k =>
     el("option", {value: k}, (PT[k] || {}).short || k))) : null;
-  const roleLabel = r => r === "checks" ? "funds checks" : "payment";
+  const ROLE_TXT = {payment: "payment", checks: "funds checks", func: "functional tests", load: "the load",
+    "func-limited": "functional: limited permissions", "func-revoke": "functional: to revoke"};
+  const roleLabel = r => ROLE_TXT[r] || r;
   const typeTag = x => area === "PIS" ? el("small", {style: "display:block;color:var(--muted);font-family:inherit"},
-    ((PT[x.ptype || "domestic"] || {}).short || "") + (x.role ? " · for " + roleLabel(x.role) : "")) : "";
-  const roleSel = area === "PIS" ? el("select", {style: "width:auto", title: "Payment: submitted once as a payment. Funds checks: kept for funds checks, never submitted."},
-    el("option", {value: "payment"}, "for payment"), el("option", {value: "checks"}, "for funds checks")) : null;
+    ((PT[x.ptype || "domestic"] || {}).short || "") + (x.role ? " · for " + roleLabel(x.role) : "") + (x.used ? " · used" : ""))
+    : area === "AIS" && ((x.role && x.role !== "load") || x.used) ? el("small", {style: "display:block;color:var(--muted);font-family:inherit"},
+      (x.role && x.role !== "load" ? "for " + roleLabel(x.role) : "") + (x.used ? " · used" : "")) : "";
+  const funcOn = val("suite_functional") === "Yes";
+  const roleSel = area === "PIS" ? el("select", {style: "width:auto", title: "Payment: submitted once as a payment. Funds checks: kept for funds checks, never submitted. Functional tests: used by the functional conformance cases."},
+    el("option", {value: "payment"}, "for payment"), el("option", {value: "checks"}, "for funds checks"),
+    funcOn ? el("option", {value: "func"}, "for functional tests") : "")
+    : area === "AIS" && funcOn ? el("select", {style: "width:auto", title: "Functional conformance needs one consent with limited permissions and one to revoke."},
+      el("option", {value: "load"}, "for the load"), el("option", {value: "func-limited"}, "functional: limited permissions"),
+      el("option", {value: "func-revoke"}, "functional: to revoke")) : null;
   const rowRole = x => el("select", {style: "width:auto;height:32px", onchange: e => setRole(x.consent_id, e.target.value)},
     el("option", {value: "payment", selected: (x.role || "payment") === "payment"}, "Payment"),
-    el("option", {value: "checks", selected: x.role === "checks"}, "Funds checks"));
+    el("option", {value: "checks", selected: x.role === "checks"}, "Funds checks"),
+    funcOn || x.role === "func" ? el("option", {value: "func", selected: x.role === "func"}, "Functional tests") : "");
   const t = P.tokens || {pending: [], AIS: [], PIS: [], CoF: []};
   const pend = t.pending.filter(p => p.area === area), ready = t[area] || [];
   const kind = {AIS: "account access", PIS: "payment", CoF: "funds confirmation"}[area];
@@ -592,8 +608,12 @@ function flowPanel(area) {
             el("button", {onclick: () => removeToken("pending", p.consent_id)}, "Remove")))),
         pasteOpen[p.consent_id] ? pasteRow(p) : ""]),
       ready.map(x => el("tr", {}, el("td", {class: "mono"}, x.consent_id, typeTag(x)), el("td", {}, area === "PIS"
-          ? el("div", {class: "row", style: "gap:8px"}, el("span", {style: "color:var(--ok)"}, "Ready"), rowRole(x))
-          : el("span", {style: "color:var(--ok)"}, "Ready")),
+          ? el("div", {class: "row", style: "gap:8px"}, el("span", {style: "color:var(--ok)"}, x.used ? "Used" : "Ready"), rowRole(x))
+          : area === "AIS" && (funcOn || (x.role && x.role !== "load"))
+            ? el("div", {class: "row", style: "gap:8px"}, el("span", {style: "color:var(--ok)"}, x.used ? "Used" : "Ready"),
+                el("select", {style: "width:auto;height:32px", onchange: e => setRole(x.consent_id, e.target.value)},
+                  ["load", "func-limited", "func-revoke"].map(r => el("option", {value: r, selected: (x.role || "load") === r}, r === "load" ? "For the load" : roleLabel(r)[0].toUpperCase() + roleLabel(r).slice(1)))))
+            : el("span", {style: "color:var(--ok)"}, "Ready")),
         el("td", {}, x.expires_in <= 0 ? (x.refresh ? "Expired · renews on next use" : "Expired · authorise a new consent") : fmtExpiry(x.expires_in) + (x.refresh ? " · renews automatically" : "")),
         el("td", {}, el("button", {onclick: () => removeToken(area, x.consent_id)}, "Remove")))))),
     pend.length && auto ? el("p", {style: "margin:8px 0 0;color:var(--muted);font-size:12px"},
@@ -635,7 +655,7 @@ function testDataSummary() {
 function reviewContent() {
   const u = parseFloat(val("users")) || 0, r = parseFloat(val("user_tps")) || 0;
   const rows = [["Profile", `${val("name")} · tenant profile ${P.tenant ? P.tenant.name : "–"}`, "profile"],
-    ["Tests", [integration() && val("suite_functional") === "Yes" ? "Functional conformance (" + ["positive", val("func_negative") !== "No" ? "negative" : "", val("func_business") !== "No" ? "business logic" : ""].filter(Boolean).join(", ") + ")" : "",
+    ["Tests", [val("suite_functional") === "Yes" ? "Functional conformance (" + ["positive", val("func_negative") !== "No" ? "negative" : "", val("func_business") !== "No" ? "business logic" : ""].filter(Boolean).join(", ") + ")" : "",
       val("suite_performance") !== "No" ? "Performance" : "", val("suite_schema") === "Yes" ? `Schema conformance (${(val("schema_mode") || "Sampled").toLowerCase()})` : ""].filter(Boolean).join(", ") || "–", "tests"],
     ["Scope", areasOn().join(", ") || "–", "scope"],
     ["Load", `${u} users · ramp up ${val("spawn_rate")}/s · ${r} req/s each · ≈ ${Math.round(u * r * 10) / 10} req/s total` +

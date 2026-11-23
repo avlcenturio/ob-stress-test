@@ -1106,9 +1106,11 @@ def _pay_unknown(sub):
 class FunctionalRun:
     """Runs the catalogue one case at a time; the dashboard reads progress while it runs."""
 
-    def __init__(self, run, areas, endpoints, options):
-        self.ctx = Ctx(run, areas, endpoints, options)
-        self.cases = catalogue(self.ctx)
+    scope, standard = "Integration", "Ozone Connect (UK OBIE)"
+
+    def __init__(self, run, areas, endpoints, options, ctx=None, cases=None):
+        self.ctx = ctx or Ctx(run, areas, endpoints, options)
+        self.cases = cases if cases is not None else catalogue(self.ctx)
         self.results, self.current, self.started, self.ended = [], None, None, None
         self.stop_flag = threading.Event()
         self.version = self.ctx.version
@@ -1134,6 +1136,10 @@ class FunctionalRun:
                                  "evidence": [c.evidence() for c in o.calls] if status in ("failed", "warning", "error", "info") else
                                              [c.evidence() for c in o.calls[:1]]})
         self.current, self.ended = None, time.time()
+        try:
+            self.after()
+        except Exception:  # noqa: BLE001
+            pass
 
     def summary(self):
         counts = {s: 0 for s in STATUS_ORDER}
@@ -1144,12 +1150,19 @@ class FunctionalRun:
             k = by_kind.setdefault(r["kind"], {s: 0 for s in STATUS_ORDER})
             k[r["status"]] += 1
         return {"total": len(self.cases), "done": len(self.results), "current": self.current, "counts": counts,
-                "by_kind": by_kind, "version": self.version, "calls": self.ctx.calls}
+                "by_kind": by_kind, "version": self.version, "calls": self.ctx.calls, "scope": self.scope,
+                "standard": self.standard}
 
     def result(self):
-        return {"suite": "functional", "scope": "Integration", "standard": "Ozone Connect (UK OBIE)",
-                "obie_version": self.version, "specs": {a: ai.OC_SPECS[a] for a in self.ctx.areas if a in ai.OC_SPECS},
+        return {"suite": "functional", "scope": self.scope, "standard": self.standard,
+                "obie_version": self.version, "specs": self.specs(),
                 "started": self.started, "ended": self.ended, **self.summary(), "results": self.results}
+
+    def specs(self):
+        return {a: ai.OC_SPECS[a] for a in self.ctx.areas if a in ai.OC_SPECS}
+
+    def after(self):
+        """Called once the cases have run (E2E: marks single-use consents as used)."""
 
     def save(self, prefix):
         with open(f"{prefix}_functional.json", "w") as fh:

@@ -1425,7 +1425,8 @@ PROFILE_SCHEMA = [
       "Test cases run one at a time before any load: positive cases, negative cases (missing or wrong headers, "
       "authentication, unknown IDs, invalid parameters) and business logic (only the requested accounts, filters, "
       "date windows, paging, payment consistency), each tied to a numbered requirement of the Ozone Connect "
-      "specification, plus the UK Open Banking v4.0 code lists. Integration scope.", modes=["Integration"]),
+      "specification, plus the UK Open Banking v4.0 code lists (Integration); consents, permissions, consent "
+      "lifecycle, idempotency and payments against the UK Open Banking specification (E2E)."),
     F("func_negative", "tests", "check", "Negative cases", "Yes", "Requests the bank must refuse.",
       show={"suite_functional": "Yes"}, sub=True),
     F("func_business", "tests", "check", "Business logic", "Yes", "Filters, date windows, paging, consistency.",
@@ -1668,8 +1669,7 @@ def list_profiles():
                     "stress_factor": p.get("stress_factor", "2"),
                     "suites": [n for k, n in (("suite_functional", "Functional conformance"), ("suite_performance", "Performance"),
                                               ("suite_schema", "Schema conformance"))
-                               if p.get(k, "Yes" if k == "suite_performance" else "No") == "Yes"
-                               and (k != "suite_functional" or tmode == "Integration")],
+                               if p.get(k, "Yes" if k == "suite_performance" else "No") == "Yes"],
                     "issues": issues, "ready": not issues, "fixes": issue_fixes(issues),
                     "tokens": {a: len(tk.get(a.lower(), [])) for a in AREAS},
                     "sources": {a: p.get(a.lower() + "_source", MANUAL) for a in AREAS},
@@ -1793,7 +1793,7 @@ def validate_profile(run):
     areas = [a for a in AREAS if run.get("test_" + a.lower()) == "Yes"]
     if not areas:
         issues.append("No area selected that the tenant profile supports (API scope).")
-    functional = run.get("suite_functional") == "Yes" and run.get("mode") == "Integration"
+    functional = run.get("suite_functional") == "Yes"
     if run.get("suite_performance", "Yes") != "Yes" and run.get("suite_schema") != "Yes" and not functional:
         issues.append("No test included (Tests): include Functional conformance, Performance or Schema conformance.")
     if run.get("mode") == "Integration":
@@ -1811,6 +1811,8 @@ def validate_profile(run):
     for a in areas:
         if not run.get(a.lower() + "_endpoints"):
             issues.append(f"{a}: no APIs ticked.")
+    if functional and run.get("suite_performance", "Yes") != "Yes" and run.get("suite_schema") != "Yes":
+        return issues   # functional conformance only: cases without the consents they need are skipped, with the reason
     toks = load_tokens().get(run["_id"], {})
     if "AIS" in areas:
         if run.get("ais_source") == MANUAL and not (run.get("aisp_token") or run.get("aisp_more_tokens")):
@@ -1916,7 +1918,10 @@ def tenant_tokens(pid):  # kept name: tokens now belong to a test profile
     return {"ais": t.get("ais", []), "pis": t.get("pis", []), "cof": t.get("cof", []), "pending": t.get("pending", {})}
 
 
-PIS_ROLES = ("payment", "checks")   # submitted once as a payment / kept for funds checks (never submitted)
+PIS_ROLES = ("payment", "checks", "func")   # submitted once as a payment / kept for funds checks / functional tests
+AIS_ROLES = ("load", "func-limited", "func-revoke")   # the load / functional: limited permissions / functional: revoked
+FUNC_ROLES = ("func", "func-limited", "func-revoke")
+LIMITED_PERMISSIONS = ["ReadAccountsBasic"]
 
 
 def create_consents(pid, area, count, ptype=None, role="payment"):
@@ -1939,6 +1944,8 @@ def create_consents(pid, area, count, ptype=None, role="payment"):
             body, file = payment_consent_body_for(run, ptype)
         else:
             body = body_fn(run)
+            if area == "AIS" and role == "func-limited":   # functional: a consent without balances or transactions
+                body["Data"]["Permissions"] = list(LIMITED_PERMISSIONS)
         data = body_bytes(body)
         extra = {"Content-Type": "application/json", "x-idempotency-key": uuid.uuid4().hex}
         if sign and (sig := jws_signature(run, data)):
@@ -1962,6 +1969,8 @@ def create_consents(pid, area, count, ptype=None, role="payment"):
         if area == "PIS":   # kept so the payment can be submitted without reading the consent back
             extra_info = {"ptype": ptype, "role": role if role in PIS_ROLES else "payment",
                           "initiation": body["Data"].get("Initiation"), "risk": body.get("Risk", {})}
+        elif area == "AIS" and role in AIS_ROLES and role != "load":
+            extra_info = {"role": role, "permissions": body["Data"]["Permissions"]}
         update_tokens(lambda s: _tok(s, pid)["pending"].__setitem__(state, {
             "area": area, "consent_id": consent_id, "nonce": nonce, "created": time.time(), "url": link,
             **extra_info}))
@@ -2014,10 +2023,10 @@ def complete_authorisation(redirected_url, state_hint=None):
 
 def token_overview(pid):
     t, now = tenant_tokens(pid), time.time()
-    view = lambda e: {"consent_id": e["consent_id"], "expires_in": int(e.get("expires_at", 0) - now),
-                      "refresh": bool(e.get("refresh_token")), "ptype": e.get("ptype", "domestic"),
-                      "role": e.get("role", "payment")}
-    return {"AIS": [view(e) for e in t["ais"]], "PIS": [view(e) for e in t["pis"]], "CoF": [view(e) for e in t["cof"]],
+    view = lambda e, d="payment": {"consent_id": e["consent_id"], "expires_in": int(e.get("expires_at", 0) - now),
+                                   "refresh": bool(e.get("refresh_token")), "ptype": e.get("ptype", "domestic"),
+                                   "role": e.get("role", d), "used": bool(e.get("used"))}
+    return {"AIS": [view(e, "load") for e in t["ais"]], "PIS": [view(e) for e in t["pis"]], "CoF": [view(e, "load") for e in t["cof"]],
             "pending": [{"state": k, "area": v.get("area") or KIND.get(v.get("kind", "ais"), "AIS"),
                          "consent_id": v["consent_id"], "url": v["url"], "ptype": v.get("ptype", ""),
                          "role": v.get("role", "")}
@@ -2025,10 +2034,10 @@ def token_overview(pid):
 
 
 def set_consent_role(pid, consent_id, role):
-    if role not in PIS_ROLES:
+    if role not in PIS_ROLES and role not in AIS_ROLES:
         raise ValueError("Unknown purpose")
     def put(s):
-        for e in _tok(s, pid)["pis"]:
+        for e in _tok(s, pid)["pis" if role in PIS_ROLES else "ais"]:
             if e["consent_id"] == consent_id:
                 e["role"] = role
     update_tokens(put)

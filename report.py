@@ -1017,6 +1017,12 @@ FN_NOTE = ("Test cases run one at a time against the bank's Ozone Connect, the w
            "and to the UK Open Banking code lists of the version under test. A failed MUST requirement fails the test; a "
            "failed SHOULD is a warning; MAY requirements are reported for information only. Positive cases are also "
            "validated against the specification's response schemas.")
+FN_NOTE_E2E = ("Test cases run one at a time as a TPP, through the platform, before any load: consents (creation, "
+               "read-back, deletion, invalid requests), tokens, permissions, which accounts are visible, date windows and "
+               "paging, idempotency, request signing and the payment lifecycle (authorised, submitted, consumed, no second "
+               "payment). Positive responses are validated against the UK Open Banking OpenAPI specification of the "
+               "version under test. A failed MUST fails the test; a failed SHOULD is a warning; MAY is reported only. "
+               "Cases that need a consent authorised in advance are skipped, with the reason, when it isn't there.")
 FN_KIND = {"positive": "Positive", "negative": "Negative", "business": "Business logic", "version": "OBIE version"}
 FN_WORD = {"failed": "Failed", "error": "Error", "warning": "Warning", "passed": "Passed", "info": "Info", "skipped": "Skipped"}
 
@@ -1064,7 +1070,8 @@ def functional_html(ctx):
     passed = [r for r in res if r["status"] == "passed"]
     specs = "".join(f"<li>{e(sp.get('title', a))} {e(sp.get('release', ''))} <span class=\"note\">({e(sp.get('file', ''))})</span></li>"
                     for a, sp in (fr.get("specs") or {}).items())
-    return (f"<h2 id=\"functional\">Functional conformance</h2><p class=\"note\">{e(FN_NOTE)}</p>"
+    note = FN_NOTE_E2E if fr.get("scope") == "E2E" else FN_NOTE
+    return (f"<h2 id=\"functional\">Functional conformance</h2><p class=\"note\">{e(note)}</p>"
             f"<p class=\"note\">UK Open Banking v{e(str(fr.get('obie_version') or '3.1'))} · {len(res):,} test cases · "
             f"{fr.get('calls', 0):,} calls</p>" + (f"<ul class=\"note\">{specs}</ul>" if specs else "")
             + "<div class=\"scroll\"><table class=\"bench\"><thead><tr><th class=\"l\">Kind</th><th>Passed</th><th>Failed</th>"
@@ -1078,7 +1085,7 @@ def functional_html(ctx):
 def functional_md(ctx):
     fr = ctx.get("functional") or {}
     res = fr.get("results") or []
-    lines = ["## Functional conformance", "", FN_NOTE, "",
+    lines = ["## Functional conformance", "", FN_NOTE_E2E if fr.get("scope") == "E2E" else FN_NOTE, "",
              f"UK Open Banking v{fr.get('obie_version') or '3.1'} · {len(res)} test cases", ""]
     lines += ["| Result | Test case | Requirement | Expected | Got |", "|---|---|---|---|---|"]
     order = ["failed", "error", "warning", "info", "skipped", "passed"]
@@ -1413,7 +1420,7 @@ def main():
         "facts": facts if any(x in suites for x in ("performance", "schema")) or not functional or not functional.get("results")
                  else [("Started", fmt_time(functional.get("started") or 0)),
                        ("Duration", fmt_duration((functional.get("ended") or 0) - (functional.get("started") or 0))),
-                       ("Test cases", f"{len(functional['results']):,}"), ("Calls to Ozone Connect", f"{functional.get('calls', 0):,}"),
+                       ("Test cases", f"{len(functional['results']):,}"), ("API calls" if functional.get("scope") == "E2E" else "Calls to Ozone Connect", f"{functional.get('calls', 0):,}"),
                        ("UK Open Banking version", f"v{functional.get('obie_version') or '3.1'}")], "notes": assess["findings"] + ([f"Performance started to degrade at about {bp['users']:,.0f} concurrent users."] if bp else []),
         "endpoints": endpoints, "failures": failures, "charts": charts, "error_types": error_types,
         "callout": callout, "callout_text": callout_text, "split": split,

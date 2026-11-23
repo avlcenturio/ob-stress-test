@@ -400,7 +400,7 @@ function renderFunctional(fn, finished) {
     && (FN_VIEW.kind === "all" || r.kind === FN_VIEW.kind));
   const kinds = [...new Set(res.map(r => r.kind))];
   sec.replaceChildren(
-    el("h2", {}, "Functional conformance", el("small", {}, `Ozone Connect · UK OBIE v${fn.version || "3.1"} · ${fn.total} test cases` + (fn.running ? ` · running ${fn.done} / ${fn.total}` : ""))),
+    el("h2", {}, "Functional conformance", el("small", {}, (fn.scope === "E2E" ? `E2E · UK Open Banking v${fn.version || "3.1"}` : `Integration · Ozone Connect · UK OBIE v${fn.version || "3.1"}`) + ` · ${fn.total} test cases` + (fn.running ? ` · running ${fn.done} / ${fn.total}` : ""))),
     el("div", {class: "pad", style: "padding-bottom:8px"},
       el("div", {class: "row", style: "gap:6px;margin-bottom:10px"}, ...["failed", "error", "warning", "passed", "info", "skipped"].map(st => chip(st, c[st]))),
       el("div", {class: "row", style: "gap:14px;justify-content:space-between"},

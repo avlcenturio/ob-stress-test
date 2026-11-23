@@ -21,6 +21,7 @@ from datetime import datetime
 
 from locust import HttpUser, between, constant_throughput, events
 
+import attest_e2e
 import attest_functional
 import attest_integration
 import attest_schema
@@ -91,7 +92,7 @@ def add_pages(environment, **_):
                  ("host", run_cfg.get("rs_host", "")), ("ob_user_tps", str(p.get("user_tps") or ""))]
         run["deferred_run_time"] = None
         if (p.get("run_time") or "").strip():
-            if p.get("suite_functional") == "Yes" and run_cfg.get("mode") == "Integration":
+            if p.get("suite_functional") == "Yes":
                 try:   # functional cases run first: the load's run time starts after them
                     run["deferred_run_time"] = core.run_time_seconds(p["run_time"])
                 except ValueError:
@@ -181,14 +182,14 @@ def configure(environment):
     c.flow = {a: t.get(a.lower() + "_source") == FLOW for a in core.AREAS}
     # AIS
     if c.flow["AIS"]:
-        c.ais_entries = store["ais"]
+        c.ais_entries = [e for e in store["ais"] if e.get("role") not in core.FUNC_ROLES]   # functional consents aren't for the load
     else:
         toks = [t.get("aisp_token", "")] + (t.get("aisp_more_tokens") or "").splitlines()
         c.ais_entries = [{"consent_id": "", "access_token": x.strip(), "refresh_token": ""} for x in toks if x.strip()]
     c.ais_cycle = itertools.cycle(c.ais_entries or [None])
     # PIS: each authorised consent is submitted as a payment exactly once; reads are repeatable
     if c.flow["PIS"]:
-        pis_entries = [dict(e) for e in store["pis"]]
+        pis_entries = [dict(e) for e in store["pis"] if e.get("role") not in core.FUNC_ROLES]
     else:
         pis_entries = []
         for line in (t.get("pisp_authorised") or "").splitlines():
@@ -240,6 +241,13 @@ def configure(environment):
     if "schema" in c.suites:
         mode = "every" if (t.get("schema_mode") or "").startswith("Every") else "sampled"
         c.schema = attest_schema.SchemaRecorder(attest_schema.SchemaChecker(t.get("version"), c.paths), mode, c.areas)
+    c.functional = None
+    if t.get("suite_functional") == "Yes":
+        c.suites.insert(0, "functional")
+        c.functional = attest_e2e.E2ERun(t, pid, c.areas, {
+            "negative": t.get("func_negative", "Yes") == "Yes", "business": t.get("func_business", "Yes") == "Yes",
+            "optional": t.get("func_optional", "Yes") == "Yes"})
+    c.load = any(x in c.suites for x in ("performance", "schema"))
     c.ready = True
     return c, float(tps_raw)
 
@@ -383,7 +391,7 @@ class OpenBankingUser(HttpUser):
         done = getattr(cfg, "func_done", None)
         if done is not None:
             done.wait()                     # functional cases first, then the load
-        if getattr(cfg, "integration", None) is not None and not getattr(cfg, "load", True):
+        if not getattr(cfg, "load", True):
             self.disabled = True            # functional conformance only: no load
             self.tasks = [lambda u: None]
             return

@@ -4,6 +4,7 @@ import os
 
 from flask import Response, jsonify, request
 
+import attest_e2e
 import ob_core as core
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -185,6 +186,8 @@ def register(app, environment):
         t = core.get_tenant(p["tenant"]) if p.get("tenant") in tenant_ids else None
         return {"id": pid, "values": p, "tokens": core.token_overview(pid), "issues": issues,
                 "fixes": core.issue_fixes(issues),
+                "functional_needs": (attest_e2e.needs(pid) if p.get("suite_functional") == "Yes"
+                                     and core.profile_scope(p) == "E2E" else []),
                 "tenant": ({"id": p["tenant"], "name": t.get("name"), "rs_host": t.get("rs_host"), "version": t.get("version"),
                             "scopes": core.tenant_scopes(t), "oc_base_uri": t.get("oc_base_uri", ""),
                             "redirect_uri": t.get("redirect_uri", ""),

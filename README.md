@@ -218,6 +218,29 @@ and **Data (CSV)**, plus the recent runs of every profile.
 
 Locust's own page is still available at http://localhost:8089/?locust=1 if you need its raw charts.
 
+### Functional conformance (E2E scope)
+
+The same option on an E2E test profile runs test cases as a TPP through the platform, against the UK Open Banking
+specification of the tenant profile's version (v4.0 by default):
+
+- **Consents:** creation (201, awaiting authorisation, permissions or initiation as requested), read-back, deletion,
+  unknown consents; invalid permissions, no permissions, transactions permissions without credits/debits, past
+  expiry, invalid amount, missing creditor; no token, invalid token, client-credentials token on account data.
+- **Accounts:** reads with an authorised consent (schema-validated), only the consented accounts, accounts outside
+  the consent refused, date windows, Links.Next paging without repeats, Links.Self and Meta, `x-fapi-interaction-id`
+  played back.
+- **Permissions and lifecycle:** a consent with only ReadAccountsBasic can't read balances or transactions and gets
+  accounts without identification; a deleted consent's token is refused.
+- **Payments:** idempotency (same key and body → same consent; same key, other body → refused), missing
+  `x-idempotency-key`, missing or wrong `x-jws-signature`; with an authorised consent: status authorised, a payment
+  that differs from its consent refused, submission (201), replay with the same key, read-back, consent consumed,
+  second payment refused.
+
+Some cases need consents authorised in advance. On the AIS and PIS token steps, create them with a purpose:
+**Functional: limited permissions**, **Functional: to revoke** (used up by each run) and, for PIS, **Functional tests**
+(used up by each run). The Tests step lists what is still missing; without them those cases are skipped, with the
+reason. Functional consents are never used by the load.
+
 ### Functional conformance (Integration scope)
 
 Tick **Functional conformance** on a test profile's **Tests** step (Integration scope). Before any load, the tool runs
@@ -508,7 +531,8 @@ All in the working folder (`/data` in Docker), private and ignored by git:
 | `ob_tenants.html`, `ob_profiles.html`, `ob_run.html`, `ob_callback.html` | The pages (Run a test: start, live view, result) |
 | `ob_ui.js`, `ob_ui.css` | Shared page pieces: app header, page header, menus, run history table |
 | `report.py` | The Ozone Attestation report (HTML and Markdown): attestation summary, performance and schema conformance |
-| `attest_functional.py` | Functional conformance: the Integration test-case catalogue and runner |
+| `attest_functional.py` | Functional conformance: the Integration test-case catalogue and the runner |
+| `attest_e2e.py` | Functional conformance: the E2E test-case catalogue (consents, permissions, lifecycle, payments) |
 | `attest_schema.py` | Schema conformance: validates responses against the official specifications (Schemathesis) |
 | `attest_integration.py` | Integration mode: Ozone Connect authentication, `o3-*` headers, the calls and the connection test |
 | `specs/` | The official UK Open Banking OpenAPI specifications used for schema conformance ([details](specs/README.md)) |
