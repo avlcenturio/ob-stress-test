@@ -40,6 +40,17 @@ def register(app, environment):
         with open(os.path.join(HERE, files[name][0]), encoding="utf-8") as fh:
             return Response(fh.read(), mimetype=files[name][1], headers={"Cache-Control": "no-cache"})
 
+    @app.route("/ob-run/<run_id>")
+    def ob_run_dashboard_page(run_id):
+        return page("ob_run.html")
+
+    @app.route("/ob-runs/<run_id>/dashboard")
+    def ob_run_dashboard(run_id):
+        try:
+            return jsonify(core.run_dashboard(run_id))
+        except KeyError:
+            return fail("Unknown run", 404)
+
     @app.route("/ob-run")
     def ob_run_page():
         return page("ob_run.html")

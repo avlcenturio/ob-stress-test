@@ -78,6 +78,10 @@ details.blocked>summary{color:var(--note)}
 .latest .lt{flex:1;min-width:200px;color:var(--ink)}
 .latest .la{display:flex;gap:14px;align-items:center}
 /* live */
+.back{display:inline-block;margin:0 0 6px;color:var(--accent-text);font:600 13px var(--font);text-decoration:none}
+.back:hover{text-decoration:underline}
+.lv-side{min-width:300px}
+.state.done{font-size:16px} .state.done.ok{color:var(--ok)} .state.done.bad{color:var(--bad)}
 .live-head{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
 .state{display:inline-flex;align-items:center;gap:8px;font-weight:600}
 .state .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);animation:pulse 1.4s ease-in-out infinite}
@@ -86,7 +90,7 @@ details.blocked>summary{color:var(--note)}
 @media (prefers-reduced-motion:reduce){.state .dot{animation:none}}
 .progress{height:6px;background:var(--chip);border-radius:4px;overflow:hidden;margin:6px 0 0;min-width:240px}
 .progress i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .8s linear}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:0 0 18px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:0 0 18px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .tile .k{font-size:12.5px;color:var(--muted)} .tile .v{font-size:24px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
 .tile .s{font-size:12px;color:var(--muted)}
@@ -103,7 +107,7 @@ font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;display:
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
 td,th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{color:var(--muted);font-weight:500} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:500} td.n,th.n{text-align:left;font-variant-numeric:tabular-nums}
 td.mono{font:12px/1.45 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 tr.agg td{font-weight:700}
 .m{font:600 11px/1 ui-monospace,Consolas,monospace;border-radius:5px;padding:3px 6px;color:#fff;background:#167A8A}
@@ -149,7 +153,7 @@ function humanTime(v) {
   return v.replace(/(\d+)h/, "$1 h ").replace(/(\d+)m/, "$1 min ").replace(/(\d+)s/, "$1 s").trim();
 }
 
-let PROFILES = [], chosen = null, view = null, S = null, series = [], lastTs = 0, timer = null, sawActive = false, startedAt = null;
+let PROFILES = [], chosen = null, view = null, S = null, series = [], lastTs = 0, timer = null, sawActive = false, startedAt = null, liveId = null;
 
 // ------------------------------------------------------------------ start ----
 const fixHref = (p, fix) => fix && fix.step === "tenant"
@@ -233,15 +237,15 @@ function renderSummary() {
     el("div", {id: "setupDl", hidden: true, style: "margin-top:14px"}, el("dl", {class: "sum"}, setup.map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
       el("a", {class: "link", href: "/ob-profiles#" + p.id, style: "display:inline-block;margin-top:10px"}, "Edit test profile"))));
 }
-async function start(p, btn) {
+async function start(p, btn, label = "Start test") {
   btn.disabled = true; btn.textContent = "Starting…";
   try {
     const r = await fetch("/swarm", {method: "POST", body: new URLSearchParams({ob_profile: p.id})});
     const j = await r.json();
     if (!j.success) throw new Error(j.message || "Locust did not start the run");
-    series = []; lastTs = 0; sawActive = true; startedAt = Date.now() / 1000;
+    series = []; lastTs = 0; sawActive = true; startedAt = Date.now() / 1000; liveId = null; view = null;
     await poll();
-  } catch (e) { toast("Could not start: " + e.message, true); btn.disabled = false; btn.textContent = "Start test"; }
+  } catch (e) { toast("Could not start: " + e.message, true); btn.disabled = false; btn.textContent = label; }
 }
 function latestRow(r, justNow) {
   const s = r.summary || {};
@@ -250,73 +254,104 @@ function latestRow(r, justNow) {
     el("span", {class: "lk"}, justNow ? "Run finished" : "Latest run"),
     el("span", {class: "lv " + (s.verdict ? (passed ? "ok" : "bad") : ""), title: s.verdict_text || ""}, s.verdict || "Saved"),
     el("span", {class: "lt"}, `${r.profile_name || ""} · ${UI.when(s.started)}` + (s.requests != null ? ` · ${UI.num(s.requests)} requests · ${s.error_pct}% failed` : "")),
-    el("span", {class: "la"}, el("a", {class: "link", href: `/ob-runs/${r.id}/report`, target: "_blank", rel: "noopener"}, "View report"),
-      UI.menu([{label: "PDF", href: `/ob-runs/${r.id}/report-pdf`}, {label: "Summary (Markdown)", href: `/ob-runs/${r.id}/summary`},
-               {label: "Data (CSV)", href: `/ob-runs/${r.id}/csv`}], {label: "Export ▾", name: "Export the latest run"})));
+    el("span", {class: "la"}, el("a", {class: "btn", href: `/ob-run/${r.id}`}, "Open dashboard")));
 }
 
-// ------------------------------------------------------------------- live ----
-function showLive() {
-  view = "live";
+// -------------------------------------------------------------- dashboard ----
+// One dashboard per run: live while it runs, then it stays with the final numbers (also for past runs: /ob-run/<run id>).
+function showDash() {
+  view = "dash";
   const m = $("#main"); m.innerHTML = "";
-  m.append(el("div", {class: "live-head"},
+  m.append(el("a", {class: "back", href: "/ob-run"}, "‹ Run a test"),
+    el("div", {class: "live-head"},
       el("div", {style: "min-width:0"}, el("h1", {id: "lvTitle"}, "Running"), el("div", {class: "row", id: "lvMeta"})),
-      el("div", {style: "min-width:260px"}, el("div", {class: "row", style: "justify-content:space-between"}, el("span", {class: "state", id: "lvState"}, el("span", {class: "dot"}), el("span", {}, "Running")),
-          el("button", {class: "stop", id: "lvStop", onclick: stop}, "Stop")),
-        el("div", {class: "progress"}, el("i", {id: "lvBar", style: "width:0"})),
+      el("div", {class: "lv-side"}, el("div", {class: "row", style: "justify-content:space-between;gap:14px"}, el("span", {class: "state", id: "lvState"}, el("span", {class: "dot"}), el("span", {}, "Running")),
+          el("div", {class: "row", id: "lvActs"})),
+        el("div", {class: "progress", id: "lvProg"}, el("i", {id: "lvBar", style: "width:0"})),
         el("div", {id: "lvTime", style: "font-size:12.5px;color:var(--muted);margin-top:4px"}))),
     el("div", {id: "lvBanner"}),
     el("div", {class: "tiles", id: "lvTiles"}),
     el("div", {class: "charts"},
       el("section", {class: "card"}, el("h2", {}, "Throughput", el("small", {}, "requests per second")), el("div", {class: "chart", id: "chRps"})),
       el("section", {class: "card"}, el("h2", {}, "Response time", el("small", {}, "milliseconds, rolling")), el("div", {class: "chart", id: "chRt"}))),
-    el("section", {class: "card", style: "margin-top:18px"}, el("h2", {}, "Endpoints", el("small", {}, "since the start of the run")), el("div", {class: "scroll", id: "lvTable"})),
+    el("section", {class: "card", style: "margin-top:18px"}, el("h2", {}, "Endpoints", el("small", {}, "whole run")), el("div", {class: "scroll", id: "lvTable"})),
     el("section", {class: "card hidden", id: "lvErrSec"}, el("h2", {}, "Failures", el("small", {}, "most frequent first")), el("div", {class: "scroll", id: "lvErrors"})));
 }
-function renderLive(st) {
+function dashActions(st, finished, stopping) {
+  const box = $("#lvActs"), key = finished ? "done:" + st.run_id : "live:" + stopping;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key; box.innerHTML = "";
+  if (!finished) { box.append(el("button", {class: "stop", id: "lvStop", onclick: stop, disabled: stopping}, "Stop")); return; }
+  const id = st.run_id, pid = st.profile && st.profile.id, p = PROFILES.find(x => x.id === pid);
+  box.append(
+    el("a", {class: "btn primary", href: `/ob-runs/${id}/report`, target: "_blank", rel: "noopener"}, "Generate report"),
+    UI.menu([{label: "Report as PDF", href: `/ob-runs/${id}/report-pdf`}, {label: "Summary (Markdown)", href: `/ob-runs/${id}/summary`},
+             {label: "Data (CSV)", href: `/ob-runs/${id}/csv`}], {label: "Export ▾", name: "Export this run"}),
+    pid ? el("button", {disabled: p && !p.ready, title: p && !p.ready ? "The test profile needs attention" : "", onclick: e => { chosen = pid; start({id: pid}, e.currentTarget, "Run again"); }}, "Run again") : "");
+}
+function renderDash(st) {
+  const finished = st.state === "finished";
   const p = st.profile || {};
   $("#lvTitle").textContent = p.name || "Running";
   const meta = $("#lvMeta"); meta.innerHTML = "";
   meta.append(el("span", {class: "chip"}, p.tenant || ""), el("span", {class: "chip"}, p.mode === "Integration" ? "Integration · Ozone Connect" : "E2E"),
     ...(p.suites || []).map(s => el("span", {class: "chip"}, s === "schema" ? "Schema conformance" : "Performance")),
     el("span", {class: "chip"}, (p.areas || []).join(" + ")));
-  const stopping = st.state === "stopping" || st.state === "cleanup" || (st.state === "stopped" && !st.record);
-  const stEl = $("#lvState"); stEl.className = "state" + (stopping || st.state === "spawning" ? " wait" : "");
-  stEl.lastChild.textContent = st.state === "spawning" ? "Ramping up" : stopping ? "Finishing: building the report" : "Running";
-  $("#lvStop").disabled = stopping;
-  const el_ = st.started ? st.now - st.started : 0;
-  $("#lvTime").textContent = st.run_time ? `${fmtDur(el_)} of ${fmtDur(st.run_time)} · ends by itself` : `${fmtDur(el_)} · runs until you press Stop`;
-  $("#lvBar").style.width = st.run_time ? Math.min(100, 100 * el_ / st.run_time) + "%" : (stopping ? "100%" : "0");
+  const stopping = !finished && (st.state === "stopping" || st.state === "cleanup" || (st.state === "stopped" && !st.record));
+  const stEl = $("#lvState"), s = (st.record || {}).summary || {};
+  if (finished) {
+    stEl.className = "state done " + (s.verdict === "Passed" ? "ok" : s.verdict ? "bad" : "");
+    stEl.replaceChildren(el("span", {}, s.verdict ? "Finished · " + s.verdict : "Finished"));
+    stEl.title = s.verdict_text || "";
+  } else {
+    stEl.className = "state" + (stopping || st.state === "spawning" ? " wait" : ""); stEl.title = "";
+    stEl.replaceChildren(el("span", {class: "dot"}), el("span", {}, st.state === "spawning" ? "Ramping up" : stopping ? "Finishing: building the report" : "Running"));
+  }
+  dashActions(st, finished, stopping);
+  $("#lvProg").classList.toggle("hidden", finished);
+  if (finished) $("#lvTime").textContent = `${UI.when(st.started)} · ran ${fmtDur(st.duration_s)}` + (s.verdict_text ? " · " + s.verdict_text : "");
+  else {
+    const el_ = st.started ? st.now - st.started : 0;
+    $("#lvTime").textContent = st.run_time ? `${fmtDur(el_)} of ${fmtDur(st.run_time)} · ends by itself` : `${fmtDur(el_)} · runs until you press Stop`;
+    $("#lvBar").style.width = st.run_time ? Math.min(100, 100 * el_ / st.run_time) + "%" : (stopping ? "100%" : "0");
+  }
   const b = $("#lvBanner"); b.innerHTML = "";
   if (st.error) b.append(el("div", {class: "banner bad"}, "Settings problem, no requests are being sent: " + st.error));
   (st.notices || []).forEach(n => b.append(el("div", {class: "banner"}, n)));
   const t = st.total, failPct = t.requests ? (100 * t.failures / t.requests) : 0;
-  const tiles = [["Users", fmtNum(st.users), st.target_users ? `of ${st.target_users}` : ""],
-    ["Requests per second", t.rps.toLocaleString(undefined, {maximumFractionDigits: 1}), st.user_tps ? `${st.user_tps} per user` : "now"],
-    ["Requests", fmtNum(t.requests), "so far"],
-    ["Failures", (Math.round(failPct * 100) / 100) + "%", fmtNum(t.failures) + " failed", t.failures > 0],
+  const rps = v => (v ?? 0).toLocaleString("en-GB", {maximumFractionDigits: 1});
+  const tiles = [["Users", fmtNum(st.users), finished ? "at the peak" : st.target_users ? `of ${st.target_users}` : ""],
+    ["Requests per second", rps(t.rps), finished ? `average · peak ${rps(t.peak_rps)}` : st.user_tps ? `${st.user_tps} per user` : "now"],
+    ["Requests", fmtNum(t.requests), finished ? "in total" : "so far"],
+    ["Failed requests", (Math.round(failPct * 100) / 100) + "%", fmtNum(t.failures) + " failed", t.failures > 0],
     ["Response time p95", fmtMs(t.p95_ms), "average " + fmtMs(t.avg_ms)]];
   if (st.schema) tiles.push(["Schema conformance", st.schema.validated ? `${fmtNum(st.schema.passed)} / ${fmtNum(st.schema.validated)}` : "–",
     st.schema.failing ? `${st.schema.failing} of ${st.schema.endpoints} endpoints failing` : `${st.schema.endpoints} endpoints, all conform`, st.schema.failing > 0]);
   const tl = $("#lvTiles"); tl.innerHTML = "";
-  tiles.forEach(([k, v, s, bad]) => tl.append(el("div", {class: "tile" + (bad ? " bad" : "")}, el("div", {class: "k"}, k), el("div", {class: "v"}, v), el("div", {class: "s"}, s))));
-  // charts
+  tiles.forEach(([k, v, sub, bad]) => tl.append(el("div", {class: "tile" + (bad ? " bad" : "")}, el("div", {class: "k"}, k), el("div", {class: "v"}, v), el("div", {class: "s"}, sub))));
   const t0 = series.length ? series[0][0] : 0;
   lineChart($("#chRps"), series, [{i: 2, name: "Requests/s", color: "var(--s1)"}, {i: 3, name: "Failures/s", color: "var(--bad)"}], t0, v => v.toFixed(1));
   lineChart($("#chRt"), series, [{i: 4, name: "Median (p50)", color: "var(--s1)"}, {i: 5, name: "p95", color: "var(--s2)"}], t0, v => Math.round(v) + " ms");
-  // endpoints
   const rows = st.endpoints;
   $("#lvTable").replaceChildren(rows.length ? el("table", {},
-    el("tr", {}, ["", "Endpoint", "Requests", "Failures", "Average", "p95", "Req/s now"].map((h, i) => el("th", {class: i > 1 ? "n" : ""}, h))),
+    el("tr", {}, ["", "Endpoint", "Requests", "Failures", "Average", "p95", finished ? "Req/s average" : "Req/s now"].map(h => el("th", {}, h))),
     rows.map(e => el("tr", {}, el("td", {}, el("span", {class: "m " + e.method}, e.method)), el("td", {class: "mono"}, e.name),
       el("td", {class: "n"}, fmtNum(e.requests)), el("td", {class: "n", style: e.failures ? "color:var(--bad)" : ""}, fmtNum(e.failures)),
-      el("td", {class: "n"}, fmtMs(e.avg_ms)), el("td", {class: "n"}, fmtMs(e.p95_ms)), el("td", {class: "n"}, e.rps.toFixed(1)))),
+      el("td", {class: "n"}, fmtMs(e.avg_ms)), el("td", {class: "n"}, fmtMs(e.p95_ms)), el("td", {class: "n"}, (e.rps ?? 0).toFixed(1)))),
     el("tr", {class: "agg"}, el("td", {}), el("td", {}, "All endpoints"), el("td", {class: "n"}, fmtNum(t.requests)), el("td", {class: "n"}, fmtNum(t.failures)),
-      el("td", {class: "n"}, fmtMs(t.avg_ms)), el("td", {class: "n"}, fmtMs(t.p95_ms)), el("td", {class: "n"}, t.rps.toFixed(1))))
-    : el("div", {class: "pad", style: "color:var(--muted)"}, "Waiting for the first responses…"));
+      el("td", {class: "n"}, fmtMs(t.avg_ms)), el("td", {class: "n"}, fmtMs(t.p95_ms)), el("td", {class: "n"}, rps(t.rps))))
+    : el("div", {class: "pad", style: "color:var(--muted)"}, finished ? "No requests were recorded." : "Waiting for the first responses…"));
   $("#lvErrSec").classList.toggle("hidden", !st.errors.length);
-  $("#lvErrors").replaceChildren(el("table", {}, el("tr", {}, el("th", {}, "Endpoint"), el("th", {}, "Failure"), el("th", {class: "n"}, "Count")),
+  $("#lvErrors").replaceChildren(el("table", {}, el("tr", {}, el("th", {}, "Endpoint"), el("th", {}, "Failure"), el("th", {}, "Count")),
     st.errors.map(e => el("tr", {}, el("td", {class: "mono"}, e.method + " " + e.name), el("td", {class: "mono"}, e.error), el("td", {class: "n"}, fmtNum(e.count))))));
+}
+async function openStored(id) {
+  const r = await fetch(`/ob-runs/${encodeURIComponent(id)}/dashboard`);
+  if (!r.ok) { toast("That run no longer exists.", true); history.replaceState(null, "", "/ob-run"); return showStart(null); }
+  const d = await r.json();
+  if (!PROFILES.length) PROFILES = (await getJSON("/ob-profiles/api/profiles")).profiles || [];
+  history.replaceState(null, "", "/ob-run/" + id);
+  series = d.history; S = d; showDash(); renderDash(d);
 }
 
 // line chart: one y-axis, thin lines, crosshair tooltip
@@ -365,33 +400,39 @@ function lineChart(box, rows, defs, t0, fmt) {
 
 // ------------------------------------------------------------- actions ----
 async function stop() {
-  if (!confirm("Stop the run now? The report covers what ran so far.")) return;
-  $("#lvStop").disabled = true;
+  if (!confirm("Stop the run now? The dashboard and report cover what ran so far.")) return;
+  const b = $("#lvStop"); if (b) b.disabled = true;
   try { await fetch("/stop", {method: "POST"}); } catch (e) { toast("Could not stop: " + e.message, true); }
   poll();
 }
-async function poll(immediate) {
+async function poll() {
   clearTimeout(timer);
   try {
     const st = await getJSON("/ob-run/api/status?since=" + lastTs);
-    S = st;
     if (lastTs === 0 || (st.history.length && st.started && series.length && series[0][0] < st.started - 2)) series = [];
     if (st.started) st.history = st.history.filter(r => r[0] >= Math.floor(st.started));
-    series.push(...st.history); if (series.length) lastTs = series[series.length - 1][0];
     const fresh = !startedAt || (st.started && st.started >= startedAt - 1);
     const active = fresh && (ACTIVE.includes(st.state) || (st.state === "stopped" && !st.record && !st.error && st.run_id));
-    if (active) { startedAt = null; if (view !== "live") showLive(); renderLive(st); timer = setTimeout(poll, 2000); }
-    else if (startedAt && Date.now() / 1000 - startedAt < 15) timer = setTimeout(poll, 500);   // Locust is still starting
-    else { startedAt = null; if (view !== "start" || immediate) await showStart(st); }
+    if (active) {
+      series.push(...st.history); if (series.length) lastTs = series[series.length - 1][0];
+      startedAt = null; S = st; liveId = st.run_id;
+      if (location.pathname !== "/ob-run/" + st.run_id) history.replaceState(null, "", "/ob-run/" + st.run_id);
+      if (view !== "dash") showDash(); renderDash(st); timer = setTimeout(poll, 2000);
+    } else if (startedAt && Date.now() / 1000 - startedAt < 15) timer = setTimeout(poll, 500);   // Locust is still starting
+    else if (liveId && st.record && st.run_id === liveId) { liveId = null; await openStored(st.run_id); }   // finished: the dashboard stays
+    else { startedAt = null; if (liveId && st.error) { liveId = null; sawActive = true; return showStart(st); } if (view !== "start") await showStart(st); }
   } catch (e) { timer = setTimeout(poll, 4000); }
 }
-window.addEventListener("resize", () => { if (view === "live" && S) renderLive(S); });
+window.addEventListener("resize", () => { if (view === "dash" && S) renderDash(S); });
 
 // -------------------------------------------------------------------- boot ----
 UI.header("run");
 (async () => {
+  const want = (location.pathname.match(/^\/ob-run\/([^/]+)$/) || [])[1];
   const st = await getJSON("/ob-run/api/status").catch(() => null);
-  if (st && (ACTIVE.includes(st.state) || (st.state === "stopped" && !st.record && st.run_id && !st.error))) { sawActive = true; poll(true); }
+  const live = st && (ACTIVE.includes(st.state) || (st.state === "stopped" && !st.record && st.run_id && !st.error));
+  if (live && (!want || want === st.run_id)) { sawActive = true; liveId = st.run_id; poll(); }
+  else if (want) openStored(want);
   else showStart(null);
 })();
 </script>

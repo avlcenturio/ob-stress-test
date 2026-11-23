@@ -14,15 +14,14 @@
   /* App header: brand + the same three destinations on every page, the active one marked. */
   function header(active) {
     const box = document.querySelector("header.top");
-    const brand = h("a", {class: "brand", href: "/ob-run"}, h("span", {class: "name", id: "brandMark"}, "Ozone API"),
-      h("span", {class: "sep"}), h("span", {class: "page"}, "Ozone Attestation"));
-    const nav = h("nav", {class: "appnav", "aria-label": "Main"}, NAV.map(([id, href, label]) =>
-      h("a", {href, class: id === active ? "on" : "", "aria-current": id === active ? "page" : null}, label)));
-    box.replaceChildren(h("div", {class: "bar"}, brand, nav));
-    fetch("/ob-brand/info").then(r => r.json()).then(b => {
-      const mark = document.getElementById("brandMark"); mark.textContent = b.name;
-      if (b.logo) { mark.before(h("img", {src: "/ob-brand/logo?on=dark", alt: b.name_with_logo ? "" : b.name})); if (!b.name_with_logo) mark.remove(); }
-    }).catch(() => {});
+    const brand = h("a", {class: "brand", href: "/ob-run", "aria-label": "Ozone Attestation: Run a test"},
+      h("img", {class: "mark", src: "/ob-brand/mark", alt: "", width: 28, height: 28}), h("span", {class: "name"}, "Ozone Attestation"));
+    const cfg = h("nav", {class: "cfgnav", "aria-label": "Set-up"},
+      h("a", {href: "/ob-profiles", class: active === "profiles" ? "on" : "", "aria-current": active === "profiles" ? "page" : null}, "Test profiles"),
+      h("a", {href: "/ob-tenants", class: active === "tenants" ? "on" : "", "aria-current": active === "tenants" ? "page" : null}, "Tenant profiles"));
+    const run = h("a", {class: "runbtn" + (active === "run" ? " on" : ""), href: "/ob-run", "aria-current": active === "run" ? "page" : null},
+      h("span", {class: "play", "aria-hidden": "true"}, "▶"), "Run a test");
+    box.replaceChildren(h("div", {class: "bar"}, brand, h("div", {class: "hright"}, cfg, run)));
   }
 
   /* Page header: optional back link, title, optional subtitle, actions on the right. */
@@ -71,7 +70,7 @@
     const head = ["Started", withProfile ? "Test profile" : null, "Verdict", "Requests", "Failed requests", "p95", "Duration", ""].filter(x => x !== null);
     const table = h("table", {class: "runs"}, h("thead", {}, h("tr", {}, head.map(t => t === "Failed requests"
       ? h("th", {class: "n", title: FAILED_HELP}, "Failed requests ", h("span", {class: "help", "aria-label": FAILED_HELP}, "?"))
-      : h("th", {class: ["Requests", "p95", "Duration"].includes(t) ? "n" : ""}, t)))));
+      : h("th", {}, t)))));
     const body = h("tbody");
     runs.forEach(r => {
       const s = r.summary || {};
@@ -83,19 +82,20 @@
       const name = r.profile_name || r.profile_id || "";
       body.append(h("tr", {},
         h("td", {}, tog),
-        withProfile ? h("td", {}, h("div", {class: "pn"}, name), h("div", {class: "sub"}, r.tenant_name || "")) : null,
+        withProfile ? h("td", {class: "pcol"}, h("div", {class: "pn"}, name), h("div", {class: "sub"}, r.tenant_name || "")) : null,
         h("td", {}, verdict(s)),
         h("td", {class: "n"}, num(s.requests)),
         h("td", {class: "n" + (s.error_pct > 0 ? " badtxt" : "")}, s.error_pct != null ? s.error_pct + "%" : "–"),
         h("td", {class: "n"}, s.p95_ms != null ? num(s.p95_ms) + " ms" : "–"),
         h("td", {class: "n"}, dur(s.duration_s)),
-        h("td", {class: "acts"}, h("a", {class: "link", href: `/ob-runs/${r.id}/report`, target: "_blank", rel: "noopener",
-            "aria-label": `View report of the run on ${when(s.started)}`}, "View report"),
-          menu([{label: "Download PDF", href: `/ob-runs/${r.id}/report-pdf`},
+        h("td", {class: "acts"}, h("div", {class: "actsin"}, h("a", {class: "link", href: `/ob-run/${r.id}`,
+            "aria-label": `Open the dashboard of the run on ${when(s.started)}`}, "Dashboard"),
+          menu([{label: "Generate report", href: `/ob-runs/${r.id}/report`, target: "_blank"},
+                {label: "Report as PDF", href: `/ob-runs/${r.id}/report-pdf`},
                 {label: "Summary (Markdown)", href: `/ob-runs/${r.id}/summary`},
                 {label: "Data (CSV)", href: `/ob-runs/${r.id}/csv`},
                 onDelete ? {label: "Delete run", danger: true, onclick: () => onDelete(r)} : null],
-               {name: `More actions for the run on ${when(s.started)}`}))), detail);
+               {name: `More actions for the run on ${when(s.started)}`})))), detail);
     });
     table.append(body);
     return h("div", {class: "scroll"}, table);

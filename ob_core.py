@@ -2101,6 +2101,63 @@ def list_runs(pid=None):
     return out
 
 
+def run_dashboard(run_id):
+    """A finished run in the same shape as the live status, rebuilt from its saved files."""
+    import csv
+    d = run_dir(run_id)
+    p = lambda name: os.path.join(d, name)
+
+    def load(name, default):
+        try:
+            with open(p(name)) as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return default
+
+    def rows(name):
+        try:
+            with open(p(name), newline="") as fh:
+                return list(csv.DictReader(fh))
+        except OSError:
+            return []
+    num = lambda v: float(v) if v not in (None, "", "N/A") else None
+    rec, ctx = load("run.json", {}), load("context.json", {})
+    s = rec.get("summary") or summarize_run(d)
+    stats = rows("run_stats.csv")
+    eps = [{"method": r["Type"], "name": r["Name"], "requests": int(num(r["Request Count"]) or 0),
+            "failures": int(num(r["Failure Count"]) or 0), "avg_ms": round(num(r["Average Response Time"]) or 0),
+            "p95_ms": round(num(r["95%"]) or 0), "rps": round(num(r["Requests/s"]) or 0, 2)}
+           for r in stats if r.get("Name") != "Aggregated"]
+    agg = next((r for r in stats if r.get("Name") == "Aggregated"), {})
+    errors = sorted(({"method": r["Method"], "name": r["Name"], "error": r["Error"][:400],
+                      "count": int(num(r["Occurrences"]) or 0)} for r in rows("run_failures.csv")), key=lambda x: -x["count"])[:15]
+    hist = [[int(num(r["Timestamp"])), int(num(r["User Count"]) or 0), num(r["Requests/s"]) or 0, num(r["Failures/s"]) or 0,
+             num(r["50%"]), num(r["95%"])] for r in rows("run_stats_history.csv") if r.get("Timestamp")]
+    sc = load("run_schema.json", None)
+    schema = None
+    if sc:
+        e2 = sc.get("endpoints") or []
+        schema = {"validated": sc.get("validated", 0), "passed": sc.get("validated", 0) - sc.get("failed", 0),
+                  "endpoints": len(e2), "failing": sum(1 for e in e2 if e.get("failed"))}
+    suites = load("run_suites.json", None)
+    if isinstance(suites, dict):
+        suites = suites.get("suites")
+    tl = load("run_timeline.json", {})
+    return {"ok": True, "state": "finished", "run_id": run_id, "record": rec,
+            "started": s.get("started"), "ended": s.get("ended"), "duration_s": s.get("duration_s"),
+            "profile": {"id": rec.get("profile_id"), "name": rec.get("profile_name") or ctx.get("profile"),
+                        "tenant": rec.get("tenant_name") or ctx.get("tenant"), "mode": ctx.get("mode") or "E2E",
+                        "areas": rec.get("areas") or ctx.get("areas") or [], "suites": suites or ["performance"],
+                        "standard": ctx.get("standard")},
+            "users": s.get("peak_users"), "user_tps": rec.get("user_tps"),
+            "total": {"requests": s.get("requests", 0), "failures": s.get("failures", 0), "rps": s.get("rps", 0),
+                      "peak_rps": s.get("peak_rps"), "avg_ms": s.get("avg_ms"), "p95_ms": s.get("p95_ms"),
+                      "fail_per_s": round(num(agg.get("Failures/s")) or 0, 2)},
+            "endpoints": sorted(eps, key=lambda x: x["name"]), "errors": errors, "schema": schema,
+            "notices": [n[1] for n in tl.get("notices", [])][-10:], "history": hist,
+            "has_report": os.path.exists(p("run_report.html"))}
+
+
 def delete_run(run_id):
     import shutil
     shutil.rmtree(run_dir(run_id))

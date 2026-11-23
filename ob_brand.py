@@ -316,6 +316,17 @@ def register(app):
         p = logo_path(on_dark=request.args.get("on") == "dark")
         return send_file(p) if p else Response("", status=404)
 
+    @app.route("/ob-brand/mark")
+    def ob_brand_mark():
+        """The Ozone mark alone: the first 36 px of the logo (the round symbol), without the wordmark."""
+        p = logo_path()
+        if not p or not p.endswith(".svg"):
+            return send_file(p) if p else Response("", status=404)
+        svg = open(p, encoding="utf-8").read()
+        svg = re.sub(r'<svg([^>]*?)width="[^"]*"', r'<svg\1width="36"', svg, count=1)
+        svg = re.sub(r'viewBox="[^"]*"', 'viewBox="0 0 36 36"', svg, count=1)
+        return Response(svg, mimetype="image/svg+xml")
+
     @app.route("/ob-brand/info")
     def ob_brand_info():
         b = load()

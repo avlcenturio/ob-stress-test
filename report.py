@@ -715,7 +715,7 @@ h2+p.note{color:var(--muted);margin:0 0 12px;max-width:72ch}
 .chart{width:100%%;height:auto;display:block}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%%;font-size:.92rem}
-th,td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
 th{color:var(--muted);font-weight:500}
 th:first-child,td:first-child{text-align:left}
 td.err{white-space:normal;text-align:left;max-width:520px;font-family:ui-monospace,Consolas,monospace;font-size:.82rem}

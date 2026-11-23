@@ -1,12 +1,23 @@
 /* Shared by the Ozone Attestation pages (loaded after each page's own styles). */
-header.top .bar{gap:16px}
-header.top a.brand{color:#fff;text-decoration:none}
-.appnav{display:flex;gap:4px;align-items:center}
-.appnav a{color:rgba(255,255,255,.78);text-decoration:none;font-weight:600;font-size:14px;padding:8px 12px;border-radius:8px;white-space:nowrap}
-.appnav a:hover{color:#fff;background:rgba(255,255,255,.08)}
-.appnav a.on{color:#fff;background:rgba(255,255,255,.12);box-shadow:inset 0 -2px 0 var(--accent)}
-.appnav a:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:1px}
-@media (max-width:760px){.appnav{overflow-x:auto;scrollbar-width:none}.appnav a{padding:8px 10px}}
+/* app header: light bar, Ozone mark + product name; Run a test dominates, set-up links sit apart */
+header.top{background:var(--card)!important;color:var(--ink)!important;box-shadow:0 1px 0 var(--line)!important;position:sticky;top:0;z-index:10}
+body::before{background:var(--card)!important}
+header.top .bar{max-width:1240px;margin:0 auto;padding:10px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header.top a.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;margin-right:auto;min-width:0}
+header.top a.brand .mark{width:28px;height:28px;display:block}
+header.top a.brand .name{font-weight:700;font-size:17px;letter-spacing:.1px;white-space:nowrap}
+.hright{display:flex;align-items:center;gap:18px}
+.cfgnav{display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.cfgnav a{color:var(--muted);text-decoration:none;font-weight:600;font-size:13.5px;padding:6px 12px;border-radius:7px;white-space:nowrap}
+.cfgnav a:hover{color:var(--ink)}
+.cfgnav a.on{color:var(--ink);background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.runbtn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:10px;background:var(--accent);color:var(--accent-ink)!important;
+font-weight:700;font-size:14.5px;text-decoration:none;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.1),0 4px 12px color-mix(in srgb,var(--accent) 35%,transparent)}
+.runbtn:hover{filter:brightness(1.05)}
+.runbtn .play{font-size:11px}
+.runbtn.on{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
+.cfgnav a:focus-visible,.runbtn:focus-visible,header.top a.brand:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px}
+@media (max-width:640px){.hright{width:100%;justify-content:space-between}.cfgnav{overflow-x:auto}}
 
 /* page header */
 .phead{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin:0 0 16px}
@@ -41,12 +52,13 @@ details.menu .pop .danger{color:var(--bad)}
 .vd{font-weight:700;font-size:13px;color:var(--muted)} .vd.ok{color:var(--ok)} .vd.bad{color:var(--bad)}
 
 /* run history */
-table.runs{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
-table.runs th,table.runs td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;white-space:nowrap}
+table.runs{width:100%;border-collapse:collapse;font-size:13.5px;min-width:680px}
+table.runs th,table.runs td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;white-space:nowrap}
 table.runs th{color:var(--muted);font-weight:500;font-size:12.5px}
-table.runs .n{text-align:right;font-variant-numeric:tabular-nums}
-table.runs td.acts{text-align:right;display:flex;gap:12px;justify-content:flex-end;align-items:center}
-table.runs .pn{font-weight:600;white-space:normal} table.runs .sub{font-size:12px;color:var(--muted);white-space:normal}
+table.runs .n{text-align:left;font-variant-numeric:tabular-nums}
+table.runs td.acts{text-align:left}
+table.runs .actsin{display:flex;gap:12px;align-items:center}
+table.runs td.pcol{white-space:normal;min-width:210px} table.runs .pn{font-weight:600} table.runs .sub{font-size:12px;color:var(--muted)}
 table.runs tr.rdetail td{color:var(--muted);font-size:12.5px;background:var(--bg);white-space:normal}
 .rowtog{border:0;background:none;padding:0;height:auto;font:inherit;color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
 .rowtog::before{content:"▸";display:inline-block;width:14px;color:var(--muted);transition:transform .15s}
