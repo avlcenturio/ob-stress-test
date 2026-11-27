@@ -50,11 +50,12 @@ class Ctx:
         self.cache, self.calls, self.used = {}, 0, []
         self._checker = None
         store = core.tenant_tokens(pid)
-        valid = lambda e: e.get("access_token") and not e.get("used")
-        self.ais_full = [e for e in store["ais"] if valid(e) and e.get("role") in (None, "load")]
-        self.ais_limited = [e for e in store["ais"] if valid(e) and e.get("role") == "func-limited"]
-        self.ais_revoke = [e for e in store["ais"] if valid(e) and e.get("role") == "func-revoke"]
-        self.pis_func = [e for e in store["pis"] if valid(e) and e.get("role") == "func" and e.get("ptype", "domestic") == "domestic"]
+        ais = core.functional_entries(run, "AIS", store["ais"])
+        pis = core.functional_entries(run, "PIS", store["pis"])
+        self.ais_full = [e for e in ais if (e.get("role") or "load") == "load"]
+        self.ais_limited = [e for e in ais if e.get("role") == "func-limited"]
+        self.ais_revoke = [e for e in ais if e.get("role") == "func-revoke" and e.get("consent_id")]
+        self.pis_func = [e for e in pis if e.get("role") == "func" and e.get("ptype", "domestic") == "domestic"]
         self.unknown = f"attest-unknown-{uuid.uuid4().hex[:8]}"
 
     # -------------------------------------------------------------- helpers ----
@@ -75,6 +76,9 @@ class Ctx:
                 for i in issues if i.get("severity") == "fail"]
 
     def cc(self, area):
+        prefix = {"AIS": "aisp", "PIS": "pisp"}[area]
+        if self.t.get(area.lower() + "_source") == core.MANUAL and self.t.get(prefix + "_cc_token"):
+            return self.t[prefix + "_cc_token"].strip()
         return self.auth.client_credentials(core.SCOPE[area])
 
     def token(self, entry):
@@ -387,7 +391,7 @@ def _full(ctx):
 
 
 def _accounts(ctx, entry):
-    key = ("accounts", entry["consent_id"])
+    key = ("accounts", entry.get("consent_id") or id(entry))
     if key not in ctx.cache:
         c = ctx.call("GET", "AIS", "/accounts", token=ctx.token(entry))
         ctx.cache[key] = (c, [a.get("AccountId") for a in ((c.data() or {}).get("Account") or []) if a.get("AccountId")])
@@ -643,7 +647,12 @@ def _pis_submit(how):
     def run(ctx):
         e = _pis_entry(ctx)
         if not e.get("initiation"):
-            return skip("The stored consent has no initiation to submit (created before this version of the tool).")
+            consent = ctx.call("GET", "PIS", f"/domestic-payment-consents/{e['consent_id']}", token=ctx.cc("PIS"))
+            initiation = (consent.data() or {}).get("Initiation")
+            if consent.status != 200 or not isinstance(initiation, dict) or not initiation:
+                return skip("Could not read the original payment initiation from the consent.", [consent])
+            payload = consent.json()
+            e.update(initiation=initiation, risk=payload.get("Risk") or {})
         tok = ctx.token(e)
         if how == "mismatch":
             amt = e["initiation"].get("InstructedAmount", {}).get("Amount", "1.00")
@@ -711,28 +720,16 @@ class E2ERun(af.FunctionalRun):
             return
 
         def put(s):
-            b = s.get(self.ctx.pid) or {}
-            for area in ("ais", "pis"):
-                for e in b.get(area, []):
-                    if (area, e.get("consent_id")) in used:
-                        e["used"] = True
+            for area, consent_id in used:
+                core.mark_consent_used(s, self.ctx.pid, area, consent_id)
         core.update_tokens(put)
 
 
-def needs(pid):
+def needs(run, requirements):
     """What the profile still needs for the consent-backed cases: list of (purpose, text)."""
-    try:
-        store = core.tenant_tokens(pid)
-    except Exception:  # noqa: BLE001
-        return []
-    fresh = lambda area, role: [e for e in store[area] if e.get("role") == role and not e.get("used")]
-    out = []
-    if not [e for e in store["ais"] if e.get("role") in (None, "load") and not e.get("used")]:
-        out.append(("AIS", "an authorised account access consent (purpose: for the load)"))
-    if not fresh("ais", "func-limited"):
-        out.append(("AIS", "a consent with purpose “Functional: limited permissions”"))
-    if not fresh("ais", "func-revoke"):
-        out.append(("AIS", "a consent with purpose “Functional: to revoke” (used up by each run)"))
-    if not fresh("pis", "func"):
-        out.append(("PIS", "a domestic payment consent with purpose “Functional tests” (used up by each run)"))
-    return out
+    store = core.tenant_tokens(run["_id"])
+    entries = {area: core.functional_entries(run, area, store[area.lower()]) for area in ("AIS", "PIS")}
+    return [(r["area"], r["label"]) for r in requirements if r["functional"] and not any(
+        (e.get("role") or "load") == r["role"]
+        and (not r["ptype"] or e.get("ptype", "domestic") == r["ptype"])
+        for e in entries[r["area"]])]

@@ -4,9 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tenant profiles – Ozone Attestation</title>
+<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
 <link rel="stylesheet" href="/ob-brand/theme.css">
 <link rel="stylesheet" href="/ob-ui/ui.css">
 <script src="/ob-ui/ui.js"></script>
+<script src="/ob-ui/guide.js"></script>
 <style>
 :root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -51,8 +53,17 @@ section.card{background:var(--card);border:1px solid var(--line);border-top:3px 
 section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px 18px;padding:16px}
-.field label.l{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
-.field .hint{color:var(--muted);font-size:12px;margin-top:3px}
+.connection-group + .connection-group{border-top:1px solid var(--line)}
+.connection-group h3{font-size:13px;margin:0;padding:13px 16px 0}
+.connection-group .grid{padding-top:8px}
+.oc-credentials{border-top:1px solid var(--line)}
+.oc-credentials>h3{margin:0;padding:14px 16px 0;font-size:15px}
+.oc-credentials>h4{margin:0;padding:14px 16px 0;font-size:14px}
+.e2e-connection .field.wide{grid-column:auto}
+.e2e-connection .inline{position:relative}
+.e2e-connection .inline input{padding-inline-end:76px}
+.e2e-connection .inline button{position:absolute;inset-inline-end:4px;height:28px;padding:0 10px}
+.field label.l{font-weight:600;font-size:13px}
 .field.wide{grid-column:1/-1}
 input[type=text],input[type=password],input[type=number],select{width:100%;font:inherit;color:var(--ink);background:var(--field);
 border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
@@ -133,17 +144,33 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 dialog::backdrop{background:rgba(5,12,25,.5)}
 dialog .inner{padding:18px} dialog textarea{min-height:240px}
 footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12px}
-select{appearance:none;-webkit-appearance:none;padding-right:40px!important;cursor:pointer;
-background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%235a6678' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
-@media (prefers-color-scheme:dark){select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239aa8bd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}}
+.ob-standard-select{text-align:start;text-align-last:start}
+.ob-standard-select option{text-align:start;text-align-last:start}
+.ob-standard-select option:disabled{font-style:italic;color:var(--muted)}
+@supports (appearance:base-select){
+  .ob-standard-select,.ob-standard-select::picker(select){appearance:base-select}
+  .ob-standard-select{align-items:center;justify-content:flex-start}
+  .ob-standard-select::picker-icon{display:none}
+  .ob-standard-select::picker(select){border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+  .ob-standard-select option{padding:6px 10px}
+}
 .subh{font-size:16px;margin:26px 0 4px}
+.mode-options{margin:0 16px 16px;padding:0;border:0;min-width:0}
+.mode-options legend{font-weight:700;padding:0}
+.mode-options .scope{padding:8px 0 0}
+.mode-hint{margin:0;color:var(--muted);font-size:13px}
+.step-anchor{scroll-margin-top:125px}
+.save-state{font-size:13px;color:var(--muted)}
+.tenant-check,.readiness-body{padding:14px 16px}
+.tenant-check{border-top:1px solid var(--line)}
+.readiness .issues{margin:8px 0 12px}
+.readiness .issues li+li{margin-top:5px}
 </style>
 </head>
 <body>
 <header class="top"></header>
 <main id="main"></main>
-<footer class="credit">Load generation powered by <a href="https://locust.io" target="_blank" rel="noopener" style="color:inherit">Locust</a> (MIT licence).</footer>
+<footer class="credit"></footer>
 <div id="toast"></div>
 
 <dialog id="dlgImport"><div class="inner">
@@ -174,7 +201,7 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : "")}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
 async function api(path, opts = {}) {
-  const r = await fetch(path, opts); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
+  const r = await window.OBGuide.fetch(path, opts); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
   if (!j.ok) throw new Error(j.error || "Request failed"); return j;
 }
 const send = (method, path, body) => api(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
@@ -187,13 +214,11 @@ const fmtExpiry = s => s <= 0 ? "expired" : s < 3600 ? Math.round(s / 60) + " mi
 const QS = new URLSearchParams(location.search);
 const FROM_RUN = QS.get("from") === "run", RUN_PROFILE = QS.get("profile") || "";
 function tenantRow(t) {
-  const modes = [t.scopes.includes("E2E") ? "E2E · UK OB v" + t.version : "", t.integration ? "Integration" : ""].filter(Boolean).join(" + ") || "No testing scope yet";
-  const status = t.complete ? el("div", {class: "st ok"}, "Ready", el("small", {}, modes))
-    : el("div", {class: "st warn", title: t.issues.join("\n")}, t.issues.length ? "Needs attention" : "Draft",
-        el("small", {}, (t.issues[0] || "Not finished yet") + (t.issues.length > 1 ? ` (+${t.issues.length - 1} more)` : "")));
+  const status = t.complete ? el("div", {class: "st ok"}, "Ready")
+    : el("div", {class: "st warn", title: t.issues.join("\n")}, t.issues.length ? "Needs attention" : "Draft");
   return el("div", {class: "r"},
     el("div", {style: "min-width:0"}, el("div", {class: "t"}, t.name),
-      el("div", {class: "s"}, [t.rs_host || t.oc_base_uri || "No URL yet", t.areas.join(" + ")].filter(Boolean).join(" · "))),
+      el("div", {class: "s tenant-summary"}, UI.tenantSummary(t))),
     el("div", {class: "stc"}, status),
     el("a", {class: "link lk", href: "/ob-profiles"}, t.profiles + " test profile" + (t.profiles === 1 ? "" : "s")),
     el("div", {class: "ra"}, el("button", {class: "main", onclick: () => openWizard(t.id), "aria-label": "Edit " + t.name}, "Edit"),
@@ -206,6 +231,7 @@ async function showList() {
   if (META.open_to_network) m.append(el("div", {class: "banner"}, "This page holds tokens and keys, and Locust is reachable from other machines. Start Locust with --web-host 127.0.0.1 unless others need access."));
   m.append(UI.pageHead({title: "Tenant profiles", sub: "The financial institutions in scope: their URLs, certificates and the APIs they support. Test profiles run against them.",
     actions: [el("button", {onclick: () => $("#dlgImport").showModal()}, "Import"), el("button", {class: "primary", onclick: () => openWizard(null)}, "New tenant profile")]}));
+  OBGuide.show("tenants", "list");
   if (!tenants.length) {
     m.append(el("div", {class: "empty"}, el("p", {style: "margin:0 0 14px;font-size:15px"}, "No tenant profiles yet."),
       el("div", {class: "row", style: "justify-content:center"}, el("button", {class: "primary", onclick: () => openWizard(null)}, "Set up the first tenant profile"),
@@ -217,14 +243,6 @@ async function showList() {
 async function deleteTenant(t) {
   if (!confirm(`Delete the tenant profile “${t.name}”, with its certificates, its ${t.profiles} test profile(s) and their tokens? This can’t be undone.`)) return;
   await send("DELETE", "/ob-tenants/api/tenants/" + t.id); toast("Tenant profile deleted."); showList();
-}
-async function testTenant(id, btn) {
-  if (btn) { btn.disabled = true; btn.textContent = "Testing…"; }
-  try { const j = await send("POST", `/ob-tenants/api/tenants/${id}/test`);
-    if (W) { W.test = j.results; W.testAt = Date.now(); renderWizard(); }
-    else { if (!j.results.length) toast("Nothing to check yet."); j.results.forEach(r => toast((r.ok ? "✓ " : "✗ ") + r.message, !r.ok)); }
-  } catch (e) { if (W) { W.test = [{ok: false, message: e.message}]; renderWizard(); } else toast(e.message, true); }
-  finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "Test connection"; } }
 }
 let exportId = null;
 function openExport(t) { exportId = t.id; $("#expName").textContent = t.name; $("#expSecrets").checked = false; $("#dlgExport").showModal(); }
@@ -241,10 +259,17 @@ $("#importGo").onclick = async () => {
 
 // ------------------------------------------------------------------ wizard ----
 const val = k => W.values[k] ?? "";
-const ocOn = () => val("oc_enabled") === "Yes";
+const setupScope = () => val("setup_scope") || (val("oc_enabled") === "Yes"
+  ? (val("rs_host") || val("well_known") ? "Both" : "Integration") : "E2E");
+const ocOn = () => setupScope() !== "E2E";
+const e2eOn = () => setupScope() !== "Integration";
+const sharedTransport = () => val("oc_mtls") === "Same as the transport certificate" ||
+  (val("oc_auth") === "OAuth2 client credentials" && val("oc_token_auth") === "tls_client_auth");
 const areasOn = () => META.areas.filter(a => val("test_" + AREA_KEY[a]) === "Yes");
-const when = s => !s.when || Object.entries(s.when).every(([k, v]) => val(k) === v);
-const steps = () => META.steps.filter(s => (!s.area || areasOn().includes(s.area)) && when(s));
+const steps = () => META.steps.filter(s =>
+  (s.id !== "addresses" || e2eOn()) &&
+  (s.id !== "integration" || ocOn()) &&
+  (!s.area || (areasOn().includes(s.area) && (e2eOn() || META.integration_areas.includes(s.area)))));
 const catalog = (area, scope) => META.endpoints[area].filter(e => !scope || (e.mode || "E2E") === scope);
 const ocArea = area => ocOn() && META.integration_areas.includes(area);
 const visible = f => !f.show || Object.entries(f.show).every(([k, v]) => Array.isArray(v) ? v.includes(val(k)) : val(k) === v);
@@ -255,7 +280,12 @@ async function openWizard(id, startStep) {
     W = {id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials, step: startStep || (FROM_RUN ? "review" : "basics"), discovery: j.values.discovery || {}};
   } else {
     const values = Object.fromEntries(META.schema.map(f => [f.key, f.default]));
+    values.setup_scope = "E2E";
+    values.client_auth = "client_secret_basic";
+    values.ca_check = values.oc_ca_check = "Accept self-signed certificates";
+    values.sign_payments = "No";
     if (!values.redirect_uri) values.redirect_uri = META.callback;   // approvals come straight back to this app
+    Object.assign(values, OBGuide.demoDefaults("tenant"));
     W = {id: null, values, files: {}, tokens: null, issues: [], credentials: null, step: "basics", discovery: {}};
   }
   history.replaceState(null, "", location.pathname + location.search + "#" + (id || "new"));
@@ -265,67 +295,139 @@ async function persist(extra = {}) {
   const body = {values: W.values, discovery: W.discovery, ...extra};
   const j = W.id ? await send("PUT", "/ob-tenants/api/tenants/" + W.id, body) : await send("POST", "/ob-tenants/api/tenants", body);
   if (!W.id) history.replaceState(null, "", location.pathname + location.search + "#" + j.id);
-  Object.assign(W, {id: j.id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials});
+  Object.assign(W, {id: j.id, values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials, saved: true});
 }
-async function go(stepId) {
-  try { if (W.step === "basics" && !val("name").trim()) { toast("Give the tenant profile a name first.", true); return; }
-    await persist(); W.step = groupOf(stepId); renderWizard(); window.scrollTo(0, 0);
+async function go(stepId, anchor, apiScope) {
+  if (W.saving) return;
+  W.saving = true;
+  try { if (W.step === "basics" && !val("name").trim()) {
+      toast("Give the tenant profile a name first.", true); $("#tenant-name")?.focus(); return;
+    }
+    await persist(); W.step = groupOf(stepId);
+    if (apiScope) W.apiScope = apiScope;
+    renderWizard();
+    window.scrollTo(0, 0);
+    (anchor && document.getElementById(anchor) || $("#tenantStepHeading")).focus();
   } catch (e) { toast(e.message, true); }
+  finally { W.saving = false; }
 }
 
-const GROUPS = [{id: "basics", title: "Basics", steps: ["tenant"]}, {id: "connections", title: "Connections", steps: ["addresses", "integration"]},
-  {id: "certificates", title: "Certificates", steps: ["certificates"]}, {id: "apis", title: "Supported APIs", steps: ["capabilities", "AIS", "PIS", "CoF"]},
+const GROUPS = [{id: "basics", title: "Basics", steps: ["tenant"]}, {id: "apis", title: "Supported APIs", steps: ["capabilities", "AIS", "PIS", "CoF"]},
+  {id: "connections", title: "Connections", steps: ["addresses", "integration"]}, {id: "certificates", title: "Certificates", steps: ["certificates"]},
   {id: "review", title: "Review", steps: ["review"]}];
 const groupOf = id => (GROUPS.find(g => g.id === id || g.steps.includes(id)) || GROUPS[0]).id;
 const groups = () => { const on = steps().map(s => s.id); return GROUPS.map(g => ({...g, members: g.steps.filter(s => on.includes(s))})).filter(g => g.members.length); };
 const stepById = id => META.steps.find(s => s.id === id);
 
-function testOutcome() {
-  if (!W.test) return "";
-  const bad = W.test.filter(r => !r.ok);
-  return el("span", {class: "outcome " + (bad.length ? "bad" : "ok"), role: "status"},
-    !W.test.length ? "Nothing to check yet" : bad.length ? `✗ ${bad.length} of ${W.test.length} checks failed` : `✓ All ${W.test.length} checks passed`);
+const modeName = scope => scope === "E2E" ? "End-to-end" : "Ozone Connect";
+const enabledModes = () => [e2eOn() ? "E2E" : null, ocOn() ? "Integration" : null].filter(Boolean);
+const settingsSnapshot = () => JSON.stringify(W.values);
+function connectionCheck(scope) {
+  const previous = W.checks?.[scope];
+  const current = previous?.settings === settingsSnapshot();
+  const results = current ? previous.results : [];
+  const bad = results.filter(r => !r.ok).length;
+  const message = !previous ? "Connection check not run" : !current ? "Settings changed. Run the check again." :
+    !results.length ? "No connection checks available yet" : bad ? `${bad} of ${results.length} checks failed` : `All ${results.length} checks passed`;
+  return el("div", {class: "tenant-check", "data-connection-check": previous ? scope : null},
+    el("div", {class: "row"}, el("button", {id: "testConnection-" + scope, type: "button", onclick: e => checkConnection(scope, e.currentTarget)},
+      "Test " + modeName(scope) + " connection"),
+    el("span", {class: "outcome " + (bad ? "bad" : results.length ? "ok" : ""), role: "status"}, message)),
+    results.length ? el("details", {class: "disc", open: bad > 0, style: "margin-top:8px"},
+      el("summary", {}, "Check details"), el("ul", {}, results.map(r => el("li", {}, (r.ok ? "✓ " : "✗ ") + r.message)))) : "");
+}
+async function checkConnection(scope, btn) {
+  if (W.saving) return;
+  W.saving = true;
+  btn.disabled = true;
+  btn.textContent = "Testing…";
+  try {
+    await persist();
+    const settings = settingsSnapshot();
+    const j = await send("POST", `/ob-tenants/api/tenants/${W.id}/test?scope=${scope}`);
+    (W.checks ||= {})[scope] = {settings, results: j.results};
+    renderWizard();
+    document.getElementById(btn.id)?.focus();
+  } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = "Test " + modeName(scope) + " connection"; }
+  finally { W.saving = false; }
 }
 async function saveTenant(btn) {
+  if (W.saving) return;
+  W.saving = true;
   try { btn.disabled = true; await persist(); }
   catch (e) { toast(e.message, true); btn.disabled = false; return; }
+  finally { W.saving = false; }
   if (FROM_RUN && !W.issues.length) { location.href = "/ob-run#" + RUN_PROFILE; return; }
   toast(W.issues.length ? "Saved. Still missing:\n" + W.issues.join("\n") : "Saved."); renderWizard();
 }
 function renderWizard() {
   const gs = groups(); W.step = groupOf(W.step); if (!gs.find(g => g.id === W.step)) W.step = gs[0].id;
   const idx = gs.findIndex(g => g.id === W.step), g = gs[idx], isNew = !W.id;
-  const testBtn = el("button", {onclick: async e => { await persist(); testTenant(W.id, e.currentTarget); }, disabled: isNew && !val("name")}, "Test connection");
-  const sub = [W.discovery && W.discovery.issuer ? "E2E · UK OB v" + val("version") : "", ocOn() ? "Integration" : ""].filter(Boolean).join(" + ");
+  const sub = [e2eOn() ? "End-to-end · UK OB v" + val("version") : "", ocOn() ? "Ozone Connect integration" : ""].filter(Boolean).join(" + ");
   const m = $("#main"); m.innerHTML = "";
-  m.append(UI.pageHead({back: FROM_RUN ? {label: "Run a test", href: "/ob-run#" + RUN_PROFILE} : {label: "Tenant profiles", onclick: async () => { try { if (W.id || val("name")) await persist(); } catch (e) {} showList(); }},
+  m.append(UI.pageHead({back: FROM_RUN ? {label: "Run a test", href: "/ob-run#" + RUN_PROFILE} : {label: "Tenant profiles", onclick: async () => {
+    if (W.saving) return;
+    try { if (W.id || val("name").trim()) await persist(); await showList(); }
+    catch (e) { toast("Could not save changes: " + e.message, true); }
+  }},
     title: W.values.name || "New tenant profile", sub,
-    actions: [testOutcome(), testBtn, isNew ? "" : el("button", {class: "primary", onclick: e => saveTenant(e.currentTarget)}, FROM_RUN ? "Save and return to Run" : "Save")]}));
-  if (W.test && W.test.some(r => !r.ok)) m.append(el("div", {class: "fixbox", role: "status"}, el("b", {}, "Connection test"),
-    el("ul", {}, W.test.map(r => el("li", {style: r.ok ? "color:var(--ok)" : ""}, (r.ok ? "✓ " : "✗ ") + r.message))),
-    el("div", {class: "row"}, el("button", {class: "link", onclick: () => { W.test = null; renderWizard(); }}, "Dismiss"))));
+    actions: [el("span", {class: "save-state", id: "tenantSaveState", role: "status"},
+      W.saved ? (W.values.complete ? "Changes saved" : "Draft saved") : isNew ? "" : (W.values.complete ? "Saved tenant" : "Draft")),
+      isNew ? "" : el("button", {onclick: e => saveTenant(e.currentTarget)}, "Save changes")]}));
+  m.addEventListener("input", markUnsaved);
   if (FROM_RUN && W.issues.length && W.step !== "review") m.append(el("div", {class: "fixbox"}, el("b", {}, "To fix before the test profile can run"), el("ul", {}, W.issues.map(i => el("li", {}, i)))));
   m.append(el("nav", {class: "tabs", "aria-label": "Steps"}, gs.map((x, i) => el("button", {class: x.id === W.step ? "on" : "", "aria-current": x.id === W.step ? "step" : null,
     onclick: () => go(x.id), disabled: isNew && i > 0}, x.title))));
   const first = stepById(g.members[0]);
-  m.append(el("h2", {class: "steph"}, g.title), el("p", {class: "stepi"}, first.intro));
-  g.members.forEach((sid, i) => {
+  const intro = {basics: "Name the tenant and choose which connections you want to test.",
+    connections: "Review the target and authentication settings for each enabled mode.",
+    certificates: "Set up certificate verification and the credentials each connection uses.",
+    apis: "Choose the API areas and endpoints the tenant supports in each testing mode.",
+    review: "Resolve missing settings and review connection checks before finishing."};
+  m.append(el("h2", {class: "steph step-anchor", id: "tenantStepHeading", tabindex: "-1"}, g.title),
+    el("p", {class: "stepi"}, intro[g.id] || first.intro));
+  g.members.forEach(sid => {
     const s = stepById(sid);
-    if (i > 0 && sid === "integration") m.append(el("h3", {class: "subh"}, "Integration"), el("p", {class: "stepi"}, s.intro));
     stepContent(s).forEach(n => m.append(n));
   });
   m.append(el("div", {class: "wfoot"}, idx > 0 ? el("button", {onclick: () => go(gs[idx - 1].id)}, "← " + gs[idx - 1].title) : el("span"),
-    idx < gs.length - 1 ? el("button", {class: isNew ? "primary" : "", onclick: () => go(gs[idx + 1].id)}, gs[idx + 1].title + " →")
-      : el("button", {class: "primary", onclick: finish}, isNew ? "Save tenant profile" : "Save and finish")));
+    idx < gs.length - 1 ? el("button", {class: "primary", onclick: () => go(gs[idx + 1].id)}, gs[idx + 1].title + " →")
+      : el("button", {class: "primary", onclick: finish}, W.issues.length ? "Save draft and exit" : "Finish tenant setup")));
+  OBGuide.show("tenants", g.id, W.issues.length);
+}
+function markUnsaved() {
+  if (!W) return;
+  W.saved = false;
+  const state = $("#tenantSaveState");
+  if (state) state.textContent = "Unsaved changes";
+  document.querySelectorAll("[data-connection-check]").forEach(check => {
+    const status = check.querySelector(".outcome");
+    status.className = "outcome";
+    status.textContent = "Settings changed. Run the check again.";
+    const details = check.querySelector("details");
+    if (details) details.hidden = true;
+  });
 }
 
 function input(f) {
   const v = val(f.key), set = e => { W.values[f.key] = e.target.value; };
-  if (f.kind === "choice") return el("select", {onchange: e => { set(e); renderWizard(); }}, f.choices.map(c => el("option", {selected: c === v}, c)));
+  if (f.kind === "choice") {
+    const advertised = f.key === "response_type" ? discoveredResponseTypes() : [];
+    const hasKnownChoice = f.choices.some(c => advertised.includes(c));
+    return el("select", {class: f.upcoming_choices ? "ob-standard-select" : "", onchange: e => { set(e); renderWizard(); }},
+      f.choices.filter(c => !hasKnownChoice || c === v || advertised.includes(c))
+        .map(c => el("option", {value: c, selected: c === v, disabled: hasKnownChoice && !advertised.includes(c)}, f.choice_labels?.[c] || c)),
+      (f.upcoming_choices || []).map(label => el("option", {value: "", disabled: true}, label + " - WIP")));
+  }
   if (f.kind === "textarea") return el("textarea", {oninput: set}, v);
   if (f.kind === "number") return el("input", {type: "number", min: 0, step: "any", value: v, oninput: set});
   if (f.kind === "secret") { const box = el("input", {type: "password", value: v, autocomplete: "off", oninput: set});
-    return el("div", {class: "inline"}, box, el("button", {type: "button", onclick: () => box.type = box.type === "password" ? "text" : "password"}, "Show")); }
+    return el("div", {class: "inline"}, box, el("button", {type: "button", "aria-label": "Show " + f.label, onclick: e => {
+      const reveal = box.type === "password";
+      box.type = reveal ? "text" : "password";
+      e.currentTarget.textContent = reveal ? "Hide" : "Show";
+      e.currentTarget.setAttribute("aria-label", (reveal ? "Hide " : "Show ") + f.label);
+    }}, "Show")); }
   if (f.kind === "file") {
     const st = W.files[f.key] || {};
     const pick = el("input", {type: "file", class: "hidden", onchange: e => upload(f.key, e.target.files[0])});
@@ -336,7 +438,17 @@ function input(f) {
   }
   return el("input", {type: "text", value: v, oninput: set});
 }
+function discoveredResponseTypes() {
+  const {response_types_supported: supported, source_url: url} = W.discovery;
+  return Array.isArray(supported) && (!url || url === val("well_known").trim()) ? supported : [];
+}
 function origin(f) {
+  if (f.key === "response_type") {
+    const supported = discoveredResponseTypes();
+    if (!supported.length) return "";
+    if (supported.includes(val(f.key))) return el("span", {class: "src disc"}, "from discovery");
+    return el("span", {class: "src man"}, "check discovery");
+  }
   if (!f.origin && f.key !== "redirect_uri") return "";
   const found = {issuer: W.discovery.issuer, auth_endpoint: W.discovery.authorization_endpoint, token_endpoint: W.discovery.token_endpoint}[f.key];
   if (f.origin === "discovery" && found) return val(f.key) === found ? el("span", {class: "src disc"}, "from discovery") : el("span", {class: "src man"}, "set by you");
@@ -345,19 +457,63 @@ function origin(f) {
     : el("span", {class: "src man"}, "approvals must be pasted");
   return "";
 }
-const fieldNode = f => el("div", {class: "field" + (f.wide || f.kind === "textarea" ? " wide" : "")},
-  el("label", {class: "l"}, f.label, origin(f)), input(f), f.hint ? el("div", {class: "hint"}, f.hint) : "");
+function fieldNode(f) {
+  const id = "tenant-" + f.key;
+  const hint = f.key === "response_type"
+    ? "What the authorisation server returns after consent approval. ‘code’ returns an authorisation code that Attestation exchanges for tokens. ‘code id_token’ also returns an OpenID Connect ID token. Fetch discovery prefers ‘code id_token’ when advertised and uses ‘code’ when that is the only supported option. If the well-known endpoint advertises both, you can switch to the value registered for your client and allowed by its security profile."
+    : f.hint;
+  const widget = input(f);
+  const control = widget.matches("input,select,textarea") ? widget : widget.querySelector("input,select,textarea");
+  control.id = id;
+  if (hint) control.setAttribute("aria-describedby", id + "-hint");
+  if (f.kind === "file") widget.querySelector("button").setAttribute("aria-label", "Upload " + f.label);
+  return el("div", {class: "field" + (f.wide || f.kind === "textarea" ? " wide" : ""),
+    "data-guide-key": f.key, "data-guide-label": f.label, "data-guide-hint": hint || null},
+    el("div", {class: "row field-heading"}, el("label", {class: "l", for: id}, f.label),
+      hint ? UI.fieldInfo(id, f.label, hint) : "", origin(f)), widget);
+}
 const fieldsOf = (stepId, filter = () => true) => META.schema.filter(f => f.step === stepId && visible(f) && filter(f));
+const sectionHeading = (title, id) => el("h2", {id, class: "step-anchor", tabindex: "-1"}, title);
+const integrationCertFields = new Set(["oc_mtls", "oc_mtls_cert", "oc_mtls_key", "oc_ca_check", "oc_ca_file"]);
+function connectionGroup(title, fields) {
+  return el("div", {class: "connection-group"}, el("h3", {}, title),
+    el("div", {class: "grid"}, fields.map(fieldNode)));
+}
+function orderedFields(step, keys) {
+  const fields = fieldsOf(step);
+  return keys.map(key => fields.find(field => field.key === key)).filter(Boolean);
+}
+const modeOptions = [
+  ["E2E", "End-to-end", "Test the public Open Banking APIs as a TPP."],
+  ["Integration", "Ozone Connect integration", "Test the bank’s Ozone Connect APIs directly."]
+];
+function chooseMode(event) {
+  const control = event.currentTarget;
+  const selected = new Set(enabledModes());
+  if (control.checked) selected.add(control.value);
+  else selected.delete(control.value);
+  if (!selected.size) {
+    control.checked = true;
+    $("#modeHint").textContent = "Keep at least one testing mode selected.";
+    return;
+  }
+  W.values.setup_scope = selected.size === 2 ? "Both" : selected.values().next().value;
+  W.values.oc_enabled = ocOn() ? "Yes" : "No";
+  markUnsaved();
+  renderWizard();
+  document.getElementById(control.id)?.focus();
+}
 
 function stepContent(step) {
   if (step.id === "integration") {
-    const f = fieldsOf("integration"), at = k => f.findIndex(x => x.key === k);
-    const group = (title, note, list) => el("section", {class: "card"}, el("h2", {}, title, note ? el("small", {}, note) : ""), el("div", {class: "grid"}, list.map(fieldNode)));
-    return [group("Platform and Ozone Connect", "the financial institution’s side of the integration with " + (val("platform") || "Ozone"), f.slice(0, at("oc_auth"))),
-      group("Authentication", "how the platform authenticates to Ozone Connect", f.slice(at("oc_auth"), at("oc_mtls"))),
-      group("Certificates", "this tool’s client certificate and the Ozone Connect server’s", f.slice(at("oc_mtls"), at("oc_headers"))),
-      credentialsCard(),
-      group("Headers and other URLs", "", f.slice(at("oc_headers")))];
+    const urls = ["oc_base_uri", "oc_ais_path", "oc_pis_path", "oc_token_url", "other_urls"];
+    const request = ["oc_spec", "oc_aspsp_id", "oc_cert_dn", "oc_headers"];
+    const auth = fieldsOf("integration", f => f.key !== "platform" && !integrationCertFields.has(f.key) &&
+      !urls.includes(f.key) && !request.includes(f.key));
+    return [el("section", {class: "card"}, sectionHeading("Ozone Connect connection", "ocConnection"),
+      connectionGroup("URLs and routing", orderedFields("integration", urls)),
+      connectionGroup("Authentication", auth),
+      connectionGroup("API settings and headers", orderedFields("integration", request)))];
   }
   if (step.id === "tenant") {
     const d = W.discovery || {};
@@ -365,35 +521,46 @@ function stepContent(step) {
       : d.issuer ? el("span", {class: "outcome ok"}, "Fetched · " + UI.when(Date.parse(d.fetched) / 1000) + " · ",
           el("button", {class: "link", "aria-expanded": String(!!W.showDisc), onclick: () => { W.showDisc = !W.showDisc; renderWizard(); }}, W.showDisc ? "Hide details" : "View details"))
       : el("span", {class: "outcome"}, "Not fetched yet");
-    return [el("section", {class: "card"}, el("div", {class: "grid"}, fieldsOf("tenant").map(fieldNode)),
-      el("div", {class: "row", style: "padding:0 16px 16px;gap:14px"}, el("button", {class: d.issuer ? "" : "primary", onclick: fetchDiscovery}, d.issuer ? "Fetch again" : "Fetch discovery"), status),
+    return [el("section", {class: "card"},
+      el("div", {class: "grid"}, [...orderedFields("tenant", ["name"]), ...orderedFields("capabilities", ["version"])].map(fieldNode)),
+      el("fieldset", {class: "mode-options", "aria-describedby": "modeHint"}, el("legend", {}, "Testing modes"),
+        el("p", {class: "mode-hint", id: "modeHint", role: "status"}, "Select one or both."),
+        el("div", {class: "scope"}, modeOptions.map(([scope, label, help]) => el("label", {},
+          el("input", {type: "checkbox", name: "setup-scope", id: "scope-" + scope, value: scope, checked: enabledModes().includes(scope), onchange: chooseMode}),
+          el("div", {}, el("b", {}, label), el("span", {}, help))))))),
+      e2eOn() ? el("section", {class: "card"}, el("h2", {}, "OpenID discovery", el("small", {}, "optional if you enter connection settings manually")),
+      el("div", {class: "grid"}, fieldsOf("tenant", f => f.key === "well_known")
+        .map(f => fieldNode({...f, hint: "Usually ends in /.well-known/openid-configuration. Fetch the document to fill the available endpoints."}))),
+      el("div", {class: "row", style: "padding:0 16px 16px;gap:14px"}, el("button", {id: "fetchTenantDiscovery", class: d.issuer ? "" : "primary", onclick: fetchDiscovery}, d.issuer ? "Fetch again" : "Fetch discovery"), status),
       W.sslRetry ? el("div", {style: "padding:0 16px 16px"}, el("div", {class: "banner", style: "margin:0"},
         el("p", {style: "margin:0 0 10px"}, "The server’s certificate couldn’t be verified. If this financial institution uses self-signed certificates, accept them; you’ll find this setting under Certificates → TLS certificate verification."),
         el("button", {class: "primary", onclick: e => { W.values.ca_check = "Accept self-signed certificates"; W.sslRetry = false; fetchDiscovery(e); }},
-          "Accept self-signed certificates and retry"))) : ""),
-      d.issuer && W.showDisc ? discoveryCard() : ""];
+          "Accept self-signed certificates and retry"))) : "") : "",
+      e2eOn() && d.issuer && W.showDisc ? discoveryCard() : ""];
   }
   if (step.id === "addresses") {
-    const oc = META.schema.find(f => f.key === "oc_enabled");
-    const urlGrid = el("div", {class: "grid"}, fieldsOf("addresses", f => f.kind !== "check").map(fieldNode));
-    const intOnly = ocOn() && !val("well_known") && !val("rs_host");
-    return [intOnly
-      ? el("section", {class: "card"}, el("details", {class: "disc", style: "border-top:0"}, el("summary", {}, "URLs for E2E testing", el("small", {}, "· not set up, this tenant profile is for integration testing only")), urlGrid))
-      : el("section", {class: "card"}, el("h2", {}, "URLs", el("small", {}, "from the discovery document unless you change them")), urlGrid),
-      el("section", {class: "card"}, el("h2", {}, "Integration", el("small", {}, "optional")),
-        el("div", {class: "scope"}, el("label", {}, el("input", {type: "checkbox", checked: ocOn(),
-          onchange: e => { W.values.oc_enabled = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
-          el("div", {}, el("b", {}, oc.label), el("span", {}, oc.hint)))))];
+    return [el("section", {class: "card e2e-connection"}, sectionHeading("End-to-end connection", "e2eConnection"),
+      connectionGroup("URLs and authorisation response", orderedFields("addresses",
+        ["rs_host", "issuer", "auth_endpoint", "token_endpoint", "redirect_uri", "response_type"])),
+      connectionGroup("Client credentials", orderedFields("addresses", ["client_auth", "client_id", "client_secret"])),
+      areasOn().includes("PIS") ? connectionGroup("Payment signing", orderedFields("addresses", ["sign_payments"])) : "")];
   }
-  if (step.id === "certificates") return [el("section", {class: "card"}, el("h2", {}, "Certificates"), el("div", {class: "grid"}, fieldsOf("certificates").map(fieldNode)))];
-  if (step.id === "capabilities") {
-    const checks = META.schema.filter(f => f.step === "capabilities" && f.kind === "check");
-    return [el("section", {class: "card"}, el("h2", {}, "API areas this financial institution supports"),
-      el("div", {class: "scope"}, checks.map(f => el("label", {}, el("input", {type: "checkbox", checked: val(f.key) === "Yes",
-        onchange: e => { W.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}), el("div", {}, el("b", {}, f.label), el("span", {}, f.hint))))),
-      el("div", {class: "grid", style: "padding-top:0"}, fieldsOf("capabilities", f => f.kind !== "check").map(fieldNode)))];
+  if (step.id === "certificates") {
+    const transport = new Set(["mtls_cert", "mtls_key"]);
+    const ocFields = fieldsOf("integration", f => integrationCertFields.has(f.key));
+    if (!e2eOn() && sharedTransport()) {
+      ocFields.push(...fieldsOf("certificates", f => transport.has(f.key)));
+    }
+    return [
+      e2eOn() ? el("section", {class: "card"}, sectionHeading("End-to-end certificates", "e2eCertificates"),
+        el("div", {class: "grid"}, orderedFields("certificates",
+          ["mtls_cert", "mtls_key", "ca_check", "ca_file", "signing_key", "signing_kid", "jws_iss"]).map(fieldNode))) : "",
+      ocOn() ? el("section", {class: "card"}, sectionHeading("Ozone Connect certificates", "ocCertificates"),
+        el("div", {class: "grid"}, ocFields.map(fieldNode)),
+        e2eOn() && sharedTransport() ? el("p", {class: "pad"}, "This connection uses the transport certificate and key in End-to-end certificates.") : "",
+        ocCredentials()) : ""];
   }
-  if (step.area) return areaContent(step.area);
+  if (step.id === "capabilities") return supportedApis();
   if (step.id === "review") return reviewContent();
   return [];
 }
@@ -408,11 +575,11 @@ async function generate(what, btn) {
   } catch (e) { toast(e.message, true); btn.disabled = false; }
 }
 const dl = (kind, label) => el("button", {type: "button", onclick: async () => { await persist(); location.href = `/ob-tenants/api/tenants/${W.id}/oc-download/${kind}`; }}, label);
-function credentialsCard() {
+function ocCredentials() {
   const c = W.credentials || {}, x = c.cert, k = c.key;
   const row = (a, b) => [el("dt", {}, a), el("dd", {}, b || "–")];
   const parts = [];
-  if (x && !x.error) parts.push(el("h3", {class: "sub"}, "Client certificate (mTLS)"),
+  if (x && !x.error) parts.push(el("h4", {}, "Client certificate (mTLS)"),
     el("dl", {class: "found"}, row("Source", c.mtls), row("Subject", x.subject), row("Issuer", x.issuer + (x.self_signed ? "  (self-signed)" : "")),
       row("Valid", x.not_before + " to " + x.not_after), row("SHA-256 fingerprint", x.sha256), row("Serial", x.serial)),
     el("div", {class: "row", style: "padding:0 16px 16px"}, dl("cert", "Download certificate (PEM)"),
@@ -421,13 +588,14 @@ function credentialsCard() {
   else if (x && x.error) parts.push(el("p", {class: "pad bad"}, x.error));
   else if (c.mtls === "Generated by this tool") parts.push(el("div", {class: "row", style: "padding:16px"},
     el("span", {}, "No client certificate yet."), el("button", {class: "primary", type: "button", onclick: e => generate("cert", e.target)}, "Generate certificate")));
-  else parts.push(el("p", {class: "pad"}, c.mtls === "None" ? "No client certificate: Ozone Connect calls are made without mTLS." : "Upload the client certificate and key above, or choose Generated by this tool."));
-  if (k) parts.push(el("h3", {class: "sub"}, "Signature verification key (" + (val("oc_auth") === "JWT auth" ? "JWT auth" : "private_key_jwt") + ")"),
+  else if (val("oc_mtls") === "None") parts.push(el("p", {class: "pad"}, "Ozone Connect calls use no mTLS client certificate."));
+  else if (val("oc_mtls") !== "Same as the transport certificate") parts.push(el("p", {class: "pad"}, "Upload the client certificate and key above, or choose Generated by this tool."));
+  if (k) parts.push(el("h4", {}, "Signature verification key (" + (val("oc_auth") === "JWT auth" ? "JWT auth" : "private_key_jwt") + ")"),
     k.thumbprint ? [el("dl", {class: "found"}, row("Algorithm", k.alg), row("Key ID (kid)", k.kid), row("Key", k.kty + " " + k.size + "-bit"), row("JWK thumbprint", k.thumbprint)),
       el("div", {class: "row", style: "padding:0 16px 16px"}, dl("jwks", "Download JWKS"), dl("public-key", "Download public key (PEM)"))]
       : el("div", {class: "row", style: "padding:16px"}, el("span", {}, "No signing key yet: upload one above or"),
         el("button", {class: "primary", type: "button", onclick: e => generate("key", e.target)}, "Generate signing key")));
-  return el("section", {class: "card"}, el("h2", {}, "This tool’s credentials", el("small", {}, "set these up on the Ozone Connect side so it accepts the calls")),
+  return el("div", {class: "oc-credentials"}, el("h3", {}, "This tool’s credentials"),
     ...parts,
     el("div", {class: "row", style: "padding:12px 16px 16px;border-top:1px solid var(--line)"}, dl("setup", "Download set-up details (text)"),
       el("span", {style: "color:var(--muted);font-size:12px"}, "Everything the bank needs in one sheet. Private keys never leave this tool.")));
@@ -450,8 +618,11 @@ function discoveryCard() {
 async function fetchDiscovery(e) {
   const btn = e.target; btn.disabled = true;
   try {
-    const j = await send("POST", "/ob-tenants/api/discover", {url: val("well_known"), ca_check: val("ca_check"), ca_file: val("ca_file")});
-    W.discovery = j.found; W.sslRetry = false; W.discError = ""; Object.assign(W.values, j.fill);
+    const url = val("well_known").trim();
+    const j = await send("POST", "/ob-tenants/api/discover", {url, ca_check: val("ca_check"), ca_file: val("ca_file")});
+    if (j.found.token_endpoint_auth_methods_supported?.includes(val("client_auth"))) delete j.fill.client_auth;
+    W.discovery = {...j.found, source_url: url};
+    W.sslRetry = false; W.discError = ""; Object.assign(W.values, j.fill);
     if (!val("name").trim()) W.values.name = new URL(val("well_known")).hostname.split(".").slice(1, 3).join(" ") || "New tenant";
     await persist(); renderWizard(); 
   } catch (err) {
@@ -469,18 +640,57 @@ async function upload(key, file) {
 }
 
 // ------------------------------------------------------------- area steps ----
-function areaContent(area) {
-  const k = AREA_KEY[area];
-  const out = [el("section", {class: "card"}, el("h2", {}, area + " APIs for TPPs", el("small", {}, META.schema.find(f => f.key === "test_" + k).hint)),
-    endpointList(area, "E2E"))];
-  if (ocArea(area)) out.push(el("section", {class: "card"}, el("h2", {}, "Ozone Connect " + area + " APIs",
-    el("small", {}, "what the bank’s Ozone Connect implements, called by the platform")), endpointList(area, "Integration")));
-  return out;
+function supportedApis() {
+  const checks = fieldsOf("capabilities", f => f.kind === "check" && (e2eOn() || f.key !== "test_cof"));
+  const areas = el("section", {class: "card"}, sectionHeading("API areas", "supportedAreas"),
+    el("div", {class: "scope"}, checks.map(f => el("label", {}, el("input", {type: "checkbox", checked: val(f.key) === "Yes",
+      onchange: e => { W.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
+      el("div", {}, el("b", {}, f.label), el("span", {}, f.hint))))));
+  const modes = enabledModes();
+  if (!modes.includes(W.apiScope)) W.apiScope = modes[0];
+  const panelId = scope => "tenantApis-" + scope;
+  const tabId = scope => panelId(scope) + "-tab";
+  const choose = (scope, focus = false) => {
+    W.apiScope = scope;
+    modes.forEach((mode, i) => {
+      const selected = mode === scope;
+      buttons[i].classList.toggle("on", selected);
+      buttons[i].setAttribute("aria-selected", String(selected));
+      buttons[i].tabIndex = selected ? 0 : -1;
+      panels[i].hidden = !selected;
+      if (selected && focus) buttons[i].focus();
+    });
+  };
+  const buttons = modes.map((scope, i) => el("button", {
+    type: "button", role: "tab", id: tabId(scope), "aria-controls": panelId(scope), onclick: () => choose(scope),
+    onkeydown: e => {
+      const index = {Home: 0, End: modes.length - 1, ArrowLeft: (i + modes.length - 1) % modes.length,
+        ArrowRight: (i + 1) % modes.length}[e.key];
+      if (index == null) return;
+      e.preventDefault();
+      choose(modes[index], true);
+    }
+  }, modeName(scope) + " APIs"));
+  const panels = modes.map(scope => {
+    const isE2E = scope === "E2E";
+    const enabled = areasOn().filter(area => isE2E || META.integration_areas.includes(area));
+    return el("div", {id: panelId(scope), role: "tabpanel", "aria-labelledby": tabId(scope), tabindex: "0"},
+      enabled.length ? enabled.map(area => el("section", {class: "card"},
+        sectionHeading(isE2E ? area + " APIs for TPPs" : "Ozone Connect " + area + " APIs", (isE2E ? "e2e-" : "oc-") + area),
+        endpointList(area, scope))) : el("p", {class: "pad"}, "Select an API area above to see its endpoints."));
+  });
+  choose(W.apiScope);
+  return [areas, el("div", {class: "tabs", role: "tablist", "aria-label": "API testing modes"}, buttons), ...panels];
 }
 function endpointList(area, scope) {
   const key = AREA_KEY[area] + "_endpoints", cat = catalog(area, scope), every = catalog(area), ck = area + ":" + scope;
-  const chosen = new Set((val(key) || "").split(",").filter(k => every.some(e => e.key === k)));
-  const save = () => { W.values[key] = every.filter(e => chosen.has(e.key)).map(e => e.key).join(","); };
+  const scopeKeys = new Set(cat.map(endpoint => endpoint.key));
+  const chosen = new Set(val(key).split(",").filter(k => scopeKeys.has(k)));
+  const save = () => {
+    const other = new Set(val(key).split(",").filter(k => !scopeKeys.has(k)));
+    W.values[key] = every.filter(e => chosen.has(e.key) || other.has(e.key)).map(e => e.key).join(",");
+    markUnsaved();
+  };
   const mine = () => cat.filter(e => chosen.has(e.key)).length;
   if (!mine() && !W.cleared?.[ck]) { cat.filter(e => e.on).forEach(e => chosen.add(e.key)); save(); }   // first time: the defaults
   const groups = [...new Set(cat.map(e => e.group))];
@@ -542,29 +752,57 @@ async function completeAuth(input, btn) {
 async function removeToken(area, consent_id) { W.tokens = (await send("POST", `/ob-tenants/api/tenants/${W.id}/tokens`, {area, consent_id})).tokens; renderWizard(); }
 
 // ------------------------------------------------------------------ review ----
+function issueLocation(issue) {
+  const area = issue.match(/^(AIS|PIS|CoF):/)?.[1];
+  if (area) {
+    const integration = issue.includes("Ozone Connect");
+    return ["apis", (integration ? "oc-" : "e2e-") + area, integration ? "Integration" : "E2E"];
+  }
+  if (issue.includes("(Supported APIs)")) return ["apis", "supportedAreas"];
+  if (issue.includes("(Certificates)")) return ["certificates", e2eOn() ? "e2eCertificates" : "ocCertificates"];
+  if (/Ozone Connect CA file|Client certificate \(mTLS\) not set/.test(issue)) return ["certificates", "ocCertificates"];
+  return ["connections", issue.includes("(Integration)") ? "ocConnection" : "e2eConnection"];
+}
 function reviewContent() {
-  const all = steps().filter(s => s.id !== "review");
-  const show = k => { const f = META.schema.find(x => x.key === k); const v = val(k);
-    if (!v) return null; if (f.kind === "secret") return f.label + ": ••••" + String(v).slice(-4);
-    if (f.kind === "file") { const s = W.files[k] || {}; return f.label + ": " + (s.ok ? "✓ " : s.ok === false ? "✗ " : "") + (s.summary || v); }
-    if (f.kind === "endpoints") { const n = sc => catalog(f.step, sc).filter(e => v.split(",").includes(e.key)).length;
-      return n("E2E") + " TPP APIs" + (ocArea(f.step) ? " · " + n("Integration") + " Ozone Connect APIs" : ""); }
-    if (f.kind === "check") return v === "Yes" ? f.label : null;
-    return f.label + ": " + v; };
-  return [el("section", {class: "card"}, el("h2", {}, "Summary"), el("div", {class: "review"}, all.map(s => el("div", {class: "sec"},
-      el("b", {}, s.title),
-      el("div", {class: "vals"}, META.schema.filter(f => f.step === s.id && visible(f) && !f.show_multi).map(f => show(f.key)).filter(Boolean).join(" · ") || "–"),
-      el("button", {class: "link", onclick: () => go(s.id)}, "Edit"))))),
-    el("section", {class: "card"}, el("h2", {}, W.issues.length ? "Still missing" : "Tenant profile complete"),
-      el("div", {style: "padding:14px 16px"}, W.issues.length ? el("ul", {class: "issues"}, W.issues.map(i => el("li", {}, i)))
-        : el("p", {style: "margin:0;color:var(--ok)"}, "Everything about this financial institution is set. Tokens, rates and test data are set in the test profile."),
-        ""))];
+  const readiness = el("section", {class: "card readiness"}, el("h2", {}, "Setup readiness"),
+    el("div", {class: "readiness-body"},
+      W.issues.length ? [el("strong", {}, "Settings to fix"),
+        el("ul", {class: "issues"}, W.issues.map(issue => el("li", {}, issue, " ",
+          el("button", {class: "link", "aria-label": "Fix " + issue, onclick: () => go(...issueLocation(issue))}, "Fix"))))]
+        : el("strong", {class: "outcome ok"}, "Required settings are complete.")));
+  const checks = el("section", {class: "card"}, el("h2", {}, "Connection checks"), enabledModes().map(connectionCheck));
+  const overview = enabledModes().map(scope => {
+    const e2e = scope === "E2E";
+    const coverage = areasOn().filter(area => e2e || ocArea(area)).map(area => {
+      const selected = new Set(val(AREA_KEY[area] + "_endpoints").split(","));
+      const count = catalog(area, scope).filter(endpoint => selected.has(endpoint.key)).length;
+      return area + " · " + count + " endpoint" + (count === 1 ? "" : "s");
+    });
+    const headers = e2e ? [] : val("oc_headers").split("\n")
+      .map(line => line.match(/^\s*([\w!#$%&'*+.^`|~-]+)\s*:/)?.[1]).filter(Boolean);
+    return el("section", {class: "card"}, el("h2", {}, modeName(scope) + " summary"),
+      el("div", {class: "review"},
+        el("div", {class: "sec"}, el("b", {}, "Target"), el("div", {class: "vals"}, val(e2e ? "rs_host" : "oc_base_uri") || "Missing"),
+          el("button", {class: "link", "aria-label": "Edit " + modeName(scope) + " target",
+            onclick: () => go("connections", e2e ? "e2eConnection" : "ocConnection")}, "Edit")),
+        el("div", {class: "sec"}, el("b", {}, "API coverage"), el("div", {class: "vals"}, coverage.join(" / ") || "No API areas selected"),
+          el("button", {class: "link", "aria-label": "Edit " + modeName(scope) + " API coverage",
+            onclick: () => go("apis", "supportedAreas", scope)}, "Edit")),
+        headers.length ? el("div", {class: "sec"}, el("b", {}, "Custom headers"),
+          el("div", {class: "vals"}, headers.map(name => name + " · ••••").join(" / "))) : ""));
+  });
+  return [readiness, checks, ...overview];
 }
 async function finish() {
-  try { await persist({complete: true});
+  if (W.saving) return;
+  W.saving = true;
+  try { await persist({complete: !W.issues.length});
     if (FROM_RUN && !W.issues.length) { location.href = "/ob-run#" + RUN_PROFILE; return; }
-    toast("Tenant profile “" + val("name") + "” saved. Create a test profile for it under Test profiles."); showList(); }
+    if (!W.issues.length) OBGuide.completed("tenant", W.id);
+    if (!OBGuide.demo || W.issues.length) toast(W.issues.length ? "Tenant draft saved." : "Tenant setup complete. You can now create a test profile.");
+    await showList(); }
   catch (e) { toast(e.message, true); }
+  finally { if (W) W.saving = false; }
 }
 
 // -------------------------------------------------------------------- boot ----
@@ -572,7 +810,9 @@ UI.header("tenants");
 (async () => {
   try { META = await api("/ob-tenants/api/meta");
     const h = location.hash.slice(1);
-    if (h === "new") openWizard(null); else if (h) openWizard(h).catch(showList); else showList();
+    if (h === "new") openWizard(null);
+    else if (h) openWizard(h, QS.get("step") === "basics" ? "basics" : undefined).catch(showList);
+    else showList();
   } catch (e) { toast("Could not load: " + e.message, true); }
 })();
 </script>

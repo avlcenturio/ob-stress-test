@@ -491,7 +491,7 @@ Certificate paths are resolved inside the data folder automatically.
 
 | Variable | Used by | Purpose |
 |---|---|---|
-| `OB_WEB_USER`, `OB_WEB_PASSWORD` | app | When both are set, every page asks for this login (`/ob-health` stays open) |
+| `OB_WEB_USER`, `OB_WEB_PASSWORD` | app | Single administrator credentials. The local loopback launch and local Compose default to `admin` / `oxygen`. Set both explicitly on a server. `/ob-health` stays open. |
 | `OB_BIND` | compose | Address the port binds to: `127.0.0.1` (default, this machine only) or `0.0.0.0` |
 | `OB_IMAGE` | `docker-compose.deploy.yml` | Image to run, e.g. `yourname/ob-stress-test:1.2.3` |
 | `OB_HEALTH_SCHEME` | health check | `https` when Locust serves HTTPS (set by the server compose files) |

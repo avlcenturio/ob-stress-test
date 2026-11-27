@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 
 import attest_functional
 import attest_schema
+from ob_core import THROUGHPUT_TOLERANCE, median_rtt, profile_benchmark_limits, time_split
 
 import matplotlib
 
@@ -232,7 +233,7 @@ def chart_latency(hist, bp, slo=None):
     for key, color, lab in (("p50", C_P50, "p50"), ("p95", C_P95, "p95"), ("p99", C_P99, "p99")):
         ax.plot(x, [h[key] for h in hist], color=color, lw=1.6, label=lab)
     if slo:
-        ax.axhline(slo, color=C_BAD, lw=1, ls="--", label=f"OBL benchmark ({slo:,.0f} ms, average)")
+        ax.axhline(slo, color=C_BAD, lw=1, ls="--", label=f"Benchmark ({slo:g} ms, average)")
     mark_bp(ax, hist, bp)
     ax.set_ylabel("Response time (ms)")
     ax.set_xlabel("Minutes into test")
@@ -261,7 +262,7 @@ def chart_endpoints(endpoints, slo):
     labels = [label(e) for e in eps]
     vals = [e["avg"] or 0 for e in eps]
     ax.barh(labels, vals, color=[C_BAD if v > slo else C_P95 for v in vals], height=0.6)
-    ax.axvline(slo, color=C_BAD, lw=1, ls="--", label=f"OBL benchmark {slo:,.0f} ms (average)")
+    ax.axvline(slo, color=C_BAD, lw=1, ls="--", label=f"Benchmark {slo:g} ms (average)")
     for y, v in enumerate(vals):
         ax.annotate(f"{v:,.0f} ms", (v, y), xytext=(4, 0), textcoords="offset points", va="center", fontsize=8.5)
     ax.set_xlim(0, max(vals + [slo]) * 1.12)
@@ -286,7 +287,7 @@ def load_timeline(prefix):
     except ValueError:
         return None
     secs = data.get("secs") or []
-    if len(secs) < 2:
+    if not secs:
         return None
     t0, t1 = secs[0][0], secs[-1][0]
     span = list(range(t0, t1 + 1))
@@ -303,31 +304,6 @@ def load_timeline(prefix):
     return {"t0": t0, "ts": span, "n": n, "err": err, "ep": ep, "errors": data.get("errors") or {},
             "phases": data.get("phases") or {}, "rtt": rtt, "wait_n": wait_n, "wait_ms": wait_ms,
             "notices": data.get("notices") or []}
-
-
-def median_rtt(tl):
-    vals = sorted(x[1] for x in (tl or {}).get("rtt") or [])
-    if not vals:
-        return None
-    mid = len(vals) // 2
-    return vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
-
-
-def time_split(tl):
-    """Per endpoint, average milliseconds per request: connection setup, network, server (estimated), download."""
-    rtt = median_rtt(tl) or 0.0
-    out = {}
-    for name, p in (tl or {}).get("phases", {}).items():
-        n = p.get("n") or 0
-        if not n:
-            continue
-        setup = (p["tcp_ms"] + p["tls_ms"]) / n
-        wait = p["wait_ms"] / n
-        network = min(rtt, wait)
-        out[name] = {"setup": setup, "network": network, "server": max(0.0, wait - network),
-                     "download": p["dl_ms"] / n, "total": p["total_ms"] / n, "n": n, "new_conns": p["conn_n"],
-                     "tcp": p["tcp_ms"] / max(1, p["conn_n"]), "tls": p["tls_ms"] / max(1, p["conn_n"])}
-    return out
 
 
 def _window(values, w=10):
@@ -384,7 +360,7 @@ def chart_avg_over_time(tl, slo, bp_ts=None, top=4):
             vals = [s[i] for s in series if s[i] is not None]
             mean.append(sum(vals) / len(vals) if vals else None)
         ax.plot(x, mean, color=C_USERS, lw=1.3, label=f"others ({len(rest)}, mean)")
-    ax.axhline(slo, color=C_BAD, lw=1, ls="--", label=f"OBL benchmark {slo:,.0f} ms")
+    ax.axhline(slo, color=C_BAD, lw=1, ls="--", label=f"Benchmark {slo:g} ms")
     if bp_ts:
         bx = (bp_ts - tl["t0"]) / 60
         ax.axvline(bx, color=C_BAD, lw=1, ls=":")
@@ -402,7 +378,7 @@ def chart_5xx(tl, slo):
     pct = tl_pct(tl, [c for c in tl["err"] if is_5xx(c)])
     fig, ax = plt.subplots(figsize=(9, 2.6))
     ax.plot(x, pct, color=C_BAD, lw=1.8, label="5xx responses (% of requests)")
-    ax.axhline(slo, color=C_BAD, lw=1, ls="--", label=f"OBL benchmark {slo:g}%")
+    ax.axhline(slo, color=C_BAD, lw=1, ls="--", label=f"Benchmark {slo:g}%")
     ax.set_ylim(0, max([slo * 2] + [p * 1.15 for p in pct]))
     ax.set_ylabel("% of requests")
     ax.set_xlabel("Minutes into test")
@@ -569,12 +545,18 @@ def throughput_target(run_ctx):
     return {"peak": peak, "factor": factor, "value": round(peak * factor, 2)}
 
 
-def obl_assessment(endpoints, total, hist, failures, args, run_ctx=None):
+def obl_assessment(endpoints, total, hist, failures, args, run_ctx=None, timeline=None):
     kinds = classify_failures(failures)
     api = [e for e in endpoints if is_api(e) and e["count"]]
+    statuses = (timeline or {}).get("errors") or {}
     for e in endpoints:
         k = kinds.get((e["method"], e["name"]), {"5xx": 0, "no_reply": 0, "4xx": 0})
         e["n5xx"], e["no_reply"], e["n4xx"] = k["5xx"], k["no_reply"], k["4xx"]
+        if timeline and is_api(e):
+            e["n5xx"] = sum(detail["endpoints"].get(e["name"], 0) for code, detail in statuses.items()
+                            if len(code) == 3 and code.startswith("5"))
+            e["n4xx"] = sum(detail["endpoints"].get(e["name"], 0) for code, detail in statuses.items()
+                            if len(code) == 3 and code.startswith("4"))
         e["pct5xx"] = 100.0 * e["n5xx"] / e["count"] if e["count"] else 0.0
         e["area"] = area_of(e) if is_api(e) else ("Token" if e["method"] == "AUTH" else "Settings")
         e["ok"] = (not is_api(e)) or ((e["avg"] or 0) <= args.avg_ms and e["pct5xx"] <= args.max_5xx_pct)
@@ -587,7 +569,7 @@ def obl_assessment(endpoints, total, hist, failures, args, run_ctx=None):
     sustained, peak_users = sustained_throughput(hist)
     target = throughput_target(run_ctx)
     if target and sustained is not None:
-        t_ok = sustained >= target["value"] * 0.98      # within 2%: smoothing of the per-second measurement
+        t_ok = sustained >= target["value"] * THROUGHPUT_TOLERANCE      # within 2%: smoothing of the per-second measurement
         t_check = {"name": "Throughput and users", "ok": t_ok,
                    "target": f"≥ {target['factor']:g} × peak-hour requests per second of the existing digital channel "
                              f"({target['peak']:g} req/s × {target['factor']:g} = {target['value']:g} req/s)",
@@ -601,7 +583,7 @@ def obl_assessment(endpoints, total, hist, failures, args, run_ctx=None):
                                "no target: peak-hour usage isn’t set in the test profile"}
     checks = [
         t_check,
-        {"name": "Performance", "target": f"average ≤ {args.avg_ms:,.0f} ms per endpoint response", "ok": not slow,
+        {"name": "Performance", "target": f"average ≤ {args.avg_ms:g} ms per endpoint response", "ok": not slow,
          "measured": (f"slowest endpoint averages {fmt_ms(worst['avg'])} ({label(worst)})" if worst else "no API calls")
          + (f"; {len(slow)} endpoint(s) over" if slow else "")},
         {"name": "Error rate", "target": f"≤ {args.max_5xx_pct:g}% 5xx responses", "ok": pct5xx <= args.max_5xx_pct,
@@ -618,7 +600,7 @@ def obl_assessment(endpoints, total, hist, failures, args, run_ctx=None):
                         f"({target['factor']:g} × peak {target['peak']:g} req/s). Add users or raise the requests per "
                         "second per user, or check whether the financial institution limited the rate.")
     for e in slow:
-        findings.append(f"Performance: {label(e)} averaged {fmt_ms(e['avg'])} against {args.avg_ms:,.0f} ms "
+        findings.append(f"Performance: {label(e)} averaged {fmt_ms(e['avg'])} against {args.avg_ms:g} ms "
                         f"(p95 {fmt_ms(e['p95'])}, {e['count']:,} requests).")
     if not checks[2]["ok"]:
         for e in sorted([e for e in api if e["n5xx"]], key=lambda e: -e["n5xx"])[:5]:
@@ -637,7 +619,7 @@ def verdict_text(assess, total, hist, bp, args):
         if c["Throughput and users"]["ok"]:
             parts.append(f"throughput ({assess['sustained']:,.1f} req/s sustained against a "
                          f"{assess['target']['value']:g} req/s target)")
-        parts.append(f"performance (every endpoint averages within {args.avg_ms:,.0f} ms)")
+        parts.append(f"performance (every endpoint averages within {args.avg_ms:g} ms)")
         parts.append(f"error rate ({assess['pct5xx']:.2f}% 5xx)")
         listed = ", ".join(parts[:-1]) + " and " + parts[-1]
         return ("Passed", f"Meets the benchmarks for {listed}, with up to {peak_users:.0f} concurrent users.")
@@ -1161,10 +1143,10 @@ def build_html(ctx):
                   "users are running." if tgt else " No throughput target: set the peak-hour usage in the test profile."))
         parts.append(f"<h2>1. Throughput and users</h2><p class=\"note\">{e(tnote)}</p>{charts['throughput']}")
     bp = ctx.get("bp")
-    perf_note = (f"The OBL benchmark is an average of {a.avg_ms:,.0f} ms per endpoint response. " +
+    perf_note = (f"The configured limit is an average of {a.avg_ms:g} ms per endpoint response. " +
                  (f"Degradation point at about {bp['users']:,.0f} concurrent users: from there, an endpoint’s average "
                   f"or the 5xx share stayed over the benchmark for {a.sustain} seconds or more." if bp else
-                  f"No degradation point: no endpoint’s average stayed above {a.avg_ms:,.0f} ms for {a.sustain} "
+                  f"No degradation point: no endpoint’s average stayed above {a.avg_ms:g} ms for {a.sustain} "
                   "seconds or more."))
     parts.append(f"<h2>2. Performance</h2><p class=\"note\">{e(perf_note)}</p>")
     if charts.get("avg_time"):
@@ -1190,7 +1172,7 @@ def build_html(ctx):
         parts.append("<h3>Response time percentiles</h3><p class=\"note\">For engineers: p50, p95 and p99 across all "
                      "endpoints. Informational only; Locust rounds these (10 ms steps between 100 ms and 1 s).</p>"
                      + charts["latency"])
-    parts.append("<h2>3. Error rate</h2><p class=\"note\">Only 5xx responses count towards the OBL benchmark. Other "
+    parts.append("<h2>3. Error rate</h2><p class=\"note\">Only 5xx responses count towards the benchmark. Other "
                  "errors are shown separately so their cause is visible.</p>")
     if charts.get("e5xx"):
         parts.append(f"<h3>5xx errors</h3>{charts['e5xx']}")
@@ -1208,7 +1190,7 @@ def build_html(ctx):
                  "benchmark</th><th>Requests</th><th>Share</th><th class=\"l\">Where / when</th><th class=\"l\">"
                  f"Example message</th></tr></thead><tbody>{et}</tbody></table></div>")
     parts.append(f"<h2>4. Endpoints summary</h2><p class=\"note\">Sorted by average response time. An endpoint passes "
-                 f"when its average is ≤ {a.avg_ms:,.0f} ms and 5xx ≤ {a.max_5xx_pct:g}%. Token and settings lines "
+                 f"when its average is ≤ {a.avg_ms:g} ms and 5xx ≤ {a.max_5xx_pct:g}%. Token and settings lines "
                  "are shown for information only.</p><div class=\"scroll\"><table><thead><tr><th class=\"l\">"
                  "Endpoint</th><th>Requests</th><th>Average</th><th>Server (est.)</th><th>p95</th><th>5xx</th><th>4xx</th>"
                  "<th>Status</th>"
@@ -1273,7 +1255,7 @@ def build_md(ctx):
               "|---|---|---:|---:|---|"]
     lines += [f"| {r['label']} | {'Yes' if r['counts'] else 'No'} | {r['count']:,} | {r['share']:.2f}% | "
               f"{r['where'] or '–'}{('; ' + r['when']) if r['when'] else ''} |" for r in ctx["error_types"]]
-    lines += ["", f"## Endpoints summary (average ≤ {a.avg_ms:,.0f} ms, 5xx ≤ {a.max_5xx_pct:g}%)", "",
+    lines += ["", f"## Endpoints summary (average ≤ {a.avg_ms:g} ms, 5xx ≤ {a.max_5xx_pct:g}%)", "",
               "| Endpoint | Requests | Average | p95 | 5xx | 4xx | Status |",
               "|---|---:|---:|---:|---:|---:|---|"]
     lines += [f"| {label(x)} | {x['count']:,} | {fmt_ms(x['avg'])} | {fmt_ms(x['p95'])} | {x.get('n5xx', 0):,} | "
@@ -1291,8 +1273,8 @@ def main():
     p.add_argument("--context", help="run details JSON (default: context.json next to the CSVs)")
     p.add_argument("--env", default=os.getenv("OB_ENV_NAME", ""), help="environment label, e.g. Sandbox")
     p.add_argument("--target", default=os.getenv("OB_BASE_URL", ""), help="API base URL tested")
-    p.add_argument("--avg-ms", type=float, default=750, help="OBL benchmark: average response per endpoint (default 750 ms)")
-    p.add_argument("--max-5xx-pct", type=float, default=0.5, help="OBL benchmark: 5xx error rate (default 0.5%%)")
+    p.add_argument("--avg-ms", type=float, help="Maximum average response per endpoint in ms (default from the saved profile or 750 ms)")
+    p.add_argument("--max-5xx-pct", type=float, help="Maximum 5xx rate (default from the saved profile or 0.5%%)")
     p.add_argument("--availability-pct", type=float, default=99.5, help="OBL benchmark: uptime (default 99.5%%)")
     p.add_argument("--sustain", type=int, default=30,
                    help="seconds the target must be missed continuously to call a breaking point (default 30)")
@@ -1315,11 +1297,16 @@ def main():
                 run_ctx = json.load(fh)
         except ValueError:
             run_ctx = {}
+    limits = profile_benchmark_limits(run_ctx)
+    if args.avg_ms is None:
+        args.avg_ms = limits["benchmark_avg_ms"]
+    if args.max_5xx_pct is None:
+        args.max_5xx_pct = limits["benchmark_5xx_pct"]
     tl = load_timeline(args.prefix)
-    assess = obl_assessment(endpoints, total, hist, failures, args, run_ctx)
+    assess = obl_assessment(endpoints, total, hist, failures, args, run_ctx, tl)
     endpoints.sort(key=lambda e: (not is_api(e), -(e["avg"] or 0)))
     failures.sort(key=lambda f: num(f.get("Occurrences")) or 0, reverse=True)
-    # degradation point: same rules as the verdict (endpoint average over the benchmark, or 5xx over 0.5%)
+    # degradation point: same rules as the verdict (endpoint average over the benchmark, or 5xx over the configured limit)
     if tl and hist:
         bp = degradation_from_timeline(tl, hist, args)
     else:

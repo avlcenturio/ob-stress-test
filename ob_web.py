@@ -1,13 +1,61 @@
 """Routes for the Tenants page, served by Locust's own web server."""
+import csv
+import io
 import json
 import os
 
 from flask import Response, jsonify, request
 
 import attest_e2e
+import attest_schema
 import ob_core as core
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def conformance_csv(directory):
+    """Build flat result tables and keep structured evidence in JSON-valued columns."""
+    def read(name):
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def table(columns, rows):
+        output = io.StringIO(newline="")
+        writer = csv.DictWriter(output, fieldnames=columns)
+        writer.writeheader()
+        for row in rows:
+            values = {}
+            for key in columns:
+                value = row.get(key)
+                if isinstance(value, (list, dict)):
+                    value = json.dumps(value, ensure_ascii=False)
+                if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+                    value = "'" + value
+                values[key] = value
+            writer.writerow(values)
+        return output.getvalue()
+
+    schema = read("run_schema.json")
+    if schema is not None:
+        endpoints = schema.get("endpoints") or []
+        yield "schema_results.csv", table(
+            ("area", "method", "path", "in_spec", "validated", "passed", "failed", "statuses", "samples"), endpoints)
+        yield "schema_findings.csv", table(
+            ("area", "method", "path", "severity", "title", "message", "where", "spec", "count", "examples"),
+            ({**{key: endpoint.get(key) for key in ("area", "method", "path")}, **issue}
+             for endpoint in endpoints for issue in endpoint.get("issues") or []))
+        yield "schema_summary.csv", table(
+            ("standard", "version", "mode", "validated", "failed", "sampling", "errors"), [schema])
+    functional = read("run_functional.json")
+    if functional is not None:
+        yield "functional_results.csv", table(
+            ("id", "title", "kind", "area", "endpoint", "requirements", "level", "status", "expected",
+             "actual", "why", "evidence"), functional.get("results") or [])
+        yield "functional_summary.csv", table(
+            ("standard", "version", "scope", "total", "done", "counts"), [functional])
 
 
 def register(app, environment):
@@ -35,7 +83,8 @@ def register(app, environment):
 
     @app.route("/ob-ui/<name>")
     def ob_ui_file(name):
-        files = {"ui.js": ("ob_ui.js", "text/javascript"), "ui.css": ("ob_ui.css", "text/css")}
+        files = {"ui.js": ("ob_ui.js", "text/javascript"), "ui.css": ("ob_ui.css", "text/css"),
+                 "guide.js": ("ob_guide.js", "text/javascript")}
         if name not in files:
             return Response("", status=404)
         with open(os.path.join(HERE, files[name][0]), encoding="utf-8") as fh:
@@ -140,7 +189,12 @@ def register(app, environment):
 
     @app.route("/ob-tenants/api/tenants/<tid>/test", methods=["POST"])
     def ob_test(tid):
-        return ok(results=[{"ok": a, "message": b} for a, b in core.test_connection(tid)])
+        try:
+            return ok(results=[{"ok": a, "message": b} for a, b in core.test_connection(tid, request.args.get("scope"))])
+        except KeyError as e:
+            return fail(e, 404)
+        except ValueError as e:
+            return fail(e, 400)
 
     @app.route("/ob-tenants/api/tenants/<tid>/export")
     def ob_export(tid):
@@ -178,16 +232,20 @@ def register(app, environment):
     # ----------------------------------------------------------- test profiles ----
     def profile_payload(pid):
         p = core.get_profile(pid)
+        run = None
         try:
-            issues = core.validate_profile(core.get_run(pid))
+            run = core.get_run(pid)
+            issues = core.validate_profile(run)
         except KeyError as e:
             issues = [str(e).strip("'\"")]
+        requirements = core.token_requirements(run) if run else []
         tenant_ids = {x["id"] for x in core.list_tenants()}
         t = core.get_tenant(p["tenant"]) if p.get("tenant") in tenant_ids else None
         return {"id": pid, "values": p, "tokens": core.token_overview(pid), "issues": issues,
                 "fixes": core.issue_fixes(issues),
-                "functional_needs": (attest_e2e.needs(pid) if p.get("suite_functional") == "Yes"
-                                     and core.profile_scope(p) == "E2E" else []),
+                "token_requirements": requirements,
+                "manual_rows": {a: core.manual_rows(p, a, pid) for a in core.AREAS},
+                "functional_needs": attest_e2e.needs(run, requirements) if run and requirements else [],
                 "tenant": ({"id": p["tenant"], "name": t.get("name"), "rs_host": t.get("rs_host"), "version": t.get("version"),
                             "scopes": core.tenant_scopes(t), "oc_base_uri": t.get("oc_base_uri", ""),
                             "redirect_uri": t.get("redirect_uri", ""),
@@ -204,7 +262,8 @@ def register(app, environment):
         return ok(schema=core.PROFILE_SCHEMA, steps=core.PROFILE_STEPS, endpoints=core.ENDPOINTS, areas=core.AREAS,
                   integration_areas=core.INTEGRATION_AREAS,
                   tenants=core.list_tenants(), callback=request.host_url.rstrip("/") + "/ob-callback",
-                  templates=core.standard_templates(), payment_types=core.PAYMENT_TYPES)
+                  templates=core.standard_templates(), payment_types=core.PAYMENT_TYPES,
+                  ais_permissions={version: attest_schema.ais_permissions(version) for version in ("3.1", "4.0")})
 
     def _profile_body():
         body = request.get_json(force=True) or {}
@@ -239,6 +298,25 @@ def register(app, environment):
             return fail(e)
         return ok(created=created, tokens=core.token_overview(pid))
 
+    @app.route("/ob-profiles/api/profiles/<pid>/consent-json", methods=["POST"])
+    def ob_profile_consent_json(pid):
+        body = request.get_json(force=True) or {}
+        area, payment_type = body.get("area"), body.get("payment_type", "domestic")
+        if area not in ("AIS", "PIS") or (area == "PIS" and payment_type not in core.PAYMENT_TYPES):
+            return fail("Choose an AIS or PIS consent type.")
+        try:
+            run = core.get_run(pid)
+            run.update({k: v for k, v in body.get("values", {}).items() if core.PROFILE_FIELDS.get(k, {}).get("testdata")})
+            run.update(ais_use_json="No", pis_use_json="No")
+            if area == "AIS":
+                path, defaults = "/account-access-consents", core.account_consent_body(run, template=True)
+            else:
+                path = "/" + core.PAYMENT_TYPES[payment_type]["consent"]
+                defaults, _ = core.payment_consent_body_for(run, payment_type)
+            return ok(body=attest_schema.consent_json_example(run["version"], area, path, core.consent_json_defaults(defaults)))
+        except (KeyError, ValueError, TypeError, core.FlowError) as e:
+            return fail(e)
+
     @app.route("/ob-profiles/api/profiles/<pid>/tokens", methods=["GET", "POST"])
     def ob_profile_tokens(pid):
         if request.method == "POST":
@@ -267,7 +345,6 @@ def register(app, environment):
 
     # ------------------------------------------------------------- run history ----
     import importlib.util
-    import io
     import subprocess
     import sys
     import zipfile
@@ -278,7 +355,7 @@ def register(app, environment):
 
     @app.route("/ob-profiles/api/profiles/<pid>/runs")
     def ob_profile_runs(pid):
-        return ok(runs=core.list_runs(pid), has_pdf=has_pdf)
+        return ok(runs=core.list_runs(pid, with_kpis=True), has_pdf=has_pdf)
 
     @app.route("/ob-runs/<run_id>/<kind>")
     def ob_run_file(run_id, kind):
@@ -296,9 +373,12 @@ def register(app, environment):
         if kind == "csv":
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                generated = dict(conformance_csv(d))
                 for f in sorted(os.listdir(d)):
-                    if f.endswith(".csv"):
+                    if f.endswith(".csv") and f not in generated:
                         z.write(os.path.join(d, f), f)
+                for name, contents in generated.items():
+                    z.writestr(name, contents)
             buf.seek(0)
             return send_file(buf, mimetype="application/zip", as_attachment=True, download_name=f"run-{run_id}-data.zip")
         if kind in ("report", "summary"):
@@ -360,4 +440,6 @@ def register(app, environment):
             core.delete_run(run_id)
         except KeyError as e:
             return fail(e, 404)
+        except ValueError as e:
+            return fail(e, 409)
         return ok()

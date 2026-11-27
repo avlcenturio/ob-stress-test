@@ -21,7 +21,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 # Application code (read-only at runtime)
 COPY locustfile.py ob_core.py ob_web.py ob_brand.py report.py attest_schema.py attest_integration.py exemption_report.py exemption_config.yaml \
-     ob_tenants.html ob_profiles.html ob_callback.html healthcheck.py ./
+     attest_e2e.py attest_functional.py ob_run.html ob_tenants.html ob_profiles.html ob_callback.html ob_login.html \
+     ob_ui.js ob_ui.css ob_guide.js healthcheck.py ./
 COPY brand ./brand
 COPY specs ./specs
 

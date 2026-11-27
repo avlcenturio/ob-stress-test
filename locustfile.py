@@ -20,6 +20,7 @@ import uuid
 from datetime import datetime
 
 from locust import HttpUser, between, constant_throughput, events
+from locust.stats import bucket_response_time, calculate_response_time_percentile
 
 import attest_e2e
 import attest_functional
@@ -63,6 +64,15 @@ def headless_profile_settings(environment, **_):
             o.run_time = core.run_time_seconds(p.get("run_time"))
         except ValueError as e:
             log.warning("%s Running until stopped.", e)
+    if getattr(environment, "runner", None) is not None and not getattr(o, "master", False):
+        if p.get("suite_functional") == "Yes" or profile_warmup(p):
+            run["deferred_run_time"], o.run_time = o.run_time, None
+
+
+def profile_warmup(profile):
+    if profile.get("suite_performance", "Yes") == "Yes" or profile.get("suite_schema") == "Yes":
+        return core.phase_delay_seconds(profile.get("load_warmup_s"))
+    return 0
 
 
 @events.init.add_listener
@@ -70,35 +80,52 @@ def add_pages(environment, **_):
     if environment.web_ui is None:
         return
     app = environment.web_ui.app
+    _protect(app, environment.web_ui)
     ob_web.register(app, environment)
     ob_brand.register(app)
-    _protect(app)
 
     @app.before_request
     def start_from_profile():
         """Start: users, ramp up, requests per second, run time and host all come from the chosen test profile."""
-        from flask import request
+        from flask import jsonify, request
         from werkzeug.datastructures import ImmutableMultiDict
         if request.path != "/swarm" or request.method != "POST" or not request.form.get("ob_profile"):
             return None
+        fresh_start = request.form.get("ob_start") == "1"
+        if fresh_start:
+            runner = environment.runner
+            pending = (getattr(environment.web_ui, "_swarm_greenlet", None),
+                       getattr(runner, "spawning_greenlet", None))
+            if (run.get("finishing") or (runner and runner.state in ("spawning", "running", "cleanup", "stopping"))
+                    or any(g is not None and not g.dead for g in pending)):
+                return jsonify(success=False, message="A test is already running or preparing its report."), 409
         try:
             p = core.get_profile(request.form["ob_profile"])
             run_cfg = core.get_run(request.form["ob_profile"])
         except KeyError:
+            if fresh_start:
+                return jsonify(success=False, message="The test profile is unavailable."), 404
             return None
+        if fresh_start:
+            issues = core.validate_profile(run_cfg)
+            if issues:
+                return jsonify(success=False, message=" ".join(issues)), 400
         form = [(k, v) for k, v in request.form.items(multi=True)
-                if k not in ("user_count", "spawn_rate", "run_time", "host", "ob_user_tps")]
+                if k not in ("user_count", "spawn_rate", "run_time", "host", "ob_user_tps", "ob_start")]
         form += [("user_count", str(int(float(p.get("users") or 1)))), ("spawn_rate", str(p.get("spawn_rate") or 1)),
                  ("host", run_cfg.get("rs_host", "")), ("ob_user_tps", str(p.get("user_tps") or ""))]
         run["deferred_run_time"] = None
-        if (p.get("run_time") or "").strip():
-            if p.get("suite_functional") == "Yes":
-                try:   # functional cases run first: the load's run time starts after them
-                    run["deferred_run_time"] = core.run_time_seconds(p["run_time"])
-                except ValueError:
-                    pass
+        if environment.parsed_options is not None:
+            environment.parsed_options.run_time = None
+        duration = (p.get("run_time") or "").strip()
+        if duration:
+            if p.get("suite_functional") == "Yes" or profile_warmup(p):
+                try:
+                    run["deferred_run_time"] = core.run_time_seconds(duration)
+                except ValueError as e:
+                    return jsonify(success=False, message=str(e)), 400
             else:
-                form.append(("run_time", p["run_time"].strip()))
+                form.append(("run_time", duration))
         request.form = ImmutableMultiDict(form)   # what Locust's start handler reads
         return None
 
@@ -115,27 +142,99 @@ def add_pages(environment, **_):
                     pass
 
 
-def _protect(app):
-    """Optional login for every page (set OB_WEB_USER and OB_WEB_PASSWORD), e.g. when running on a server."""
+def _protect(app, web_ui):
+    """One administrator for the web UI and API."""
     import hmac
-    from flask import Response, request
-    user, password = os.getenv("OB_WEB_USER", ""), os.getenv("OB_WEB_PASSWORD", "")
+    import secrets
+    from datetime import timedelta
+    from pathlib import Path
+    from urllib.parse import unquote, urlsplit
+
+    from flask import redirect, render_template_string, request, session, url_for
+
+    user, password = os.getenv("OB_WEB_USER"), os.getenv("OB_WEB_PASSWORD")
+    loopback = ("127.0.0.1", "::1", "localhost")
+    if not user and not password and (web_ui.host in loopback or os.getenv("OB_BIND") in loopback):
+        user, password = "admin", "oxygen"
+    configured = bool(user and password)
+    app.config.update(
+        SECRET_KEY=os.getenv("OB_WEB_SESSION_SECRET") or secrets.token_hex(32),
+        SESSION_COOKIE_NAME="ozone_attestation_session",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=bool(web_ui.tls_cert),
+        SESSION_REFRESH_EACH_REQUEST=False,
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+    )
+    credential_marker = hmac.new(
+        app.secret_key.encode(), (str(user) + "\0" + str(password)).encode(), "sha256"
+    ).hexdigest()
+
+    def matches(username, secret):
+        return configured and hmac.compare_digest((username or "").encode(), user.encode()) and (
+            hmac.compare_digest((secret or "").encode(), password.encode()))
+
+    def signed_in():
+        return configured and hmac.compare_digest(session.get("administrator", ""), credential_marker)
+
+    def destination(value):
+        decoded = unquote(value)
+        if not decoded.startswith("/") or decoded.startswith("//") or "\\" in decoded or any(ord(c) < 32 for c in decoded):
+            return "/ob-run"
+        if decoded.split("?", 1)[0] in ("/ob-login", "/ob-logout"):
+            return "/ob-run"
+        return value
 
     @app.route("/ob-health")
     def ob_health():
         return {"ok": True}
 
-    if not (user and password):
-        return
+    @app.route("/ob-login", methods=["GET", "POST"])
+    def ob_login():
+        target = destination(request.values.get("next") or "/ob-run")
+        if signed_in():
+            return redirect(target)
+        error, status = "", 200
+        if not configured:
+            error, status = "Set OB_WEB_USER and OB_WEB_PASSWORD to enable sign-in.", 503
+        elif request.method == "POST":
+            if matches(request.form.get("username"), request.form.get("password")):
+                session.clear()
+                session.permanent = True
+                session["administrator"] = credential_marker
+                return redirect(target, code=303)
+            error, status = "The username or password is incorrect.", 401
+        template = Path(__file__).with_name("ob_login.html").read_text(encoding="utf-8")
+        return render_template_string(template, error=error, target=target, configured=configured), status, {"Cache-Control": "no-store"}
+
+    @app.route("/ob-logout", methods=["POST"])
+    def ob_logout():
+        session.clear()
+        return redirect(url_for("ob_login"), code=303)
 
     @app.before_request
     def require_login():
-        if request.path == "/ob-health":
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            site = request.headers.get("Sec-Fetch-Site")
+            origin = request.headers.get("Origin")
+            if site in ("same-site", "cross-site") or (not site and origin and urlsplit(origin).netloc != request.host):
+                return {"ok": False, "error": "Use Attestation from its own page."}, 403
+        if request.path in ("/ob-health", "/ob-login", "/ob-brand/theme.css", "/ob-brand/mark"):
             return None
-        a = request.authorization
-        if a and hmac.compare_digest(a.username or "", user) and hmac.compare_digest(a.password or "", password):
+        auth = request.authorization
+        if signed_in() or auth and auth.type == "basic" and matches(auth.username, auth.password):
             return None
-        return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="Ozone Attestation"'})
+        if request.method in ("GET", "HEAD") and "/api/" not in request.path and (
+                request.path in ("/", "/ob-run", "/ob-profiles", "/ob-tenants") or
+                request.accept_mimetypes.best == "text/html"):
+            return redirect(url_for("ob_login", next=request.full_path.rstrip("?")))
+        return {"ok": False, "error": "Sign in to Ozone Attestation."}, 401
+
+    @app.after_request
+    def prevent_private_caching(response):
+        if response.mimetype in ("text/html", "application/json") and request.path != "/ob-health":
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
 
 # ------------------------------------------------------------- live settings ----
@@ -182,22 +281,15 @@ def configure(environment):
     c.flow = {a: t.get(a.lower() + "_source") == FLOW for a in core.AREAS}
     # AIS
     if c.flow["AIS"]:
-        c.ais_entries = [e for e in store["ais"] if e.get("role") not in core.FUNC_ROLES]   # functional consents aren't for the load
+        c.ais_entries = [e for e in store["ais"] if (e.get("role") or "load") == "load" and core.usable_consent(e)]
     else:
-        toks = [t.get("aisp_token", "")] + (t.get("aisp_more_tokens") or "").splitlines()
-        c.ais_entries = [{"consent_id": "", "access_token": x.strip(), "refresh_token": ""} for x in toks if x.strip()]
+        c.ais_entries = [e for e in core.manual_entries(t, "AIS") if e["role"] == "load"]
     c.ais_cycle = itertools.cycle(c.ais_entries or [None])
     # PIS: each authorised consent is submitted as a payment exactly once; reads are repeatable
     if c.flow["PIS"]:
-        pis_entries = [dict(e) for e in store["pis"] if e.get("role") not in core.FUNC_ROLES]
+        pis_entries = [dict(e) for e in store["pis"] if e.get("role") not in core.FUNC_ROLES and core.usable_consent(e)]
     else:
-        pis_entries = []
-        for line in (t.get("pisp_authorised") or "").splitlines():
-            parts = [x.strip() for x in line.split(",")]
-            if len(parts) >= 2 and parts[0] and parts[1]:
-                ptype = parts[2] if len(parts) > 2 and parts[2] in core.PAYMENT_TYPES else "domestic"
-                role = "checks" if len(parts) > 3 and parts[3].lower().startswith("check") else "payment"
-                pis_entries.append({"consent_id": parts[0], "access_token": parts[1], "ptype": ptype, "role": role})
+        pis_entries = [e for e in core.manual_entries(t, "PIS") if e["role"] != "func"]
     for e in pis_entries:
         e.setdefault("ptype", "domestic")
         e.setdefault("role", "payment")
@@ -214,6 +306,7 @@ def configure(environment):
     c.pis_actions = [(k, w) for k, w in c.pis_actions if w > 0]
     n = len(c.pis["to_submit"])
     run_s = getattr(environment.parsed_options, "run_time", None) if environment.parsed_options else None
+    run_s = run.get("deferred_run_time") or run_s
     window = (run_s * 0.9) if run_s else 60.0       # spread over the run (or the first minute)
     c.pis["asap"] = (t.get("pis_submit_mode") or "At the start").startswith("At the start")
     c.pis["interval"] = window / n if n else None
@@ -227,10 +320,9 @@ def configure(environment):
     c.pis["next_due"] = time.time() + (c.pis["interval"] / 2 if n else 0)
     # CoF: authorised consents are reusable
     if c.flow["CoF"]:
-        c.cof_entries = store["cof"]
+        c.cof_entries = [e for e in store["cof"] if core.usable_consent(e)]
     else:
-        c.cof_entries = ([{"consent_id": t["cof_consent_id"], "access_token": t["cof_token"], "refresh_token": ""}]
-                         if t.get("cof_token") and t.get("cof_consent_id") else [])
+        c.cof_entries = core.manual_entries(t, "CoF")
     c.cof_cycle = itertools.cycle(c.cof_entries or [None])
     c.manual_cc = {"AIS": t.get("aisp_cc_token", ""), "PIS": t.get("pisp_cc_token", ""), "CoF": t.get("cof_cc_token", "")}
     tps_raw = (getattr(o, "ob_user_tps", "") or "").strip() or t.get("user_tps") or "0"
@@ -286,7 +378,7 @@ def configure_integration(environment, c, t):
 
 
 @events.request.add_listener
-def validate_schema(request_type, name, response=None, exception=None, **_):
+def validate_schema(request_type, name, response=None, response_time=None, **_):
     """Schema conformance: runs after Locust has timed the request, so response times are not affected."""
     rec = getattr(cfg, "schema", None)
     if rec is None or response is None or request_type not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
@@ -294,7 +386,7 @@ def validate_schema(request_type, name, response=None, exception=None, **_):
     req = getattr(response, "request", None)
     if req is None or getattr(response, "status_code", 0) in (0, None):
         return
-    rec.record(request_type, req.path_url, response, name)
+    rec.record(request_type, req.path_url, response, name, elapsed_ms=response_time)
 
 
 @events.test_start.add_listener
@@ -302,6 +394,13 @@ def on_test_start(environment, **_):
     global cfg
     try:
         cfg, tps = configure(environment)
+        cfg.warmup_s = profile_warmup(cfg.t)
+        cfg.functional_delay_s = (core.phase_delay_seconds(cfg.t.get("functional_delay_s"))
+                                  if cfg.functional is not None else 0)
+        cfg.measurement_started = None
+        cfg.measurement_ready = gevent.event.Event() if cfg.warmup_s else None
+        if (cfg.warmup_s or cfg.functional_delay_s) and not isinstance(environment.runner, LocalRunner):
+            raise ValueError("Warm-up and functional start delays require a local Locust runner.")
         set_rate(tps)
         if environment.host != cfg.host:
             environment.host = cfg.host
@@ -371,6 +470,24 @@ def _idle(user):
     pass
 
 
+class MeasuredRequests:
+    """Forward only HTTP requests that began during the measured load phase."""
+    def __init__(self, event, config):
+        self.event = event
+        self.config = config
+
+    def fire(self, **request):
+        started = self.config.measurement_started
+        if started is not None and request["start_time"] >= started:
+            self.event.fire(**request)
+        else:
+            conns = _conn_log.pop(gevent.getcurrent(), [])
+            if is_api_request(request["request_type"], request["name"]):
+                record_live_completion()
+                if started is None and run.get("phase") == "warmup":
+                    record_warmup_response(request.get("response"), request["response_time"], conns, request["start_time"])
+
+
 class OpenBankingUser(HttpUser):
     """One simulated TPP user; becomes an AIS, PIS or CoF user following the tenant's mix."""
     tasks = [_idle]
@@ -386,6 +503,8 @@ class OpenBankingUser(HttpUser):
         if cfg.error:
             return report_config_problem(self, f"Settings problem: {cfg.error}")
         self.client.base_url = cfg.host
+        if cfg.warmup_s:
+            self.client.request_event = MeasuredRequests(self.client.request_event, cfg)
         self.client.cert, self.client.verify = cfg.cert, cfg.verify
         self.role = next_role()
         done = getattr(cfg, "func_done", None)
@@ -430,6 +549,11 @@ class OpenBankingUser(HttpUser):
         self.tasks = tasks
 
     # --------------------------------------------------------------- helpers ----
+    def wait_for_measurement(self):
+        ready = getattr(cfg, "measurement_ready", None)
+        if ready is not None:
+            ready.wait()
+
     @staticmethod
     def headers(token, extra=None):
         return {k: v for k, v in core.api_headers(cfg.t, token, extra).items() if v}
@@ -438,6 +562,8 @@ class OpenBankingUser(HttpUser):
              file=None):
         """One request; `renew` gets a fresh token after a 401 (one retry). raw: don't expect JSON back.
         file: {"content": bytes, "type": content type} to send a payment file instead of JSON."""
+        if method not in ("GET", "HEAD", "OPTIONS"):
+            self.wait_for_measurement()
         extra, data = {}, None
         if body is not None or file is not None:
             data = file["content"] if file is not None else core.body_bytes(body)
@@ -568,15 +694,19 @@ class OpenBankingUser(HttpUser):
             self.pis_notice(message)
         item = None
         with _lock:
-            if P["to_submit"] and P["asap"]:            # stress: all payments first, as fast as the load allows
+            measuring = not cfg.warmup_s or cfg.measurement_started is not None
+            if measuring and P["to_submit"] and P["asap"]:            # stress: all payments first, as fast as the load allows
                 item = P["to_submit"].popleft()
-            elif P["to_submit"] and P["interval"] and time.time() >= P["next_due"]:
+            elif measuring and P["to_submit"] and P["interval"] and time.time() >= P["next_due"]:
                 item = P["to_submit"].popleft()
                 P["next_due"] += P["interval"]
         if item:
             return self.pis_submit(item)
         ready = [(k, w) for k, w in cfg.pis_actions if self.pis_can(k)]
         if not ready:
+            if not measuring:
+                self.wait_for_measurement()
+                return
             if P["to_submit"]:
                 self.pis_notice("PIS: waiting for the next payment submission; none of the ticked repeatable calls can "
                                 "run before payments exist. Tick consent reads or funds checks to keep the load going.")
@@ -645,9 +775,14 @@ class OpenBankingUser(HttpUser):
         ptype, cid = item["ptype"], item["consent_id"]
         p = core.PAYMENT_TYPES[ptype]
         cfg.pis["used"].add(cid)
-        if cfg.flow["PIS"]:      # single use: never offered again, also not in later runs
-            core.update_tokens(lambda s: core._tok(s, cfg.tid).__setitem__(
-                "pis", [e for e in core._tok(s, cfg.tid)["pis"] if e["consent_id"] != cid]))
+        def consume(store):
+            core.mark_consent_used(store, cfg.tid, "pis", cid)
+            if cfg.flow["PIS"]:
+                bucket = core._tok(store, cfg.tid)
+                bucket["pis"] = [e for e in bucket["pis"] if e["consent_id"] != cid]
+
+        core.update_tokens(consume)
+        if cfg.flow["PIS"]:
             if item.get("expires_at", 1e18) - 10 < time.time():
                 refresh_entry(item, item["access_token"], "pis")
         renew = (lambda: refresh_entry(item, item["access_token"], "pis")) if cfg.flow["PIS"] else None
@@ -693,7 +828,7 @@ import sys
 import gevent
 import gevent.event
 from flask import Response, send_file
-from locust.runners import WorkerRunner
+from locust.runners import LocalRunner, WorkerRunner
 from locust.stats import PERCENTILES_TO_REPORT, StatsCSV
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -745,12 +880,110 @@ def _error_message(exception):
     return (m.group(2) if m else text)[:240]
 
 
+LIVE_RPS_WINDOW = 3
+_live_completions = collections.deque()
+
+
+def is_api_request(request_type, name):
+    return request_type not in ("AUTH", "CONFIG") and not name.endswith(("(token expired)", "(token renewed)"))
+
+
+def prune_live_completions(bucket):
+    while _live_completions and _live_completions[0][0] <= bucket - LIVE_RPS_WINDOW * 10:
+        _live_completions.popleft()
+
+
+def record_live_completion():
+    bucket = int(time.time() * 10)
+    prune_live_completions(bucket)
+    if _live_completions and _live_completions[-1][0] == bucket:
+        _live_completions[-1][1] += 1
+    else:
+        _live_completions.append([bucket, 1])
+
+
+def live_rps(now):
+    started = run.get("warmup_started") or run.get("load_started")
+    if started is None:
+        return 0.0
+    prune_live_completions(int(now * 10))
+    elapsed = min(LIVE_RPS_WINDOW, max(1, now - started))
+    return round(sum(count for _, count in _live_completions) / elapsed, 2)
+
+
+def warmup_second():
+    return run["warmup_samples"].setdefault(int(time.time()), {
+        "users": None, "n": 0, "codes": {}, "latency": collections.Counter(), "wait_n": 0, "wait_ms": 0.0,
+    })
+
+
+def record_warmup_response(response, response_time, conns, start_time):
+    sample = warmup_second()
+    sample["n"] += 1
+    sample["latency"][bucket_response_time(response_time)] += 1
+    code = getattr(response, "status_code", 0) or 0
+    if 400 <= code <= 599:
+        code = str(code)
+        sample["codes"][code] = sample["codes"].get(code, 0) + 1
+    elapsed = getattr(response, "elapsed", None)
+    if code and elapsed is not None:
+        setup = sum(tcp + tls for ts, tcp, tls in conns if ts >= start_time - 0.05)
+        sample["wait_ms"] += max(0.0, elapsed.total_seconds() * 1000 - setup)
+        sample["wait_n"] += 1
+
+
+def _sample_warmup(environment):
+    while True:
+        warmup_second()["users"] = environment.runner.user_count
+        gevent.sleep(1)
+
+
+def warmup_dashboard(now):
+    started = run.get("warmup_started")
+    if started is None:
+        return None
+    end = run.get("warmup_ended") or min(now, run.get("phase_deadline") or now)
+    requests, http, seconds = [], [], []
+    users = 0
+    rolling = collections.deque()
+    histogram = collections.Counter()
+    for sec, sample in sorted(run["warmup_samples"].items()):
+        if sec >= end:
+            break
+        if sample["users"] is not None:
+            users = sample["users"]
+        ts = max(started, sec)
+        count, codes = sample["n"], sample["codes"]
+        while rolling and rolling[0][0] <= sec - 10:
+            _, old = rolling.popleft()
+            histogram.subtract(old)
+        rolling.append((sec, sample["latency"]))
+        histogram.update(sample["latency"])
+        active = +histogram
+        total = sum(active.values())
+        percentiles = [calculate_response_time_percentile(active, total, p) if total else None
+                       for p in (0.5, 0.95, 0.99)]
+        # The first and last buckets may cover a fraction of a second.
+        span = min(end, sec + 1) - ts
+        rate = round(count / span, 2) if span >= 0.25 and (count or sec + 1 <= end) else None
+        requests.append([ts, users, rate, None, *percentiles])
+        if count:
+            rates = [100 * sum(n for code, n in codes.items() if code.startswith(prefix)) / count
+                     for prefix in ("5", "4")]
+            http.append([ts, None, None, *rates])
+        seconds.append([ts, count, codes, {}, [sample["wait_n"], sample["wait_ms"]]])
+    timing = core.dashboard_timing({"secs": seconds, "rtt": [
+        [max(started, ts), ms] for ts, ms in run["warmup_rtt"] if ts < end]})
+    return {"start": started, "end": end, "requests": requests, "http": http, "network": timing["history"]}
+
+
 @events.request.add_listener
 def record_timeline(request_type, name, response_time, response_length, response=None, context=None,
                     exception=None, **_):
     conns = _conn_log.pop(gevent.getcurrent(), [])
-    if not run["dir"] or request_type in ("AUTH", "CONFIG") or name.endswith("(token expired)"):
+    if not run["dir"] or not is_api_request(request_type, name):
         return
+    record_live_completion()
     sec = int(time.time())
     b = timeline["secs"].setdefault(sec, {"n": 0, "codes": {}, "ep": {}})
     b["n"] += 1
@@ -758,12 +991,12 @@ def record_timeline(request_type, name, response_time, response_length, response
     ep[0] += 1
     ep[1] += float(response_time or 0)
     _record_phases(name, response_time, response, exception, conns, _.get("start_time"))
-    if exception is not None:
-        code = int(getattr(response, "status_code", 0) or 0)
+    code = int(getattr(response, "status_code", 0) or 0)
+    if exception is not None or 400 <= code <= 599:
         key = str(code) if code else "no reply"
         b["codes"][key] = b["codes"].get(key, 0) + 1
         e = timeline["errors"].setdefault(key, {"count": 0, "first": sec, "last": sec, "endpoints": {},
-                                                "example": _error_message(exception)})
+                                                "example": _error_message(exception) if exception is not None else f"HTTP {code}"})
         e["count"] += 1
         e["last"] = sec
         e["endpoints"][name] = e["endpoints"].get(name, 0) + 1
@@ -795,7 +1028,7 @@ def _record_phases(name, response_time, response, exception, conns, start_time):
         b["wn"] = b.get("wn", 0) + 1
 
 
-def _probe_network(host_url, every=5):
+def _probe_network(host_url, every=5, samples=None):
     """Network round trip to the resource server: time to open a TCP connection, every few seconds."""
     import socket
     from urllib.parse import urlsplit
@@ -807,6 +1040,8 @@ def _probe_network(host_url, every=5):
         ip = socket.getaddrinfo(u.hostname, port, proto=socket.IPPROTO_TCP)[0][4][0]
     except OSError:
         return
+    if samples is None:
+        samples = timeline["rtt"]
     while True:
         t = time.perf_counter()
         try:
@@ -815,7 +1050,7 @@ def _probe_network(host_url, every=5):
             s.close()
         except OSError:
             ms = None
-        timeline["rtt"].append([int(time.time()), None if ms is None else round(ms, 2)])
+        samples.append([int(time.time()), None if ms is None else round(ms, 2)])
         gevent.sleep(every)
 
 
@@ -827,7 +1062,8 @@ def _write_timeline(prefix):
               for k, p in timeline["phases"].items()}
     with open(f"{prefix}_timeline.json", "w") as fh:
         json.dump({"version": 2, "secs": secs, "errors": timeline["errors"], "phases": phases,
-                   "rtt": timeline["rtt"], "notices": timeline.get("notices", [])}, fh, separators=(",", ":"))
+                   "rtt": timeline["rtt"], "notices": timeline.get("notices", []),
+                   "warmup": warmup_dashboard(time.time())}, fh, separators=(",", ":"))
 
 
 def _is_worker(environment):
@@ -944,19 +1180,40 @@ def add_run_status(environment, **_):
                     record = json.load(fh)
             except (OSError, ValueError):
                 record = {}
-        schema = None
-        if cfg.ready and getattr(cfg, "schema", None) is not None:
-            eps = list(cfg.schema.endpoints.values())
-            schema = {"validated": sum(e["validated"] for e in eps), "passed": sum(e["passed"] for e in eps),
-                      "endpoints": len(eps), "failing": sum(1 for e in eps if e["validated"] > e["passed"])}
+        schema = cfg.schema.result() if cfg.ready and getattr(cfg, "schema", None) is not None else None
+        endpoints = sorted(({"method": e.method, "name": e.name, "requests": e.num_requests,
+                             "failures": e.num_failures,
+                             "avg_ms": e.avg_response_time if e.num_requests else None,
+                             "p95_ms": pct(e, 0.95), "rps": round(e.current_rps or 0, 2)}
+                            for e in st.entries.values()), key=lambda x: x["name"])
+        errors = sorted(({"method": e.method, "name": e.name, "error": str(e.error)[:400], "count": e.occurrences}
+                         for e in st.errors.values()), key=lambda x: -x["count"])
+        seconds = [(sec, b["n"], b["codes"], b["ep"], [b.get("wn", 0), b.get("w", 0.0)])
+                   for sec, b in sorted(timeline["secs"].items())]
+        traffic = core.dashboard_traffic(endpoints, errors, seconds, timeline["errors"], history_limit=900)
+        timing = core.dashboard_timing({
+            "secs": seconds[-910:],
+            "phases": timeline["phases"], "rtt": timeline["rtt"],
+        }, history_limit=900)
+        benchmarks = core.dashboard_benchmarks(cfg.suites, core.run_context(cfg.t, rid)) if cfg.ready else {}
         cur95 = tot.get_current_response_time_percentile(0.95) if tot.use_response_times_cache else None
+        now = time.time()
+        ramp_end = run.get("ramp_ended")
+        measured_since = run.get("load_started")
+        steady_since = max(ramp_end or 0, measured_since or 0)
+        # Keep the benchmark on measured traffic and let Locust fill its initial sampling window.
+        benchmark_ready = measured_since is not None and now - steady_since >= LIVE_RPS_WINDOW
         return {
             "ok": True, "state": r.state if r else "missing", "run_id": rid, "record": record,
             "started": run.get("started"),
-            "run_time": getattr(environment.parsed_options, "run_time", None) or run.get("deferred_run_time") or None,
-            "load_started": run.get("load_started"),
+            "run_time": run.get("deferred_run_time") or getattr(environment.parsed_options, "run_time", None) or None,
+            "load_started": run.get("load_started"), "phase": run.get("phase"),
+            "phase_deadline": run.get("phase_deadline"),
+            "phase_timing": {"warmup_started": run.get("warmup_started"), "warmup_s": getattr(cfg, "warmup_s", 0),
+                             "functional_wait_s": getattr(cfg, "functional_delay_s", 0)},
+            "warmup": warmup_dashboard(now),
             "functional": _functional_status(),
-            "now": time.time(),
+            "now": now, "live_rps": live_rps(now),
             "profile": ({"id": cfg.tid, "name": cfg.t.get("profile_name") or cfg.t.get("name"),
                          "tenant": cfg.t.get("tenant_name"), "mode": cfg.mode, "areas": cfg.areas,
                          "suites": cfg.suites, "host": cfg.host} if cfg.ready else None),
@@ -967,16 +1224,12 @@ def add_run_status(environment, **_):
                       "rps": round(tot.current_rps or 0, 2), "fail_per_s": round(tot.current_fail_per_sec or 0, 2),
                       "avg_ms": round(tot.avg_response_time) if tot.num_requests else None,
                       "p95_ms": round(cur95) if cur95 is not None else pct(tot, 0.95)},
-            "endpoints": sorted(({"method": e.method, "name": e.name, "requests": e.num_requests,
-                                  "failures": e.num_failures,
-                                  "avg_ms": round(e.avg_response_time) if e.num_requests else None,
-                                  "p95_ms": pct(e, 0.95), "rps": round(e.current_rps or 0, 2)}
-                                 for e in st.entries.values()), key=lambda x: x["name"]),
-            "errors": sorted(({"method": e.method, "name": e.name, "error": str(e.error)[:400], "count": e.occurrences}
-                              for e in st.errors.values()), key=lambda x: -x["count"])[:15],
+            "endpoints": endpoints, "errors": errors[:15],
+            "traffic": traffic, "benchmarks": benchmarks, "timing": timing,
+            "benchmark_rps": tot.current_rps if benchmark_ready and r and r.state == "running" and traffic["requests"] else None,
             "schema": schema,
             "notices": [n[1] for n in timeline.get("notices", [])][-10:],
-            "history": [[h[0], h[1], h[4], h[5], h[6] if h[6] != "" else None, h[7] if h[7] != "" else None]
+            "history": [[h[0], h[1], h[4], h[5], *[v if v != "" else None for v in h[6:9]]]
                         for h in run["history"] if h[0] > since][-900:],
         }
 
@@ -990,7 +1243,7 @@ def add_run_status(environment, **_):
 
     @app.route("/ob-run/api/runs")
     def ob_run_recent():
-        return {"ok": True, "runs": core.list_runs()[:8]}
+        return {"ok": True, "runs": core.list_runs(with_kpis=True, limit=8)}
 
 
 @events.test_start.add_listener
@@ -1003,9 +1256,7 @@ def start_run_record(environment, **_):
     timeline["secs"], timeline["errors"], timeline["phases"], timeline["rtt"] = {}, {}, {}, []
     timeline["notices"] = []
     _conn_log.clear()
-    if run.get("probe"):
-        run["probe"].kill(block=False)
-    run["probe"] = gevent.spawn(_probe_network, cfg.host if cfg.ready else environment.host)
+    _live_completions.clear()
     if cfg.ready:
         try:
             os.makedirs(run["dir"], exist_ok=True)
@@ -1013,19 +1264,76 @@ def start_run_record(environment, **_):
                 json.dump(core.run_context(cfg.t, os.path.basename(run["dir"])), fh, indent=2)
         except OSError as e:
             log.warning("Could not save the run context: %s", e)
-    if run["sampler"]:
-        run["sampler"].kill(block=False)
-    run["sampler"] = gevent.spawn(_sample, environment)
-    run["load_started"] = run["started"]
+    run.update(load_started=None, warmup_started=None, warmup_ended=None, warmup_samples={}, warmup_rtt=[],
+               ramp_ended=None, phase=None, phase_deadline=None, phase_task=None)
     cfg.func_done = None
-    if cfg.ready and getattr(cfg, "functional", None) is not None:
+    if not cfg.ready:
+        return
+    if cfg.functional is not None:
         cfg.func_done = gevent.event.Event()
-        run["functional"] = gevent.spawn(_run_functional, environment)
+        run["phase"] = "functional"
+        if cfg.functional_delay_s:
+            run["phase_deadline"] = time.time() + cfg.functional_delay_s
+        run["phase_task"] = gevent.spawn_later(cfg.functional_delay_s, _run_functional, environment)
+    else:
+        _start_load(environment)
+
+
+@events.spawning_complete.add_listener
+def record_ramp_end(**_):
+    if run.get("started") is not None and run.get("ramp_ended") is None:
+        run["ramp_ended"] = time.time()
+
+
+def _start_load(environment):
+    if cfg.warmup_s:
+        run["phase"] = "warmup"
+        run["warmup_started"] = time.time()
+        run["phase_deadline"] = run["warmup_started"] + cfg.warmup_s
+        run["warmup_sampler"] = gevent.spawn(_sample_warmup, environment)
+        run["warmup_probe"] = gevent.spawn(_probe_network, cfg.host, samples=run["warmup_rtt"])
+        run["phase_task"] = gevent.spawn_later(cfg.warmup_s, _start_measurement, environment)
+    else:
+        _start_measurement(environment)
+
+
+def _finish_warmup(ended):
+    if run.get("warmup_started") is not None and run.get("warmup_ended") is None:
+        run["warmup_ended"] = ended
+    for key in ("warmup_sampler", "warmup_probe"):
+        task = run.pop(key, None)
+        if task is not None:
+            task.kill(block=False)
+
+
+def _start_measurement(environment):
+    if cfg.warmup_s:
+        environment.stats.clear_all()
+    started = time.time()
+    _finish_warmup(started)
+    cfg.measurement_started = started
+    run.update(load_started=started, phase="load", phase_deadline=None)
+    if hasattr(cfg, "pis") and cfg.pis["interval"]:
+        cfg.pis["next_due"] = started + cfg.pis["interval"] / 2
+    run["sampler"] = gevent.spawn(_sample, environment)
+    run["probe"] = gevent.spawn(_probe_network, cfg.host)
+    if cfg.measurement_ready is not None:
+        cfg.measurement_ready.set()
+    if run.get("deferred_run_time"):
+        run["stop_timer"] = gevent.spawn_later(run["deferred_run_time"], _stop_scheduled_run, environment)
+
+
+def _stop_scheduled_run(environment):
+    if getattr(environment.parsed_options, "headless", False):
+        environment.runner.quit()
+    else:
+        environment.runner.stop()
 
 
 def _run_functional(environment):
-    """Functional conformance first; then start the load's run time, or stop when there is no load."""
+    """Run functional cases, then release users into the load phase."""
     fr = cfg.functional
+    run["phase_deadline"] = None
     try:
         fr.execute()
     except Exception as e:  # noqa: BLE001
@@ -1037,40 +1345,56 @@ def _run_functional(environment):
                 fr.save(os.path.join(run["dir"], "run"))
         except OSError as e:
             log.warning("Could not save the functional results: %s", e)
-        run["load_started"] = time.time()
-        cfg.func_done.set()
     if fr.stop_flag.is_set():
         return
-    if not getattr(cfg, "load", True):
-        gevent.sleep(0.5)
-        environment.runner.stop()
-    elif run.get("deferred_run_time"):
-        run["stop_timer"] = gevent.spawn_later(run["deferred_run_time"], environment.runner.stop)
+    if cfg.load:
+        _start_load(environment)
+        cfg.func_done.set()
+    else:
+        cfg.func_done.set()
+        run["stop_timer"] = gevent.spawn_later(0.5, _stop_scheduled_run, environment)
+
+
+@events.test_stopping.add_listener
+def cancel_pending_run_phases(environment, **_):
+    if _is_worker(environment):
+        return
+    fr = getattr(cfg, "functional", None) if cfg.ready else None
+    if fr is not None:
+        fr.stop_flag.set()
+    phase_task = run.pop("phase_task", None)
+    if phase_task is not None and phase_task is not gevent.getcurrent() and run.get("phase_deadline") is not None:
+        phase_task.kill(block=False)
+    run["phase_deadline"] = None
+    stop_timer = run.pop("stop_timer", None)
+    if stop_timer is not None and stop_timer is not gevent.getcurrent():
+        stop_timer.kill(block=False)
 
 
 @events.test_stop.add_listener
 def finish_run_record(environment, **_):
     if _is_worker(environment) or not run["dir"]:
         return
-    fr = getattr(cfg, "functional", None) if cfg.ready else None
-    if fr is not None:
-        fr.stop_flag.set()
-        if cfg.func_done is not None:
-            cfg.func_done.set()
-    if run.get("stop_timer"):
-        if run["stop_timer"] is not gevent.getcurrent():   # never kill the greenlet that is stopping the run
-            run["stop_timer"].kill(block=False)
-        run["stop_timer"] = None
+    finished_at = time.time()
+    _finish_warmup(finished_at)
+    elapsed = finished_at - run["started"]
+    if cfg.ready and cfg.warmup_s and cfg.measurement_started is None:
+        environment.stats.clear_all()
     if run["sampler"]:
         run["sampler"].kill(block=False)
         run["sampler"] = None
     if run.get("probe"):
         run["probe"].kill(block=False)
         run["probe"] = None
-    path, error = _build(environment, "report")
-    if cfg.ready:
-        core.record_run(os.path.basename(run["dir"]), {
-            "profile_id": cfg.tid, "profile_name": cfg.t.get("profile_name"), "tenant_name": cfg.t.get("tenant_name"),
-            "areas": cfg.areas, "user_tps": getattr(cfg, "tps", None),
-            "started_by": "web" if environment.web_ui else "headless"})
-    log.info("Run saved to %s%s", run["dir"], "" if not error else f" (report not created: {error.splitlines()[0]})")
+    run["finishing"] = True
+    try:
+        path, error = _build(environment, "report")
+        if cfg.ready:
+            core.record_run(os.path.basename(run["dir"]), {
+                "profile_id": cfg.tid, "profile_name": cfg.t.get("profile_name"), "tenant_name": cfg.t.get("tenant_name"),
+                "areas": cfg.areas, "started_at": run["started"], "finished_at": finished_at,
+                "elapsed_s": elapsed, "user_tps": getattr(cfg, "tps", None),
+                "started_by": "web" if environment.web_ui else "headless"})
+        log.info("Run saved to %s%s", run["dir"], "" if not error else f" (report not created: {error.splitlines()[0]})")
+    finally:
+        run["finishing"] = False
