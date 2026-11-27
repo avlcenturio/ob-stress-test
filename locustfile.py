@@ -203,10 +203,16 @@ def configure(environment):
         e.setdefault("role", "payment")
     pis_keys = set(c.eps.get("PIS", []))
     c.pis_types = sorted({k.split(":")[0] for k in pis_keys})
+    skip_submit = core.pis_skip_submit(t)   # existing payments: no POST payment calls, reads use pasted IDs
     c.pis = {"to_submit": collections.deque(e for e in pis_entries
-                                            if e["role"] == "payment" and f"{e['ptype']}:submit" in pis_keys),
+                                            if e["role"] == "payment" and f"{e['ptype']}:submit" in pis_keys
+                                            and not skip_submit),
              "authorised": [e for e in pis_entries if e["ptype"] in c.pis_types],
-             "used": set(), "payments": [], "created": collections.deque(maxlen=500), "notices": set()}
+             "used": set(), "payments": [], "created": collections.deque(maxlen=500), "notices": set(),
+             "consent_ids": []}
+    if skip_submit:
+        c.pis["payments"] = [(ptype, pid) for pid, ptype in core.pis_id_lines(t, "pis_payment_ids")]
+        c.pis["consent_ids"] = [(ptype, cid) for cid, ptype in core.pis_id_lines(t, "pis_consent_ids")]
     once = {e["key"] for e in core.ENDPOINTS["PIS"] if e.get("once")}
     weights = (t.get("weights") or {}).get("PIS", {})
     c.pis_actions = [(k, int(weights.get(k, next(e["weight"] for e in core.ENDPOINTS["PIS"] if e["key"] == k))))
@@ -220,7 +226,7 @@ def configure(environment):
     for ptype in c.pis_types:      # reads of payments that this run never submits
         reads = [k for k in pis_keys if k.startswith(ptype + ":") and k.split(":")[1] in
                  ("payment-get", "payment-details", "report-file")]
-        if reads and f"{ptype}:submit" not in pis_keys:
+        if reads and f"{ptype}:submit" not in pis_keys and not any(pt == ptype for pt, _ in c.pis["payments"]):
             c.pis["notices_due"] = c.pis.get("notices_due", []) + [
                 f"PIS: {core.PAYMENT_TYPES[ptype]['short']} payment reads are ticked but payment submission isn't, so "
                 "there are no payments to read. Tick the submission (once per consent) or untick the reads."]
@@ -597,6 +603,7 @@ class OpenBankingUser(HttpUser):
 
     def _pis_consents(self, ptype):
         return ([e["consent_id"] for e in cfg.pis["authorised"] if e["ptype"] == ptype] +
+                [cid for t, cid in cfg.pis["consent_ids"] if t == ptype] +
                 [cid for t, cid in cfg.pis["created"] if t == ptype])
 
     def pis_can(self, key):

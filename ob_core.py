@@ -1480,6 +1480,15 @@ PROFILE_SCHEMA = [
       "domestic-scheduled, domestic-standing-order, international, international-scheduled, "
       "international-standing-order or file. Purpose is optional: payment (submitted once, the default) or checks "
       "(kept for funds checks, never submitted).", show={"pis_source": MANUAL}),
+    F("pis_skip_submit", "PIS", "check", "Don't submit payments: use existing payment IDs", "No",
+      "Skips every POST payment call. Consent reads and funds checks use the authorised consents and consent IDs; "
+      "payment reads use the payment IDs pasted below."),
+    F("pis_payment_ids", "PIS", "textarea", "Payment IDs", "",
+      "One per line: PaymentId, optionally followed by its payment type (comma, tab or space). "
+      "Read by GET payment, payment details and report file."),
+    F("pis_consent_ids", "PIS", "textarea", "Payment consent IDs (read only)", "",
+      "One per line: ConsentId, optionally followed by its payment type. Read by GET consent with the "
+      "client-credentials token; no access token needed."),
     F("amount", "PIS", "text", "Amount", os.getenv("OB_PAYMENT_AMOUNT", "1.00"), testdata=True, data_for=["*:consent-create", "*:submit"]),
     F("currency", "PIS", "text", "Currency", os.getenv("OB_PAYMENT_CURRENCY", "GBP"), testdata=True, data_for=["*:consent-create", "*:submit"]),
     F("creditor_name", "PIS", "text", "Payee name", os.getenv("OB_CREDITOR_NAME", "Load Test Payee"), testdata=True, data_for=["*:consent-create", "*:submit"]),
@@ -1632,8 +1641,39 @@ def pis_consents(p, pid):
     return out
 
 
+def pis_skip_submit(p):
+    return p.get("pis_skip_submit") == "Yes"
+
+
+ID_LINE = re.compile(r"[\s,;]+")
+
+
+def pis_ticked_types(p):
+    keys = p.get("pis_endpoints") or migrate_pis_keys(p.get("pis_tests"))
+    return list(dict.fromkeys(k.split(":")[0] for k in keys.split(",") if k.split(":")[0] in PAYMENT_TYPES))
+
+
+def pis_id_lines(p, field):
+    """[(id, ptype)] from a pasted list: one id per line, optionally followed by its payment type.
+    Without a type, the only ticked payment type is used (domestic when several or none are ticked)."""
+    types = pis_ticked_types(p)
+    default = types[0] if len(types) == 1 else "domestic"
+    out, seen = [], set()
+    for line in (p.get(field) or "").splitlines():
+        parts = [x for x in ID_LINE.split(line.strip()) if x]
+        if not parts:
+            continue
+        ptype = parts[1].lower() if len(parts) > 1 and parts[1].lower() in PAYMENT_TYPES else default
+        if (parts[0], ptype) not in seen:
+            seen.add((parts[0], ptype))
+            out.append((parts[0], ptype))
+    return out
+
+
 def _pis_submits(p, pid):
     """How many authorised payment consents this profile will submit (each once)."""
+    if pis_skip_submit(p):
+        return 0
     ticked = {k.split(":")[0] for k in migrate_pis_keys(p.get("pis_tests")).split(",") if k.endswith(":submit")}
     return sum(1 for t, role in pis_consents(p, pid) if t in ticked and role == "payment")
 
@@ -1822,12 +1862,25 @@ def validate_profile(run):
     if "PIS" in areas:
         keys = set((run.get("pis_endpoints") or "").split(","))
         have = pis_consents(run, run["_id"])
+        skip = pis_skip_submit(run)
+        payment_ids = {t for _, t in pis_id_lines(run, "pis_payment_ids")}
+        consent_ids = {t for _, t in pis_id_lines(run, "pis_consent_ids")}
         for ptype, info in PAYMENT_TYPES.items():
             checks = f"{ptype}:funds-check" in keys
-            submit = f"{ptype}:submit" in keys
+            submit = f"{ptype}:submit" in keys and not skip
             n_pay = sum(1 for t, r in have if t == ptype and r == "payment")
             n_chk = sum(1 for t, r in have if t == ptype and r == "checks")
             name = info["short"]
+            if skip:
+                reads = [k for k in keys if k.startswith(ptype + ":") and k.split(":")[1] in
+                         ("payment-get", "payment-details", "report-file")]
+                if reads and ptype not in payment_ids:
+                    issues.append(f"PIS {name}: payment reads are ticked and payments aren't submitted, "
+                                  "so paste at least one payment ID.")
+                if (f"{ptype}:consent-get" in keys and f"{ptype}:consent-create" not in keys
+                        and ptype not in consent_ids and not any(t == ptype for t, _ in have)):
+                    issues.append(f"PIS {name}: consent reads are ticked but there's no consent ID to read: "
+                                  "paste payment consent IDs or an authorised consent.")
             if checks and submit and (n_pay < 1 or n_chk < 1):
                 issues.append(f"PIS {name}: funds checks and payments are both ticked, so at least 2 consents are needed: "
                               f"1 for funds checks and 1 for payment (you have {n_chk} for funds checks, {n_pay} for "
