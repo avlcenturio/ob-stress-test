@@ -314,6 +314,10 @@ def configure(environment):
         reads = [k for k in pis_keys if k.startswith(ptype + ":") and k.split(":")[1] in
                  ("payment-get", "payment-details", "report-file")]
         if reads and f"{ptype}:submit" not in pis_keys:
+            pasted = [(pt, pid) for pid, pt in core.pis_payment_ids(t) if pt == ptype]
+            if pasted:                 # existing payments pasted in the profile: read them as the load
+                c.pis["payments"] += pasted
+                continue
             c.pis["notices_due"] = c.pis.get("notices_due", []) + [
                 f"PIS: {core.PAYMENT_TYPES[ptype]['short']} payment reads are ticked but payment submission isn't, so "
                 "there are no payments to read. Tick the submission (once per consent) or untick the reads."]

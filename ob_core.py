@@ -1617,6 +1617,9 @@ PROFILE_SCHEMA = [
       "domestic-scheduled, domestic-standing-order, international, international-scheduled, "
       "international-standing-order or file. Purpose is optional: payment (submitted once, the default) or checks "
       "(kept for funds checks, never submitted).", show={"pis_source": MANUAL}),
+    F("pis_payment_ids", "PIS", "textarea", "Payment IDs", "",
+      "Used when payment reads are ticked and payment submission isn't: GET payment, payment details and report "
+      "file read these payments as the load. One per line, optionally followed by the payment type."),
     F("amount", "PIS", "text", "Amount", os.getenv("OB_PAYMENT_AMOUNT", "1.00"), testdata=True, data_for=["*:consent-create", "*:submit"]),
     F("currency", "PIS", "text", "Currency", os.getenv("OB_PAYMENT_CURRENCY", "GBP"), testdata=True, data_for=["*:consent-create", "*:submit"]),
     F("creditor_name", "PIS", "text", "Payee name", os.getenv("OB_CREDITOR_NAME", "Load Test Payee"), testdata=True, data_for=["*:consent-create", "*:submit"]),
@@ -1761,6 +1764,25 @@ def pis_consents(p, pid):
         return [(e.get("ptype", "domestic"), e.get("role", "payment"))
                 for e in tenant_tokens(pid)["pis"] if usable_consent(e)]
     return [(e["ptype"], e["role"]) for e in manual_entries(p, "PIS", pid)]
+
+
+ID_LINE = re.compile(r"[\s,;]+")
+
+
+def pis_payment_ids(p):
+    """[(payment_id, ptype)] pasted in the profile: one per line, optionally followed by the payment type.
+    Without a type, the only ticked payment type is used (domestic when several are ticked)."""
+    keys = p.get("pis_endpoints") or migrate_pis_keys(p.get("pis_tests"))
+    types = list(dict.fromkeys(k.split(":")[0] for k in keys.split(",") if k.split(":")[0] in PAYMENT_TYPES))
+    default = types[0] if len(types) == 1 else "domestic"
+    out = []
+    for line in (p.get("pis_payment_ids") or "").splitlines():
+        parts = [x for x in ID_LINE.split(line.strip()) if x]
+        if parts:
+            ptype = parts[1].lower() if len(parts) > 1 and parts[1].lower() in PAYMENT_TYPES else default
+            if (parts[0], ptype) not in out:
+                out.append((parts[0], ptype))
+    return out
 
 
 def _pis_submits(p, pid):
@@ -2049,7 +2071,12 @@ def validate_profile(run):
                               "payment).")
             elif submit and not checks and n_pay < 1:
                 issues.append(f"PIS {name}: payment submission is ticked but there's no consent for payment.")
-            elif checks and not submit and n_pay + n_chk < 1:
+            reads = [k for k in keys if k.startswith(ptype + ":") and k.split(":")[1] in
+                     ("payment-get", "payment-details", "report-file")]
+            if reads and not submit and not any(t == ptype for _, t in pis_payment_ids(run)):
+                issues.append(f"PIS {name}: payment reads are ticked but payment submission isn't, so paste the "
+                              "payment IDs to read (PIS tokens → Payment IDs) or tick the submission.")
+            if checks and not submit and n_pay + n_chk < 1:
                 issues.append(f"PIS {name}: funds checks are ticked but there's no authorised consent.")
     if "CoF" in areas:
         eps = run.get("cof_endpoints", "").split(",")

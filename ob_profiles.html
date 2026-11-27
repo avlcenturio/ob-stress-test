@@ -844,7 +844,31 @@ function areaContent(area) {
       el("div", {class: "row", style: "justify-content:space-between;margin-bottom:6px"}, el("h3", {}, "How are tokens supplied?"), seg),
       el("p", {style: "margin:0 0 14px;color:var(--muted);font-size:13px"}, intro),
       src === "Consent flow" ? [dataPanel, flowPanel(area)] : [manualTokenPanel(area),
-        tokenFields.length ? el("div", {class: "grid", style: "padding:12px 0"}, tokenFields.map(fieldNode)) : "", dataPanel]))];
+        tokenFields.length ? el("div", {class: "grid", style: "padding:12px 0"}, tokenFields.map(fieldNode)) : "", dataPanel])),
+    area === "PIS" && !integration() ? paymentIdsPanel(ticked) : ""];
+}
+// Payment reads without payment submission: read existing payments, pasted here, as the load
+function paymentIdsPanel(ticked) {
+  const types = [...new Set([...ticked].map(key => key.split(":")))]
+    .filter(([type, what]) => ["payment-get", "payment-details", "report-file"].includes(what) && !ticked.has(type + ":submit"))
+    .map(([type]) => type);
+  if (!types.length) return "";
+  const names = [...new Set(types)].map(type => META.payment_types[type]?.short || type).join(", ");
+  const lines = text => (text || "").split("\n").filter(line => line.trim()).length;
+  const count = el("small", {"aria-live": "polite", style: "color:var(--muted)"});
+  const recount = () => { const n = lines(val("pis_payment_ids")); count.textContent = n ? n + (n === 1 ? " payment ID" : " payment IDs") : "None yet"; };
+  recount();
+  return el("section", {class: "card"}, el("div", {class: "panel", style: "border-bottom:0"},
+    el("div", {class: "row", style: "justify-content:space-between;margin-bottom:6px"},
+      el("label", {for: "profile-pis_payment_ids"}, el("h3", {style: "margin:0"}, "Payment IDs")), count),
+    el("p", {id: "profile-pis_payment_ids-hint", style: "margin:0 0 10px;color:var(--muted);font-size:13px"},
+      `Payment reads are ticked but payment submission isn’t (${names}), so no payments are created. ` +
+      "Paste existing payment IDs, one per line: GET payment, payment details and report file read them as the load. " +
+      "When several payment types are ticked, add the type after the ID (comma, tab or space), e.g. “PaymentId, " +
+      "international”."),
+    el("textarea", {id: "profile-pis_payment_ids", class: "mono", rows: 8, spellcheck: "false",
+      "aria-describedby": "profile-pis_payment_ids-hint", placeholder: "PaymentId\nPaymentId, domestic",
+      oninput: e => { P.values.pis_payment_ids = e.target.value; recount(); markUnsaved(); }}, val("pis_payment_ids"))));
 }
 function aisPermissionFields(field) {
   const supported = META.ais_permissions?.[P.tenant?.version || "3.1"] || [];
