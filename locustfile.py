@@ -22,15 +22,20 @@ from datetime import datetime
 from locust import HttpUser, between, constant_throughput, events
 from locust.stats import bucket_response_time, calculate_response_time_percentile
 
+import attest_catalogue
 import attest_e2e
+import attest_fapi
 import attest_functional
 import attest_integration
 import attest_schema
 import ob_brand
 import ob_core as core
+import ob_logs
 import ob_web
 
 log = logging.getLogger("openbanking")
+ob_logs.init()
+ob_logs.install_requests_hook()   # every outgoing call: kept or sampled into the request log
 MANUAL, FLOW = core.MANUAL, core.FLOW
 
 
@@ -65,7 +70,7 @@ def headless_profile_settings(environment, **_):
         except ValueError as e:
             log.warning("%s Running until stopped.", e)
     if getattr(environment, "runner", None) is not None and not getattr(o, "master", False):
-        if p.get("suite_functional") == "Yes" or profile_warmup(p):
+        if p.get("suite_functional") == "Yes" or p.get("suite_fapi") == "Yes" or profile_warmup(p):
             run["deferred_run_time"], o.run_time = o.run_time, None
 
 
@@ -81,7 +86,7 @@ def add_pages(environment, **_):
         return
     app = environment.web_ui.app
     _protect(app, environment.web_ui)
-    ob_web.register(app, environment)
+    ob_web.register(app, environment, run_state=run)
     ob_brand.register(app)
 
     @app.before_request
@@ -119,7 +124,7 @@ def add_pages(environment, **_):
             environment.parsed_options.run_time = None
         duration = (p.get("run_time") or "").strip()
         if duration:
-            if p.get("suite_functional") == "Yes" or profile_warmup(p):
+            if p.get("suite_functional") == "Yes" or p.get("suite_fapi") == "Yes" or profile_warmup(p):
                 try:
                     run["deferred_run_time"] = core.run_time_seconds(duration)
                 except ValueError as e:
@@ -143,15 +148,19 @@ def add_pages(environment, **_):
 
 
 def _protect(app, web_ui):
-    """One administrator for the web UI and API."""
+    """Sign-in for the web UI and API: users with email codes (admin or user role), plus the installation
+    administrator from OB_WEB_USER / OB_WEB_PASSWORD as a password sign-in. Users pages are admin-only."""
     import hmac
     import secrets
     from datetime import timedelta
     from pathlib import Path
     from urllib.parse import unquote, urlsplit
 
-    from flask import redirect, render_template_string, request, session, url_for
+    from flask import g, redirect, render_template_string, request, session, url_for
 
+    import ob_users
+
+    ob_users.init()
     user, password = os.getenv("OB_WEB_USER"), os.getenv("OB_WEB_PASSWORD")
     loopback = ("127.0.0.1", "::1", "localhost")
     if not user and not password and (web_ui.host in loopback or os.getenv("OB_BIND") in loopback):
@@ -169,13 +178,22 @@ def _protect(app, web_ui):
     credential_marker = hmac.new(
         app.secret_key.encode(), (str(user) + "\0" + str(password)).encode(), "sha256"
     ).hexdigest()
+    env_admin = {"id": ob_users.ENV_ADMIN, "email": "", "name": user or "Administrator", "role": "admin",
+                 "valid_until": None, "builtin": True}
 
     def matches(username, secret):
         return configured and hmac.compare_digest((username or "").encode(), user.encode()) and (
             hmac.compare_digest((secret or "").encode(), password.encode()))
 
-    def signed_in():
-        return configured and hmac.compare_digest(session.get("administrator", ""), credential_marker)
+    def current_user():
+        if configured and hmac.compare_digest(session.get("administrator", ""), credential_marker):
+            return env_admin
+        if session.get("uid"):
+            u = ob_users.session_ok(session["uid"], session.get("ver"))
+            if u:
+                return {**ob_users.public(u), "builtin": False}
+            session.clear()
+        return None
 
     def destination(value):
         decoded = unquote(value)
@@ -185,6 +203,15 @@ def _protect(app, web_ui):
             return "/ob-run"
         return value
 
+    def who():
+        return {"ip": request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip(),
+                "user_agent": request.headers.get("User-Agent", ""), "method": request.method, "path": request.path}
+
+    def start_session(**values):
+        session.clear()
+        session.permanent = True
+        session.update(values)
+
     @app.route("/ob-health")
     def ob_health():
         return {"ok": True}
@@ -192,25 +219,67 @@ def _protect(app, web_ui):
     @app.route("/ob-login", methods=["GET", "POST"])
     def ob_login():
         target = destination(request.values.get("next") or "/ob-run")
-        if signed_in():
+        if current_user():
             return redirect(target)
-        error, status = "", 200
-        if not configured:
-            error, status = "Set OB_WEB_USER and OB_WEB_PASSWORD to enable sign-in.", 503
-        elif request.method == "POST":
-            if matches(request.form.get("username"), request.form.get("password")):
-                session.clear()
-                session.permanent = True
-                session["administrator"] = credential_marker
+        step = "password" if request.values.get("admin") else "email"
+        error, note, status = "", "", 200
+        email = (request.values.get("email") or session.get("otp_email") or "").strip()
+        action = request.form.get("action") if request.method == "POST" else None
+        if action == "password":
+            step = "password"
+            if not configured:
+                error, status = "No administrator password is set (OB_WEB_USER and OB_WEB_PASSWORD).", 503
+            elif matches(request.form.get("username"), request.form.get("password")):
+                start_session(administrator=credential_marker)
+                ob_logs.audit("Signed in", user=env_admin, details={"method": "administrator password"}, **who())
                 return redirect(target, code=303)
-            error, status = "The username or password is incorrect.", 401
+            else:
+                error, status = "The username or password is incorrect.", 401
+                ob_logs.audit("Sign-in failed", user={"email": request.form.get("username") or ""}, outcome="failed",
+                              details={"method": "administrator password"}, **who())
+        elif action == "send":
+            if not ob_users.EMAIL_RE.match(email):
+                error, status = "Enter a valid email address.", 400
+            elif not ob_users.email_ready():
+                error, status = "Email sign-in isn't set up yet. Ask an administrator.", 503
+            else:
+                try:
+                    ob_users.request_code(email)   # same answer whether or not the address has access
+                except ob_users.UserError as e:
+                    error, status = str(e), 502
+                ob_logs.audit("Sign-in code requested", user={"email": email}, outcome="failed" if error else "ok",
+                              details={"error": error} if error else {}, **who())
+                if not error:
+                    session["otp_email"] = email
+                    return redirect(url_for("ob_login", step="code", next=target), code=303)
+        elif action == "verify":
+            step = "code"
+            u = ob_users.verify_code(email, request.form.get("code"))
+            if u:
+                start_session(uid=u["id"], ver=u["session_version"])
+                ob_logs.audit("Signed in", user=u, details={"method": "email code"}, **who())
+                return redirect(target, code=303)
+            error, status = "That code is wrong or has expired. Check it, or send a new one.", 401
+            ob_logs.audit("Sign-in failed", user={"email": email}, outcome="failed", details={"method": "email code"},
+                          **who())
+        if request.args.get("step") == "code" and session.get("otp_email"):
+            step = "code"
         template = Path(__file__).with_name("ob_login.html").read_text(encoding="utf-8")
-        return render_template_string(template, error=error, target=target, configured=configured), status, {"Cache-Control": "no-store"}
+        return render_template_string(template, error=error, note=note, target=target, configured=configured,
+                                      step=step, email=email), status, {"Cache-Control": "no-store"}
 
     @app.route("/ob-logout", methods=["POST"])
     def ob_logout():
+        u = current_user()
+        if u:
+            ob_logs.audit("Signed out", user=u, **who())
         session.clear()
         return redirect(url_for("ob_login"), code=303)
+
+    @app.route("/ob-api/me")
+    def ob_me():
+        u = g.user
+        return {"ok": True, "user": {k: u.get(k) for k in ("id", "email", "name", "role", "valid_until", "builtin")}}
 
     @app.before_request
     def require_login():
@@ -221,11 +290,20 @@ def _protect(app, web_ui):
                 return {"ok": False, "error": "Use Attestation from its own page."}, 403
         if request.path in ("/ob-health", "/ob-login", "/ob-brand/theme.css", "/ob-brand/mark"):
             return None
+        if request.path.startswith("/ob-agents/api/agent/"):
+            return None   # agents authenticate with their own token in these routes
         auth = request.authorization
-        if signed_in() or auth and auth.type == "basic" and matches(auth.username, auth.password):
+        g.user = current_user()
+        if not g.user and auth and auth.type == "basic" and matches(auth.username, auth.password):
+            g.user = env_admin
+        if g.user:
+            if (request.path == "/ob-users" or request.path.startswith("/ob-users/")) and g.user["role"] != "admin":
+                if "/api/" in request.path:
+                    return {"ok": False, "error": "Only admins can manage users."}, 403
+                return redirect("/ob-run")
             return None
         if request.method in ("GET", "HEAD") and "/api/" not in request.path and (
-                request.path in ("/", "/ob-run", "/ob-profiles", "/ob-tenants") or
+                request.path in ("/", "/ob-run", "/ob-profiles", "/ob-tenants", "/ob-users") or
                 request.accept_mimetypes.best == "text/html"):
             return redirect(url_for("ob_login", next=request.full_path.rstrip("?")))
         return {"ok": False, "error": "Sign in to Ozone Attestation."}, 401
@@ -241,6 +319,7 @@ def _protect(app, web_ui):
 class Cfg:
     ready = False
     error = None
+    fapi = None
 
 
 cfg = Cfg()
@@ -287,9 +366,10 @@ def configure(environment):
     c.ais_cycle = itertools.cycle(c.ais_entries or [None])
     # PIS: each authorised consent is submitted as a payment exactly once; reads are repeatable
     if c.flow["PIS"]:
-        pis_entries = [dict(e) for e in store["pis"] if e.get("role") not in core.FUNC_ROLES and core.usable_consent(e)]
+        pis_entries = [dict(e) for e in store["pis"] if e.get("role") not in (*core.FUNC_ROLES, "manual")
+                       and core.usable_consent(e)]
     else:
-        pis_entries = [e for e in core.manual_entries(t, "PIS") if e["role"] != "func"]
+        pis_entries = [e for e in core.manual_entries(t, "PIS") if e["role"] not in ("func", "manual")]
     for e in pis_entries:
         e.setdefault("ptype", "domestic")
         e.setdefault("role", "payment")
@@ -298,7 +378,8 @@ def configure(environment):
     c.pis = {"to_submit": collections.deque(e for e in pis_entries
                                             if e["role"] == "payment" and f"{e['ptype']}:submit" in pis_keys),
              "authorised": [e for e in pis_entries if e["ptype"] in c.pis_types],
-             "used": set(), "payments": [], "created": collections.deque(maxlen=500), "notices": set()}
+             "used": set(), "payments": [], "pasted_consents": [], "created": collections.deque(maxlen=500),
+             "notices": set()}
     once = {e["key"] for e in core.ENDPOINTS["PIS"] if e.get("once")}
     weights = (t.get("weights") or {}).get("PIS", {})
     c.pis_actions = [(k, int(weights.get(k, next(e["weight"] for e in core.ENDPOINTS["PIS"] if e["key"] == k))))
@@ -310,17 +391,22 @@ def configure(environment):
     window = (run_s * 0.9) if run_s else 60.0       # spread over the run (or the first minute)
     c.pis["asap"] = (t.get("pis_submit_mode") or "At the start").startswith("At the start")
     c.pis["interval"] = window / n if n else None
+    # Consents whose payment was sent outside the tool: their payments and consents are read as the load
+    for ptype, payment_id, consent_id in core.pis_paid(t, pid):
+        if ptype in c.pis_types:
+            c.pis["payments"].append((ptype, payment_id))
+            if consent_id:
+                c.pis["pasted_consents"].append((ptype, consent_id))
     for ptype in c.pis_types:      # reads of payments that this run never submits
         reads = [k for k in pis_keys if k.startswith(ptype + ":") and k.split(":")[1] in
                  ("payment-get", "payment-details", "report-file")]
         if reads and f"{ptype}:submit" not in pis_keys:
-            pasted = [(pt, pid) for pid, pt in core.pis_payment_ids(t) if pt == ptype]
-            if pasted:                 # existing payments pasted in the profile: read them as the load
-                c.pis["payments"] += pasted
+            if any(pt == ptype for pt, _ in c.pis["payments"]):
                 continue
             c.pis["notices_due"] = c.pis.get("notices_due", []) + [
                 f"PIS: {core.PAYMENT_TYPES[ptype]['short']} payment reads are ticked but payment submission isn't, so "
-                "there are no payments to read. Tick the submission (once per consent) or untick the reads."]
+                "there are no payments to read. Make the payment first (PIS tokens → ••• → Submit "
+                "payment now, or Paste payment ID), tick the submission, or untick the reads."]
     c.pis["next_due"] = time.time() + (c.pis["interval"] / 2 if n else 0)
     # CoF: authorised consents are reusable
     if c.flow["CoF"]:
@@ -329,6 +415,7 @@ def configure(environment):
         c.cof_entries = core.manual_entries(t, "CoF")
     c.cof_cycle = itertools.cycle(c.cof_entries or [None])
     c.manual_cc = {"AIS": t.get("aisp_cc_token", ""), "PIS": t.get("pisp_cc_token", ""), "CoF": t.get("cof_cc_token", "")}
+    c.cc_auto = {a: t.get(core.CC_KEYS[a] + "_cc_auto") == "Yes" for a in core.AREAS}
     tps_raw = (getattr(o, "ob_user_tps", "") or "").strip() or t.get("user_tps") or "0"
     # Attestation suites in this run
     c.suites = [s for s, on in (("performance", t.get("suite_performance", "Yes") == "Yes"),
@@ -336,13 +423,20 @@ def configure(environment):
     c.schema = None
     if "schema" in c.suites:
         mode = "every" if (t.get("schema_mode") or "").startswith("Every") else "sampled"
-        c.schema = attest_schema.SchemaRecorder(attest_schema.SchemaChecker(t.get("version"), c.paths), mode, c.areas)
+        c.schema = attest_schema.SchemaRecorder(attest_schema.SchemaChecker(t.get("version"), c.paths), mode, c.areas,
+                                                exclude=attest_catalogue.exclusions(t))
     c.functional = None
     if t.get("suite_functional") == "Yes":
         c.suites.insert(0, "functional")
         c.functional = attest_e2e.E2ERun(t, pid, c.areas, {
             "negative": t.get("func_negative", "Yes") == "Yes", "business": t.get("func_business", "Yes") == "Yes",
-            "optional": t.get("func_optional", "Yes") == "Yes"})
+            "optional": t.get("func_optional", "Yes") == "Yes",
+            "exclude": attest_catalogue.suite_exclusions(t, "functional")})
+    c.fapi = None
+    if t.get("suite_fapi") == "Yes":
+        c.suites.insert(0, "fapi")
+        c.fapi = attest_fapi.FapiRun(t, pid, c.areas, {"negative": True,
+                                                       "exclude": attest_catalogue.suite_exclusions(t, "fapi")})
     c.load = any(x in c.suites for x in ("performance", "schema"))
     c.ready = True
     return c, float(tps_raw)
@@ -367,14 +461,16 @@ def configure_integration(environment, c, t):
     c.schema = None
     if "schema" in c.suites:
         mode = "every" if (t.get("schema_mode") or "").startswith("Every") else "sampled"
-        c.schema = attest_schema.SchemaRecorder(attest_integration.schema_checker(t, c.areas), mode, c.areas)
-    c.functional = None
+        c.schema = attest_schema.SchemaRecorder(attest_integration.schema_checker(t, c.areas), mode, c.areas,
+                                                exclude=attest_catalogue.exclusions(t))
+    c.functional, c.fapi = None, None
     if t.get("suite_functional") == "Yes":
         c.suites.insert(0, "functional")
         eps = [k for a in c.areas for k in c.eps.get(a, ()) if k.startswith("oc-")]
         c.functional = attest_functional.FunctionalRun(t, c.areas, eps, {
             "negative": t.get("func_negative", "Yes") == "Yes", "business": t.get("func_business", "Yes") == "Yes",
-            "optional": t.get("func_optional", "Yes") == "Yes"})
+            "optional": t.get("func_optional", "Yes") == "Yes",
+            "exclude": attest_catalogue.suite_exclusions(t, "functional")})
     c.load = any(x in c.suites for x in ("performance", "schema"))
     tps_raw = (getattr(o, "ob_user_tps", "") or "").strip() or t.get("user_tps") or "0"
     c.ready = True
@@ -614,7 +710,8 @@ class OpenBankingUser(HttpUser):
     def cc_call(self, area, method, path, name, body=None, expect=(200,), sign=False, raw=False, file=None):
         """Call with a client-credentials token: pasted (manual) or fetched and renewed (consent flow)."""
         try:
-            token = cfg.auth.client_credentials(core.SCOPE[area]) if cfg.flow[area] else cfg.manual_cc[area]
+            auto = cfg.flow[area] or cfg.cc_auto[area]      # fetched and renewed by the tool
+            token = cfg.auth.client_credentials(core.SCOPE[area]) if auto else cfg.manual_cc[area]
         except core.FlowError as e:
             self.environment.events.request.fire(request_type="AUTH", name=f"client credentials ({core.SCOPE[area]})",
                                                  response_time=0, response_length=0, exception=e, context={})
@@ -626,7 +723,7 @@ class OpenBankingUser(HttpUser):
             return None
 
         def renew():
-            if not cfg.flow[area]:
+            if not (cfg.flow[area] or cfg.cc_auto[area]):
                 return None
             cfg.auth._cc.pop(core.SCOPE[area], None)
             return cfg.auth.client_credentials(core.SCOPE[area])
@@ -731,7 +828,8 @@ class OpenBankingUser(HttpUser):
 
     def _pis_consents(self, ptype):
         return ([e["consent_id"] for e in cfg.pis["authorised"] if e["ptype"] == ptype] +
-                [cid for t, cid in cfg.pis["created"] if t == ptype])
+                [cid for t, cid in cfg.pis["created"] if t == ptype] +
+                [cid for t, cid in cfg.pis["pasted_consents"] if t == ptype])
 
     def pis_can(self, key):
         ptype, what = key.split(":", 1)
@@ -840,6 +938,18 @@ RESULTS = os.path.join(os.getcwd(), "results")
 EXEMPTION_CONFIG = os.getenv("OB_EXEMPTION_CONFIG", os.path.join(os.getcwd(), "exemption_config.yaml"))
 HAS_PDF = importlib.util.find_spec("playwright") is not None
 run = {"dir": None, "history": [], "sampler": None}
+
+
+def _log_context():
+    """What the request log stores with calls made by a run."""
+    if not run.get("dir") or not run.get("started") or run.get("ended"):
+        return {}
+    return {"run_id": os.path.basename(run["dir"]), "profile_id": getattr(cfg, "tid", None),
+            "profile_name": (getattr(cfg, "t", None) or {}).get("profile_name"), "phase": run.get("phase") or "run",
+            "user": run.get("started_by") or ""}
+
+
+ob_logs.run_context = _log_context
 # Per-second detail for the report: requests, errors by status code and per-endpoint timings (API calls only)
 timeline = {"secs": {}, "errors": {}, "phases": {}, "rtt": []}
 
@@ -1107,6 +1217,8 @@ def _snapshot(environment):
         cfg.schema.save(prefix)
     if cfg.ready and getattr(cfg, "functional", None) is not None:
         cfg.functional.save(prefix)
+    if cfg.ready and getattr(cfg, "fapi", None) is not None:
+        cfg.fapi.save(prefix)
     with open(f"{prefix}_suites.json", "w") as fh:
         json.dump({"suites": getattr(cfg, "suites", ["performance"]) if cfg.ready else ["performance"]}, fh)
     return prefix
@@ -1217,6 +1329,7 @@ def add_run_status(environment, **_):
                              "functional_wait_s": getattr(cfg, "functional_delay_s", 0)},
             "warmup": warmup_dashboard(now),
             "functional": _functional_status(),
+            "fapi": _functional_status("fapi"),
             "now": now, "live_rps": live_rps(now),
             "profile": ({"id": cfg.tid, "name": cfg.t.get("profile_name") or cfg.t.get("name"),
                          "tenant": cfg.t.get("tenant_name"), "mode": cfg.mode, "areas": cfg.areas,
@@ -1237,8 +1350,8 @@ def add_run_status(environment, **_):
                         for h in run["history"] if h[0] > since][-900:],
         }
 
-    def _functional_status():
-        fr = getattr(cfg, "functional", None) if cfg.ready else None
+    def _functional_status(which="functional"):
+        fr = getattr(cfg, which, None) if cfg.ready else None
         if fr is None:
             return None
         keep = ("id", "title", "kind", "area", "endpoint", "requirements", "level", "status", "expected", "actual", "why")
@@ -1255,7 +1368,10 @@ def start_run_record(environment, **_):
     if _is_worker(environment):
         return
     run["started"] = time.time()
+    run["ended"] = None
     run["dir"] = os.path.join(RESULTS, datetime.now().strftime("%Y-%m-%d_%H%M%S"))
+    ob_logs.reset_run_counts()
+    ob_logs.attach_run(os.path.basename(run["dir"]))
     run["history"] = []
     timeline["secs"], timeline["errors"], timeline["phases"], timeline["rtt"] = {}, {}, {}, []
     timeline["notices"] = []
@@ -1273,7 +1389,7 @@ def start_run_record(environment, **_):
     cfg.func_done = None
     if not cfg.ready:
         return
-    if cfg.functional is not None:
+    if cfg.functional is not None or getattr(cfg, "fapi", None) is not None:
         cfg.func_done = gevent.event.Event()
         run["phase"] = "functional"
         if cfg.functional_delay_s:
@@ -1336,20 +1452,24 @@ def _stop_scheduled_run(environment):
 
 def _run_functional(environment):
     """Run functional cases, then release users into the load phase."""
-    fr = cfg.functional
     run["phase_deadline"] = None
-    try:
-        fr.execute()
-    except Exception as e:  # noqa: BLE001
-        log.error("Functional conformance stopped: %s", e)
-    finally:
+    stopped = False
+    for name, fr in (("Functional conformance", cfg.functional), ("FAPI security", getattr(cfg, "fapi", None))):
+        if fr is None or stopped:
+            continue
         try:
-            if run["dir"]:
-                os.makedirs(run["dir"], exist_ok=True)
-                fr.save(os.path.join(run["dir"], "run"))
-        except OSError as e:
-            log.warning("Could not save the functional results: %s", e)
-    if fr.stop_flag.is_set():
+            fr.execute()
+        except Exception as e:  # noqa: BLE001
+            log.error("%s stopped: %s", name, e)
+        finally:
+            try:
+                if run["dir"]:
+                    os.makedirs(run["dir"], exist_ok=True)
+                    fr.save(os.path.join(run["dir"], "run"))
+            except OSError as e:
+                log.warning("Could not save the %s results: %s", name, e)
+        stopped = fr.stop_flag.is_set()
+    if stopped:
         return
     if cfg.load:
         _start_load(environment)
@@ -1363,9 +1483,9 @@ def _run_functional(environment):
 def cancel_pending_run_phases(environment, **_):
     if _is_worker(environment):
         return
-    fr = getattr(cfg, "functional", None) if cfg.ready else None
-    if fr is not None:
-        fr.stop_flag.set()
+    for fr in ((getattr(cfg, "functional", None), getattr(cfg, "fapi", None)) if cfg.ready else ()):
+        if fr is not None:
+            fr.stop_flag.set()
     phase_task = run.pop("phase_task", None)
     if phase_task is not None and phase_task is not gevent.getcurrent() and run.get("phase_deadline") is not None:
         phase_task.kill(block=False)
@@ -1380,6 +1500,7 @@ def finish_run_record(environment, **_):
     if _is_worker(environment) or not run["dir"]:
         return
     finished_at = time.time()
+    run["ended"] = finished_at
     _finish_warmup(finished_at)
     elapsed = finished_at - run["started"]
     if cfg.ready and cfg.warmup_s and cfg.measurement_started is None:
@@ -1398,7 +1519,8 @@ def finish_run_record(environment, **_):
                 "profile_id": cfg.tid, "profile_name": cfg.t.get("profile_name"), "tenant_name": cfg.t.get("tenant_name"),
                 "areas": cfg.areas, "started_at": run["started"], "finished_at": finished_at,
                 "elapsed_s": elapsed, "user_tps": getattr(cfg, "tps", None),
-                "started_by": "web" if environment.web_ui else "headless"})
+                "started_by": os.getenv("OB_STARTED_BY") or ("web" if environment.web_ui else "headless"),
+                "started_by_user": run.get("started_by") or os.getenv("OB_STARTED_BY_USER", "")})
         log.info("Run saved to %s%s", run["dir"], "" if not error else f" (report not created: {error.splitlines()[0]})")
     finally:
         run["finishing"] = False

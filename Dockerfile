@@ -21,8 +21,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 # Application code (read-only at runtime)
 COPY locustfile.py ob_core.py ob_web.py ob_brand.py report.py attest_schema.py attest_integration.py exemption_report.py exemption_config.yaml \
-     attest_e2e.py attest_functional.py ob_run.html ob_tenants.html ob_profiles.html ob_callback.html ob_login.html \
-     ob_ui.js ob_ui.css ob_guide.js healthcheck.py ./
+     attest_e2e.py attest_functional.py attest_fapi.py attest_catalogue.py ob_run.html ob_tenants.html ob_profiles.html ob_callback.html ob_login.html \
+     ob_ui.js ob_ui.css ob_guide.js healthcheck.py ob_users.py ob_users.html ob_logs.py ob_logs.html ob_compare.py ob_compare.html attest.py ob_agents.py ob_agents.html docker-entrypoint.sh ./
 COPY brand ./brand
 COPY specs ./specs
 
@@ -34,5 +34,5 @@ VOLUME ["/data"]
 
 EXPOSE 8089
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["python", "/app/healthcheck.py"]
-ENTRYPOINT ["locust", "-f", "/app/locustfile.py"]
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["--web-host", "0.0.0.0", "--web-port", "8089"]

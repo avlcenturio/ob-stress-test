@@ -224,6 +224,7 @@ tr.fdetail td{background:var(--bg)} .fwhy{margin:0 0 8px;color:var(--muted)}
 .load-chart-head h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 10px;margin:0;font-size:15px}
 .load-chart-head h2 small{font-size:13px;color:var(--muted);font-weight:400}
 .load-chart-head .chart-icon{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border-color:transparent}
+.load-chart-head .chart-icon[hidden]{display:none}
 .load-chart-head .chart-icon:hover{border-color:var(--line)}
 .endpoint-bars{padding:8px 16px 14px}
 .endpoint-bar-scale{display:flex;justify-content:space-between;gap:6px;margin-bottom:6px;color:var(--muted);font-size:11.5px}
@@ -258,12 +259,7 @@ width:28px;height:25px;padding:0;border-radius:16px;color:var(--muted);backgroun
 .endpoint-bar-marker{position:absolute;inset-block:-2px;left:var(--target-position);border-left:1px dashed var(--ink)}
 .chart-dialog{width:min(1000px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding:0;border:1px solid var(--line);
 border-radius:12px;background:var(--card);color:var(--ink)}
-.chart-dialog::backdrop,.stop-dialog::backdrop{background:#101b36a0}
-.stop-dialog{width:min(420px,calc(100% - 32px));box-sizing:border-box;background:var(--card);
-  color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px}
-.stop-dialog h2{font-size:18px;margin:0}
-.stop-dialog p{color:var(--muted);margin:8px 0 18px}
-.stop-dialog .row{justify-content:flex-end}
+.chart-dialog::backdrop{background:#101b36a0}
 .chart-dialog .endpoint-bar-list{max-height:min(70dvh,735px)}
 .chart-dialog .endpoint-bar-name:not(.timing-name){white-space:normal;overflow-wrap:anywhere}
 .chart-dialog .endpoint-bar-track{height:10px}
@@ -405,12 +401,15 @@ function runSetup() {
 function runHistory(runs) {
   const results = el("div");
   const count = el("small", {role: "status"});
+  const picks = {selected: new Set()};
+  const cmp = UI.compareButton(picks.selected, runs);
+  picks.onChange = cmp.update;
   let profiles = runs;
   let matchesRun = () => true;
   const update = () => {
     const matches = profiles.filter(matchesRun);
     count.textContent = `${matches.length} of ${runs.length} runs`;
-    results.replaceChildren(matches.length ? UI.runTable(matches, {withProfile: true, onDelete: r => deleteSavedRun(r.id)})
+    results.replaceChildren(matches.length ? UI.runTable(matches, {withProfile: true, onDelete: r => deleteSavedRun(r.id), compare: picks})
       : el("p", {class: "filter-empty"}, runs.length ? "No recent runs match these filters." : "No runs have been saved yet."));
   };
   update();
@@ -422,7 +421,7 @@ function runHistory(runs) {
     toolbar = el("div", {class: "history-tools"}, dates, tenant, profile, status);
   }
   return el("section", {class: "card", id: "runHistory", "aria-labelledby": "runHistoryTitle", style: "margin-top:18px"},
-    el("h2", {id: "runHistoryTitle"}, "Recent runs", count), toolbar, results);
+    el("h2", {id: "runHistoryTitle"}, "Recent runs", count, runs.length > 1 ? el("span", {class: "h2-action"}, cmp.node) : ""), toolbar, results);
 }
 function pickRow(p, grouped) {
   return el("label", {class: p.id === chosen ? "on" : ""},
@@ -513,7 +512,7 @@ function latestRow(r, justNow) {
 
 // -------------------------------------------------------------- dashboard ----
 // One dashboard per run: live while it runs, then it stays with the final numbers (also for past runs: /ob-run/<run id>).
-const RESULT_TABS = {load: "Load", schema: "Schema conformance", functional: "Functional conformance"};
+const RESULT_TABS = {load: "Load", schema: "Schema conformance", functional: "Functional conformance", fapi: "FAPI security"};
 let resultTab = null, resultRunId = null, chartHover = null;
 function selectResultTab(key, focus = false) {
   resultTab = key;
@@ -531,15 +530,17 @@ function renderResultTabs(st) {
   const suites = st.profile?.suites || [];
   const schema = suites.includes("schema") || !!st.schema;
   const functional = suites.includes("functional") || !!st.functional;
+  const fapi = suites.includes("fapi") || !!st.fapi;
   const keys = Object.keys(RESULT_TABS).filter(key => ({
-    load: suites.includes("performance") || schema || !functional,
-    schema, functional,
+    load: suites.includes("performance") || schema || !(functional || fapi),
+    schema, functional, fapi,
   })[key]);
   if (resultRunId !== st.run_id) {
     resultRunId = st.run_id;
     resultTab = null;
     chartHover = null;
     FN_VIEW = {status: "problems", kind: "all"};
+    FAPI_VIEW = {status: "problems", kind: "all"};
   }
   const bar = $("#resultTabs");
   if (bar.dataset.keys !== keys.join(",")) {
@@ -620,12 +621,16 @@ function resultTabStatuses(st) {
   if (schema?.errors?.length) schemaIssues.push(`${fmtNum(schema.errors.length)} validation errors`);
   const fn = st.functional, fc = fn?.counts || {};
   const failed = (fc.failed || 0) + (fc.error || 0);
+  const fa = st.fapi, fac = fa?.counts || {};
+  const faFailed = (fac.failed || 0) + (fac.error || 0);
   return {
     load: preparation ? status(false, [], preparation) : status(b.avg_ms != null && traffic.requests > 0, loadIssues, loadSummary),
     schema: status(schema?.validated > 0, schemaIssues,
       schema?.validated ? `${fmtNum(schema.validated)} responses validated` : "No responses validated"),
     functional: status(fn?.results?.length > 0, failed ? [`${fmtNum(failed)} failed test cases`] : [],
       fn?.done ? `${fmtNum(fc.passed || 0)} of ${fmtNum(fn.total)} cases passed` : "No test cases recorded"),
+    fapi: status(fa?.results?.length > 0, faFailed ? [`${fmtNum(faFailed)} failed FAPI checks`] : [],
+      fa?.done ? `${fmtNum(fac.passed || 0)} of ${fmtNum(fa.total)} checks passed` : "No checks recorded"),
   };
 }
 
@@ -658,9 +663,10 @@ function chartIcon(label, path, onclick, opensDialog = false) {
 }
 
 function loadChartCard(id, title, note) {
+  const expand = chartIcon("Expand " + title, "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5", () => openLoadChart(id), true);
+  expand.hidden = id === "chRt";
   return el("section", {class: "card"},
-    el("div", {class: "load-chart-head"}, el("h2", {}, title, note ? el("small", {}, note) : ""),
-      chartIcon("Expand " + title, "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5", () => openLoadChart(id), true)),
+    el("div", {class: "load-chart-head"}, el("h2", {}, title, note ? el("small", {}, note) : ""), expand),
     el("div", {class: id === "chRt" ? "endpoint-bars" : "chart", id}));
 }
 
@@ -699,6 +705,7 @@ function showDash() {
           el("div", {id: "lvPhaseKey", class: "run-phase-key"}),
           el("div", {id: "lvTime"}),
           el("dl", {class: "run-facts run-context", id: "lvMeta"})))),
+    el("div", {id: "lvTrend"}),
     el("div", {class: "result-tabs", id: "resultTabs", role: "tablist", "aria-label": "Test scope"}),
     el("div", {id: "result-load", role: "tabpanel", "aria-labelledby": "tab-load", tabindex: 0, hidden: true},
       el("div", {class: "tiles", id: "lvTiles"}),
@@ -708,6 +715,8 @@ function showDash() {
     el("section", {class: "card", id: "result-schema", role: "tabpanel", "aria-labelledby": "tab-schema", tabindex: 0, hidden: true}),
     el("div", {id: "result-functional", role: "tabpanel", "aria-labelledby": "tab-functional", tabindex: 0, hidden: true},
       el("section", {class: "card", id: "fnSec"})),
+    el("div", {id: "result-fapi", role: "tabpanel", "aria-labelledby": "tab-fapi", tabindex: 0, hidden: true},
+      el("section", {class: "card", id: "fapiSec"})),
     el("dialog", {class: "stop-dialog", id: "stopDialog", "aria-labelledby": "stopDialogTitle",
       "aria-describedby": "stopDialogNote"},
       el("form", {method: "dialog", onsubmit: event => {
@@ -804,6 +813,8 @@ function renderRunOverview(st, summary) {
   const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3);
   const functional = st.functional?.counts;
   const functionalProblems = (functional?.failed || 0) + (functional?.error || 0) + (functional?.warning || 0);
+  const fapiCounts = st.fapi?.counts;
+  const fapiProblems = (fapiCounts?.failed || 0) + (fapiCounts?.error || 0) + (fapiCounts?.warning || 0);
   const profile = PROFILES.find(p => p.id === st.profile?.id);
   const fix = profile && !profile.ready ? profile.fixes?.[0] : null;
   box.append(el("section", {class: "card failure-overview"},
@@ -818,6 +829,7 @@ function renderRunOverview(st, summary) {
       !passed ? el("div", {class: "row"},
         top.length ? el("button", {class: "btn", onclick: () => openResult("load", "lvErrSec")}, "Inspect request failures") : "",
         functionalProblems ? el("button", {class: "btn", onclick: () => openResult("functional")}, "Inspect functional checks") : "",
+        fapiProblems ? el("button", {class: "btn", onclick: () => openResult("fapi")}, "Inspect FAPI checks") : "",
         st.schema?.failed ? el("button", {class: "btn", onclick: () => openResult("schema")}, "Inspect schema findings") : "") : "")));
 }
 const LIVE_POLL_MS = 1000;
@@ -866,7 +878,7 @@ function renderLiveProgress(st, stopping) {
   const time = $("#lvTime"), bar = $("#lvBar"), progress = $("#lvProg");
   const track = bar.parentElement, value = progress.lastElementChild;
   const received = performance.now();
-  const functional = st.functional?.running ? st.functional : null;
+  const functional = st.functional?.running ? st.functional : st.fapi?.running ? st.fapi : null;
   const deadline = stopping ? null : st.phase_deadline;
   const started = st.load_started || st.started;
   const duration = Number(st.run_time) || 0;
@@ -891,7 +903,7 @@ function renderLiveProgress(st, stopping) {
     let fraction = 0;
     if (functional) {
       const f = functional;
-      setText(time, `Test case ${Math.min(f.done + 1, f.total)} of ${f.total}` +
+      setText(time, `${f === st.fapi ? "FAPI check" : "Test case"} ${Math.min(f.done + 1, f.total)} of ${f.total}` +
         (f.current ? ": " + f.current : "") + ((st.profile?.suites || []).length > 1 ? " · the load starts after" : ""));
       fraction = f.done / Math.max(1, f.total);
     } else if (deadline != null) {
@@ -931,7 +943,7 @@ function renderDash(st) {
   setText($("#lvTitle"), p.name || "Running");
   const meta = $("#lvMeta");
   const suites = (p.suites || []).map(s => ({
-    performance: "Performance", schema: "Schema conformance", functional: "Functional conformance",
+    performance: "Performance", schema: "Schema conformance", functional: "Functional conformance", fapi: "FAPI security",
   }[s] || s));
   const facts = [["Tenant profile", p.tenant], ["Testing mode", p.mode && (p.mode === "Integration" ? "Ozone Connect" : "End-to-end")],
     ["API scope", (p.areas || []).join(" · ")], ["Test suites", suites.join(" · ")], ["Standard", p.standard]];
@@ -945,7 +957,7 @@ function renderDash(st) {
     stEl.title = s.verdict_text || "";
   } else {
     stEl.className = "state" + (stopping || st.state === "spawning" ? " wait" : ""); stEl.title = "";
-    setText(stEl.lastElementChild, st.functional?.running ? "Functional conformance" :
+    setText(stEl.lastElementChild, st.functional?.running ? "Functional conformance" : st.fapi?.running ? "FAPI security" :
       !stopping && st.phase_deadline != null ? (st.phase === "warmup" ? "Warming up" : "Waiting for functional checks") :
       stopping ? "Finishing: building the report" : st.state === "spawning" ? "Ramping up" : "Running");
   }
@@ -978,6 +990,7 @@ function renderDash(st) {
     (st.notices || []).map(n => el("div", {class: "banner"}, n)));
   if ($("#tab-schema")) renderSchema(st.schema, finished);
   if ($("#tab-functional")) renderFunctional(st.functional, finished);
+  if ($("#tab-fapi")) renderFunctional(st.fapi, finished, FAPI_SUITE);
   if ($("#tab-load")) renderLoad(st, finished);
   OBGuide.show("run", "dashboard");
 }
@@ -1043,7 +1056,7 @@ function endpointBarViewport(box, list, ...children) {
     title: "More endpoints below", hidden: true, onclick: () => list.scrollBy({top: list.clientHeight * 0.8,
       behavior: reducedMotion.matches ? "instant" : "smooth"})}, arrow);
   const updateCue = () => {
-    const atBottom = list.scrollHeight - list.clientHeight - list.scrollTop <= 1;
+    const atBottom = list.children.length < 2 || list.scrollHeight - list.clientHeight - list.scrollTop <= 1;
     if (atBottom && document.activeElement === cue) list.focus({preventScroll: true});
     cue.hidden = atBottom;
   };
@@ -1056,6 +1069,7 @@ function renderEndpointChart(box, st) {
   const target = st.benchmarks.avg_ms;
   const endpoints = st.endpoints.filter(e => e.http_4xx != null && e.requests > 0 && e.avg_ms != null)
     .sort((a, b) => b.avg_ms - a.avg_ms || a.name.localeCompare(b.name) || a.method.localeCompare(b.method));
+  if (box.id === "chRt") box.previousElementSibling.querySelector(".chart-icon").hidden = endpoints.length < 2;
   const key = JSON.stringify([target, st.state === "finished", endpoints.map(e => [e.name, e.method, e.avg_ms, e.requests])]);
   if (box.dataset.key === key) {
     box._updateEndpointCue?.();
@@ -1291,12 +1305,18 @@ function renderSchema(schema, finished) {
 // ---------------------------------------------------- functional conformance ----
 const FN_KIND = {positive: "Positive", negative: "Negative", business: "Business logic", version: "OBIE version"};
 const FN_STATUS = {failed: ["Failed", "bad"], error: ["Error", "bad"], warning: ["Warning", "warn"], passed: ["Passed", "ok"], info: ["Info", ""], skipped: ["Skipped", ""]};
-let FN_VIEW = {status: "problems", kind: "all"};
-function renderFunctional(fn, finished) {
-  const sec = $("#fnSec");
+let FN_VIEW = {status: "problems", kind: "all"}, FAPI_VIEW = {status: "problems", kind: "all"};
+// The FAPI suite uses the same results view: its own section, filters and heading; groups shown on each row.
+const FAPI_SUITE = {sec: "fapiSec", title: "FAPI security", view: () => FAPI_VIEW, groups: true,
+  sub: fn => "FAPI 1.0 Advanced · UK Open Banking profile" + (fn.headless === false ? " · without Ozone headless" : ""),
+  note: "These checks show how closely the financial institution follows FAPI; OpenID FAPI certification requires the OpenID Foundation’s own conformance suite."};
+const FN_SUITE = {sec: "fnSec", title: "Functional conformance", view: () => FN_VIEW, groups: false,
+  sub: fn => fn.scope === "E2E" ? `E2E · UK Open Banking v${fn.version || "3.1"}` : `Integration · Ozone Connect · UK OBIE v${fn.version || "3.1"}`};
+function renderFunctional(fn, finished, suite = FN_SUITE) {
+  const sec = $("#" + suite.sec), FN_VIEW = suite.view();
   if (!fn) {
     if (!contentChanged(sec, [finished])) return;
-    sec.replaceChildren(el("h2", {}, "Functional conformance"),
+    sec.replaceChildren(el("h2", {}, suite.title),
       el("div", {class: "pad"}, finished ? "No test results were recorded." : "Waiting for test results…"));
     return;
   }
@@ -1305,12 +1325,13 @@ function renderFunctional(fn, finished) {
   sec.dataset.key = key;
   const c = fn.counts || {}, res = fn.results || [];
   const pick = (k, v, label) => el("button", {class: "fpick" + (FN_VIEW[k] === v ? " on" : ""), "aria-pressed": String(FN_VIEW[k] === v),
-    onclick: () => { FN_VIEW[k] = v; sec.dataset.key = ""; renderFunctional(fn, finished); }}, label);
+    onclick: () => { FN_VIEW[k] = v; sec.dataset.key = ""; renderFunctional(fn, finished, suite); }}, label);
   const rows = res.filter(r => (FN_VIEW.status === "all" || (FN_VIEW.status === "problems" ? ["failed", "error", "warning"].includes(r.status) : r.status === FN_VIEW.status))
     && (FN_VIEW.kind === "all" || r.kind === FN_VIEW.kind));
   const kinds = [...new Set(res.map(r => r.kind))];
   sec.replaceChildren(
-    el("h2", {}, "Functional conformance", el("small", {}, (fn.scope === "E2E" ? `E2E · UK Open Banking v${fn.version || "3.1"}` : `Integration · Ozone Connect · UK OBIE v${fn.version || "3.1"}`) + (fn.running ? ` · ${fn.done} of ${fn.total} complete` : ""))),
+    el("h2", {}, suite.title, el("small", {}, suite.sub(fn) + (fn.running ? ` · ${fn.done} of ${fn.total} complete` : ""))),
+    suite.note ? el("p", {class: "pad", style: "margin:0;padding-bottom:0;color:var(--muted);font-size:12.5px"}, suite.note) : "",
     el("div", {class: "pad", style: "padding-bottom:8px"},
       resultCounts("Test cases", fn.total, c.passed || 0, (c.failed || 0) + (c.error || 0),
         [["Warnings", c.warning || 0], ["Skipped", c.skipped || 0], ["Info", c.info || 0]]),
@@ -1319,11 +1340,11 @@ function renderFunctional(fn, finished) {
         el("div", {class: "row fgroup", role: "group", "aria-label": "Kind"}, pick("kind", "all", "All kinds"), ...kinds.map(k => pick("kind", k, FN_KIND[k] || k))))),
     rows.length ? el("div", {class: "scroll"}, el("table", {class: "ftable"},
       el("tr", {}, ["Result", "Test case", "Kind", "Expected", "Got"].map(h => el("th", {}, h))),
-      rows.map(r => fnRow(r, finished))))
+      rows.map(r => fnRow(r, finished, suite.groups))))
       : el("div", {class: "pad", style: "color:var(--muted)"}, fn.running && !res.length ? "Starting…" :
           FN_VIEW.status === "problems" ? (fn.running ? "No problems so far." : "No problems: every required test case passed.") : "No test cases match."));
 }
-function fnRow(r, finished) {
+function fnRow(r, finished, groups = false) {
   const [label, cls] = FN_STATUS[r.status] || [r.status, ""];
   const ev = r.evidence && r.evidence.length;
   const detail = el("tr", {class: "fdetail", hidden: true}, el("td", {colspan: 5}, r.why ? el("p", {class: "fwhy"}, r.why) : "",
@@ -1338,7 +1359,8 @@ function fnRow(r, finished) {
   return [el("tr", {class: "f-" + r.status},
     el("td", {}, el("span", {class: "fchip " + cls}, label)),
     el("td", {}, el("div", {class: "row", style: "gap:6px;flex-wrap:nowrap;align-items:flex-start"}, (ev || r.why) ? tog : "",
-      el("div", {}, el("div", {}, r.title), el("div", {class: "fmeta"}, r.endpoint, (r.requirements || []).map(q => el("span", {class: "freq", title: "Ozone Connect specification requirement"}, q)),
+      el("div", {}, el("div", {}, r.title), el("div", {class: "fmeta"}, groups && r.area ? el("span", {class: "freq"}, r.area) : "", r.endpoint,
+        (r.requirements || []).map(q => el("span", {class: "freq", title: groups ? "Specification clause" : "Specification requirement"}, q)),
         el("span", {class: "flevel"}, r.level))))),
     el("td", {}, FN_KIND[r.kind] || r.kind), el("td", {class: "fexp"}, r.expected || "–"), el("td", {class: "fgot"}, r.actual || "–")), detail];
 }
@@ -1352,6 +1374,9 @@ async function openStored(id) {
   series = d.history; S = d;
   if (view !== "dash" || resultRunId !== d.run_id) showDash();
   renderDash(d);
+  // A saved run: how it compares with the profile's earlier runs.
+  const pid = d.record?.profile_id, trend = $("#lvTrend");
+  if (pid && trend && trend.dataset.run !== d.run_id) { trend.dataset.run = d.run_id; trend.replaceChildren(UI.trendBar({profile: pid, run: d.run_id})); }
 }
 
 function updateChartHover(hover) {

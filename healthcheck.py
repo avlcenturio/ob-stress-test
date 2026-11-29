@@ -5,6 +5,8 @@ import ssl
 import sys
 import urllib.request
 
+if os.getenv("OB_MODE") in ("agent", "smoke"):   # no web app in these modes: the process itself is the check
+    sys.exit(0)
 scheme = os.getenv("OB_HEALTH_SCHEME", "http")
 ctx = None
 if scheme == "https":

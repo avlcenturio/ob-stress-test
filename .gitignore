@@ -13,6 +13,10 @@ ob_settings.json
 ob_tenants.json
 ob_profiles.json
 ob_tokens.json
+ob_app.db
+ob_app.db-*
+ob_logs.db
+ob_logs.db-*
 *-with-secrets.yaml
 *.yaml.secret
 results/*

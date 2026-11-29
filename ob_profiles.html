@@ -80,19 +80,23 @@ section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 .consent-bulk{margin-top:12px}
 .consent-purpose small{display:block;color:var(--muted)}
 .consent-purpose select{width:auto;height:32px}
-.consent-slot-waiting{margin-inline-start:8px;color:var(--muted);font-size:12px;font-weight:400}
+.consent-slot-waiting{color:var(--muted);font-weight:400}
+.consent-row-actions{flex-wrap:nowrap;justify-content:flex-end;white-space:nowrap}
+.cc-auto{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;font-weight:400;color:var(--ink)}
+.cc-status{display:block;margin-top:4px;color:var(--muted)}
+.consent-flow tr.consent-group th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--chip);padding-top:8px;padding-bottom:6px}
 .consent-additional{margin-top:12px}
 .consent-additional>summary{padding-inline:0}
 .consent-additional .consent-actions{align-items:end}
 .consent-additional label{display:grid;gap:4px;color:var(--muted);font-size:12px;font-weight:600;min-width:0}
+.consent-additional .field-heading{margin:0;min-height:0}
 .consent-additional input[type=number]{width:86px}
 .consent-additional select{width:auto;max-width:100%}
+@media(min-width:800px){
+  .consent-additional[open]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;column-gap:16px;padding-top:12px}
+  .consent-additional[open]>summary{align-items:center;min-height:36px;padding-block:0}
+}
 .token-remove{width:36px;padding:0;justify-content:center;flex:none}
-.token-lock{display:inline-flex}
-.token-lock button{pointer-events:none}
-.token-lock-tip{position:fixed;z-index:25;max-width:min(255px,calc(100vw - 16px));padding:8px 10px;
-border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:13px;white-space:normal;text-align:left;
-box-shadow:0 4px 14px #0002;pointer-events:none}
 .consent-json{margin-top:10px}
 .consent-json textarea{min-height:180px}
 .consent-json .json-error{color:var(--bad);font-size:13px;margin:4px 0 0}
@@ -113,6 +117,32 @@ box-shadow:0 4px 14px #0002;pointer-events:none}
 .permission-options label{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:7px;min-width:0;font-size:13px}
 .permission-options input{width:15px;height:15px;margin:2px 0 0}
 .test-suites{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;padding:16px}
+.test-scope{margin-top:14px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.test-scope>summary .scope-count{margin-left:auto;font-weight:500;color:var(--muted);font-size:12.5px}
+.scope-body{padding:0 14px 14px}
+.scope-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.scope-tools input[type=search]{flex:1 1 240px;min-width:0;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--field);color:var(--ink);font:inherit}
+.scope-tools select{height:34px;width:auto}
+.scope-list{display:grid;gap:12px;max-height:560px;overflow:auto;padding-right:4px}
+.scope-group{border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.scope-group-head{display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--chip);font-size:13px;cursor:pointer}
+.scope-group-head span{margin-left:auto;color:var(--muted);font-size:12px}
+.scope-row{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:8px 12px;border-top:1px solid var(--line);cursor:pointer}
+.scope-row:hover{background:color-mix(in srgb,var(--chip) 60%,transparent)}
+.scope-row.out .scope-title{color:var(--muted);text-decoration:line-through}
+.scope-row.off{opacity:.6}
+.scope-row input,.scope-group-head input{accent-color:var(--accent);width:16px;height:16px;margin:2px 0 0}
+.scope-main{display:grid;gap:3px;min-width:0}
+.scope-title{font-size:13.5px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.scope-meta{display:flex;gap:4px 10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.scope-meta code{font-size:11.5px;color:var(--ink);overflow-wrap:anywhere}
+.scope-meta .req{border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.scope-meta .offnote{color:var(--warn)}
+.scope-why{color:var(--muted);font-size:12px}
+.lvl{font-size:10.5px;font-weight:700;border-radius:4px;padding:0 5px;letter-spacing:.03em}
+.lvl-must{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
+.lvl-should{background:var(--note-bg,var(--chip));color:var(--warn)}
+.lvl-may{background:var(--chip);color:var(--muted)}
 .suite-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px;border:1px solid var(--line);border-radius:10px;padding:12px}
 .suite-card:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--card))}
 .suite-pick{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
@@ -332,7 +362,7 @@ window.addEventListener("pageshow", event => {
   }
 });
 function profileSummary(p) {
-  const suites = p.suites.map(suite => ({"Schema conformance": "Schema", "Functional conformance": "Functional"})[suite] || suite);
+  const suites = p.suites.map(suite => ({"Schema conformance": "Schema", "Functional conformance": "Functional", "FAPI security": "FAPI"})[suite] || suite);
   const scope = p.areas.join(" + ") || "No API areas";
   const userRate = Number(p.user_tps) || 0;
   const duration = (p.run_time || "").trim();
@@ -398,7 +428,8 @@ async function showList() {
   }
 }
 async function del(p) {
-  if (!confirm(`Delete the test profile “${p.name}” and its tokens? This can’t be undone.`)) return;
+  if (!await UI.confirmDialog({title: `Delete “${p.name}”?`, note: "The test profile and its tokens are deleted. This can’t be undone.",
+    confirm: "Delete profile", cancel: "Keep it", danger: true})) return;
   await send("DELETE", "/ob-profiles/api/profiles/" + p.id); toast("Profile deleted."); showList();
 }
 async function duplicate(p) {
@@ -430,6 +461,9 @@ async function showRuns(p) {
   if (!j.runs.length) { m.append(el("div", {class: "empty"}, el("p", {style: "margin:0"}, "No runs yet. ", p.ready ? el("a", {href: "/ob-run#" + p.id}, "Run this profile →") : ""))); return; }
   const results = el("div");
   const count = el("small", {class: "history-count", role: "status"});
+  const picks = {selected: new Set()};
+  const cmp = UI.compareButton(picks.selected, j.runs);
+  picks.onChange = cmp.update;
   const onDelete = async r => {
     try {
       if (await UI.deleteRun(r.id)) { await showRuns(p); toast("Run deleted."); }
@@ -437,12 +471,13 @@ async function showRuns(p) {
   };
   const update = matches => {
     count.textContent = `${matches.length} of ${j.runs.length} runs`;
-    results.replaceChildren(matches.length ? UI.runTable(matches, {onDelete})
+    results.replaceChildren(matches.length ? UI.runTable(matches, {onDelete, compare: picks})
       : el("p", {class: "history-empty"}, "No runs match these filters."));
   };
   update(j.runs);
-  m.append(el("section", {class: "card", "aria-labelledby": "profileHistoryTitle"},
-    el("h2", {id: "profileHistoryTitle"}, "Saved runs", count),
+  m.append(UI.trendBar({profile: p.id}),
+    el("section", {class: "card", "aria-labelledby": "profileHistoryTitle"},
+    el("h2", {id: "profileHistoryTitle"}, "Saved runs", count, j.runs.length > 1 ? el("span", {class: "h2-action"}, cmp.node) : ""),
     el("div", {class: "history-tools"}, UI.runFilters(j.runs, match => update(j.runs.filter(match)))), results),
     el("p", {style: "color:var(--muted);font-size:12.5px"}, "Click a start time for users, throughput and where the run was started. Reports are created the first time you open them."));
 }
@@ -696,7 +731,20 @@ function stepContent(step) {
     const descriptions = {
       suite_performance: "Measure throughput, latency, and errors.",
       suite_schema: "Check responses against the API specification.",
-      suite_functional: "Check API behaviour and business rules."
+      suite_functional: "Check API behaviour and business rules.",
+      suite_fapi: "Check the security profile: FAPI 1.0 Advanced, UK Open Banking."
+    };
+    const fapiSettings = () => {
+      const headless = (P.tenant?.auth_methods || []).includes("headless");
+      return [el("div", {class: "suite-options"}, el("h3", {}, "Authorisation checks"),
+        el("p", {class: "suite-note"}, headless
+          ? "Ozone headless is on for this tenant: request-object checks, the code flow and the ID token are judged in full."
+          : "Ozone headless is off for this tenant. Discovery, TLS, token endpoint and resource server checks still run; " +
+            "authorisation and code-flow checks are skipped unless the server refuses a request straight away.",
+          !headless && P.tenant ? [" ", el("a", {href: "/ob-tenants#" + encodeURIComponent(P.tenant.id) + ":auth"}, "Turn on Ozone headless")] : "")),
+        timing.length ? el("div", {class: "suite-options"}, el("h3", {}, "Timing"),
+          el("p", {class: "suite-note"}, "FAPI checks run after functional conformance, before any load."),
+          el("div", {class: "grid"}, timing.map(fieldNode))) : ""];
     };
     const needs = integration() ? [] : P.functional_needs || [];
     const functionalSettings = () => [
@@ -735,9 +783,10 @@ function stepContent(step) {
       const settings = () => {
         if (f.key === "suite_performance") return loadSettings(true, schemaOn);
         if (f.key === "suite_schema") return [
-          el("div", {class: "grid"}, schema.map(fieldNode)),
+          el("div", {class: "grid"}, schema.map(fieldNode)), testScope("schema"),
           performanceOn ? el("p", {class: "suite-note"}, "Uses the load settings in Performance.") : loadSettings(false, false)];
-        return functionalSettings();
+        if (f.key === "suite_fapi") return [...fapiSettings(), testScope("fapi")];
+        return [...functionalSettings(), testScope("functional")];
       };
       const tab = el("button", {class: "suite-tab", type: "button", role: "tab", id: id + "-tab", "aria-controls": id + "-panel",
         "aria-selected": String(active), "aria-description": selected ? "Enabled" : "Disabled", tabindex: active ? 0 : -1, onclick: () => showSuite(index),
@@ -799,12 +848,158 @@ function stepContent(step) {
   return [];
 }
 
+// Client-credentials token for pasted-token mode: refresh it from the tenant's token endpoint, or let tests renew it.
+async function refreshCcToken(area, key, button) {
+  if (button) { button.disabled = true; button.textContent = "Refreshing…"; }
+  try {
+    await persist();
+    const j = await send("POST", `/ob-profiles/api/profiles/${P.id}/cc-token`, {area});
+    P.values[key] = j.access_token;
+    (P.ccStatus ||= {})[area] = "New token from the token endpoint · expires in " + fmtExpiry(j.expires_in);
+    await persist();
+    toast("Client-credentials token refreshed.");
+  } catch (e) {
+    (P.ccStatus ||= {})[area] = "";
+    toast(e.message, true);
+  }
+  renderWizard();
+}
+function ccTokenNode(area, f) {
+  const node = fieldNode(f);
+  const autoKey = f.key.replace("_cc_token", "_cc_auto");
+  node.querySelector(".inline")?.append(el("button", {type: "button", title: "Get a new token from the tenant’s token endpoint",
+    onclick: e => refreshCcToken(area, f.key, e.currentTarget)}, "Refresh"));
+  node.append(
+    el("label", {class: "cc-auto"}, el("input", {type: "checkbox", checked: val(autoKey) === "Yes", onchange: e => {
+      P.values[autoKey] = e.target.checked ? "Yes" : "No";
+      if (e.target.checked) refreshCcToken(area, f.key); else markUnsaved();
+    }}), "Renew automatically", UI.fieldInfo("profile-" + autoKey, "Renew automatically",
+      "Tests get client-credentials tokens from the tenant’s token endpoint and renew them when they expire, " +
+      "instead of using the pasted token. Needs the tenant’s client and certificate set up, as for the consent flow.")),
+    P.ccStatus?.[area] ? el("small", {class: "cc-status", "aria-live": "polite"}, P.ccStatus[area]) : "");
+  return node;
+}
+
+// ------------------------------------------------------------ test scope ----
+// The detailed list of what each conformance suite checks; anything can be excluded from this profile's runs.
+const SCOPE_OPEN = {}, SCOPE_FILTER = {};
+const exclusions = () => { try { return new Set(JSON.parse(val("test_exclusions") || "[]")); } catch { return new Set(); } };
+function setExclusions(set) { P.values.test_exclusions = JSON.stringify([...set].sort()); markUnsaved(); }
+async function loadCatalogue() {
+  const sig = JSON.stringify([P.id, val("test_scope"), ...["ais", "pis", "cof"].map(a => val("run_" + a) + val(a + "_tests"))]);
+  if (P.catalogue?.sig === sig || P.catalogueLoading === sig) return;
+  P.catalogueLoading = sig;
+  try { await persist(); const j = await api(`/ob-profiles/api/profiles/${P.id}/catalogue`); P.catalogue = {...j, sig}; }
+  catch (e) { P.catalogue = {sig, error: e.message}; }
+  finally { P.catalogueLoading = null; renderWizard(); }
+}
+function scopeItems(suite) {
+  const c = P.catalogue?.[suite];
+  if (!c || c.error) return null;
+  if (suite === "schema") return [...c.checks.map(x => ({...x, key: "schema-check:" + x.key, group: "Kinds of finding"})),
+    ...c.endpoints.map(x => ({...x, key: "schema-ep:" + x.key, group: "Endpoints · " + x.area}))];
+  return c.map(x => ({...x, key: suite + ":" + x.id, group: x.area}));
+}
+function functionalOff(x) {
+  if (x.kind === "negative" && val("func_negative") === "No") return "Negative cases are switched off";
+  if (x.kind === "business" && val("func_business") === "No") return "Business logic is switched off";
+  if (x.level === "may" && val("func_optional") === "No") return "Optional requirements are switched off";
+  return "";
+}
+function testScope(suite) {
+  const ex = exclusions(), prefix = suite === "schema" ? "schema-" : suite + ":";
+  const excludedCount = [...ex].filter(k => k.startsWith(prefix)).length;
+  const items = scopeItems(suite);
+  const label = items ? `${items.length - items.filter(x => ex.has(x.key)).length} of ${items.length} in scope`
+    : excludedCount ? `${excludedCount} excluded` : "All in scope";
+  const noun = {functional: "Test cases", fapi: "FAPI checks", schema: "What is validated"}[suite];
+  const body = el("div", {class: "scope-body"});
+  const box = el("details", {class: "disc test-scope", open: !!SCOPE_OPEN[suite], ontoggle: e => {
+    if (!e.currentTarget.isConnected) return;
+    const opened = e.currentTarget.open;
+    if (!!SCOPE_OPEN[suite] === opened) return;   // a redraw restoring the state, not the user
+    SCOPE_OPEN[suite] = opened;
+    if (opened) { if (items) renderWizard(); else loadCatalogue(); }   // the list is only built when drawn open
+  }}, el("summary", {}, noun, el("span", {class: "scope-count"}, label)), body);
+  if (!SCOPE_OPEN[suite]) return box;
+  if (P.catalogue?.error) { body.append(el("p", {class: "suite-note"}, "Couldn’t list the tests: " + P.catalogue.error)); return box; }
+  if (P.catalogue?.[suite]?.error) { body.append(el("p", {class: "suite-note"}, "Couldn’t list these tests: " + P.catalogue[suite].error)); return box; }
+  if (!items) { body.append(el("p", {class: "suite-note"}, "Loading the list…")); if (!P.catalogueLoading) loadCatalogue(); return box; }
+  const f = SCOPE_FILTER[suite] ??= {q: "", level: "", show: "all"};
+  const list = el("div", {class: "scope-list"});
+  const draw = () => {
+    const now = exclusions();
+    const q = f.q.toLowerCase();
+    const shown = items.filter(x => (!q || [x.title, x.id, x.endpoint, x.key, ...(x.requirements || [])].join(" ").toLowerCase().includes(q))
+      && (!f.level || x.level === f.level)
+      && (f.show === "all" || (f.show === "excluded") === now.has(x.key)));
+    const groups = [...new Set(shown.map(x => x.group))];
+    list.replaceChildren(...(shown.length ? groups.map(g => {
+      const rows = shown.filter(x => x.group === g);
+      const inScope = rows.filter(x => !now.has(x.key)).length;
+      const all = el("input", {type: "checkbox", checked: inScope === rows.length, "aria-label": `All in ${g}`,
+        onchange: e => { const set = exclusions(); rows.forEach(x => e.target.checked ? set.delete(x.key) : set.add(x.key)); setExclusions(set); draw(); updateCount(); }});
+      all.indeterminate = inScope > 0 && inScope < rows.length;
+      return el("div", {class: "scope-group"},
+        el("label", {class: "scope-group-head"}, all, el("b", {}, g), el("span", {}, `${inScope} of ${rows.length}`)),
+        rows.map(x => {
+          const off = suite === "functional" ? functionalOff(x) : "";
+          return el("label", {class: "scope-row" + (now.has(x.key) ? " out" : "") + (off ? " off" : "")},
+            el("input", {type: "checkbox", checked: !now.has(x.key), "aria-label": "In scope: " + x.title,
+              onchange: e => { const set = exclusions(); e.target.checked ? set.delete(x.key) : set.add(x.key); setExclusions(set); draw(); updateCount(); }}),
+            el("span", {class: "scope-main"},
+              el("span", {class: "scope-title"}, x.title, x.level ? el("span", {class: "lvl lvl-" + x.level}, x.level.toUpperCase()) : ""),
+              el("span", {class: "scope-meta"},
+                x.id ? el("code", {}, x.id) : x.method ? el("code", {}, x.method + " " + x.path) : "",
+                x.endpoint ? el("span", {}, x.endpoint) : "",
+                x.kind ? el("span", {}, {positive: "Positive", negative: "Negative", business: "Business logic", version: "OBIE version"}[x.kind] || x.kind) : "",
+                (x.requirements || []).map(r => el("span", {class: "req"}, r)),
+                off ? el("span", {class: "offnote"}, off + " above") : ""),
+              x.why || x.description ? el("small", {class: "scope-why"}, x.why || x.description) : ""));
+        }));
+    }) : [el("p", {class: "suite-note"}, "Nothing matches.")]));
+  };
+  const count = box.querySelector(".scope-count");
+  const updateCount = () => { const now = exclusions(); count.textContent = `${items.length - items.filter(x => now.has(x.key)).length} of ${items.length} in scope`; };
+  let timer;
+  const levels = [...new Set(items.map(x => x.level).filter(Boolean))].sort((a, b) => ({must: 0, should: 1, may: 2})[a] - ({must: 0, should: 1, may: 2})[b]);
+  body.append(
+    el("p", {class: "suite-note"}, suite === "schema"
+      ? "Untick a kind of finding to ignore it, or an endpoint to stop validating its responses. Excluded items don’t count towards the verdict."
+      : "Untick anything this financial institution doesn’t have to meet. Excluded items don’t run; the results list them as skipped, excluded from scope."),
+    el("div", {class: "scope-tools"},
+      el("input", {type: "search", placeholder: "Search title, ID, endpoint, requirement…", value: f.q, "aria-label": "Search " + noun,
+        oninput: e => { clearTimeout(timer); timer = setTimeout(() => { f.q = e.target.value.trim(); draw(); }, 200); }}),
+      levels.length ? el("select", {"aria-label": "Level", onchange: e => { f.level = e.target.value; draw(); }},
+        el("option", {value: ""}, "All levels"), levels.map(l => el("option", {value: l, selected: f.level === l}, l.toUpperCase()))) : "",
+      el("select", {"aria-label": "Show", onchange: e => { f.show = e.target.value; draw(); }},
+        [["all", "All"], ["in", "In scope"], ["excluded", "Excluded"]].map(([v, t]) => el("option", {value: v, selected: f.show === v}, t))),
+      el("button", {type: "button", onclick: () => { const set = exclusions(); items.forEach(x => set.delete(x.key)); setExclusions(set); draw(); updateCount(); }}, "Include all")),
+    list);
+  draw();
+  return box;
+}
+
 // -------------------------------------------------------------- area steps ----
+// Token tabs: only the ways the tenant allows (Basics → Consent authorisation). Mirrors ob_core.area_auth.
+const TOKEN_TABS = [["tokens", "Paste tokens"], ["redirect", "Browser redirect"], ["headless", "Ozone headless"]];
+const tenantAuth = () => P.tenant?.auth_methods?.length ? P.tenant.auth_methods : ["tokens", "redirect"];
+function areaAuth(area) {
+  const k = AK[area], allowed = tenantAuth(), flow = val(k + "_flow_auth");
+  let want = val(k + "_source") === "Manual tokens" ? "tokens" : ["redirect", "headless"].includes(flow) ? flow : "redirect";
+  if (want === "redirect" && !allowed.includes(want) && allowed.includes("headless") && !flow) want = "headless";
+  return allowed.includes(want) ? want : allowed[0];
+}
+const headlessArea = area => areaAuth(area) === "headless";
 function areaContent(area) {
-  const k = AK[area], srcKey = k + "_source", src = val(srcKey);
+  const k = AK[area], srcKey = k + "_source", method = areaAuth(area);
+  P.values[srcKey] = method === "tokens" ? "Manual tokens" : "Consent flow";   // keep the stored value in step with the tab shown
+  if (method !== "tokens") P.values[k + "_flow_auth"] = method;
+  const src = P.values[srcKey];
   const ticked = new Set((val(k + "_tests") || "").split(",").filter(Boolean));
-  const seg = el("div", {class: "seg", role: "group", "aria-label": "How tokens are supplied"}, ["Manual tokens", "Consent flow"].map((o, i) =>
-    el("button", {id: "profile-token-source-" + i, "aria-pressed": String(src === o),
+  const seg = el("div", {class: "seg", role: "group", "aria-label": "How tokens are supplied"},
+    TOKEN_TABS.filter(([key]) => tenantAuth().includes(key)).map(([key, label], i) =>
+    el("button", {id: "profile-token-source-" + key, "aria-pressed": String(method === key),
       onclick: e => {
         if (P.invalidTestData?.[area]) {
           const editor = document.getElementById("profile-consent-json-" + area);
@@ -812,8 +1007,10 @@ function areaContent(area) {
           return;
         }
         const id = e.currentTarget.id;
-        P.values[srcKey] = o; markUnsaved(); renderWizard(); document.getElementById(id)?.focus();
-      }}, o === "Manual tokens" ? "Paste tokens" : "Consent flow")));
+        P.values[srcKey] = key === "tokens" ? "Manual tokens" : "Consent flow";
+        if (key !== "tokens") P.values[k + "_flow_auth"] = key;
+        markUnsaved(); renderWizard(); document.getElementById(id)?.focus();
+      }}, label)));
   const tokenFields = fieldsOf(area, f => !f.testdata && f.key.endsWith("_cc_token") && f.show && f.show[srcKey]);
   // test data: always with the consent flow (consents are built from it); otherwise only when a ticked API needs it
   if (area === "PIS" && val("suite_functional") === "Yes") ticked.add("domestic:consent-create");
@@ -829,46 +1026,33 @@ function areaContent(area) {
     ...(domestic ? ["currency", "creditor_name", "creditor_id", "creditor_scheme"] : []),
     ...(international ? ["intl_currency", "intl_creditor_name", "intl_creditor_id", "intl_creditor_scheme"] : [])]
     : data.map(f => f.key);
-  const essential = data.filter(f => primary.includes(f.key));
-  const jsonMode = area === "AIS" || area === "PIS";
+  // CoF: only the consent fields belong to the consent JSON; the confirmation amount and currency stay editable
+  const forConsent = f => area !== "CoF" || (f.data_for || []).includes("consent-create");
+  const essential = data.filter(f => primary.includes(f.key) && forConsent(f));
+  const other = data.filter(f => primary.includes(f.key) && !forConsent(f));
+  const jsonMode = area === "AIS" || area === "PIS" || (area === "CoF" && essential.length > 0);
   const useJson = jsonMode && val(k + "_use_json") === "Yes";
   const dataPanel = data.length ? el("div", {class: "embed nested-card"}, el("h3", {}, area + " test data"),
+    other.length ? el("div", {class: "grid", style: "padding:12px 0 0"}, other.map(fieldNode)) : "",
     essential.length ? el("fieldset", {class: "consent-fields", disabled: useJson, "aria-label": area + " test data fields"},
       el("div", {class: "grid", style: "padding:12px 0 0"}, essential.map(f => f.key === "aisp_permissions" ? aisPermissionFields(f) : fieldNode(f)))) : "",
-    jsonMode ? consentJsonEditor(area, data, useJson, paymentTypes) : "") : "";
-  const intro = src === "Consent flow"
+    jsonMode ? consentJsonEditor(area, data.filter(forConsent), useJson, paymentTypes) : "") : "";
+  const intro = method === "headless"
+    ? "Create consents here; this tool authorises them as the test PSU through the FI-facing authorisation server and Consent Manager."
+    : method === "redirect"
     ? "Create consents here and approve them in the financial institution’s page; tokens are collected automatically."
     : "Paste tokens you already have. Consent steps are skipped.";
+  const allowedNote = P.tenant && tenantAuth().length < 3 ? el("p", {class: "consent-hint", style: "margin:0 0 14px"},
+    "Other ways are switched off for this tenant. ", el("a", {href: "/ob-tenants#" + encodeURIComponent(P.tenant.id) + ":auth"},
+      "Change in the tenant profile")) : "";
   return [el("section", {class: "card"},
     el("div", {class: "panel", style: "border-bottom:0"},
       el("div", {class: "row", style: "justify-content:space-between;margin-bottom:6px"}, el("h3", {}, "How are tokens supplied?"), seg),
-      el("p", {style: "margin:0 0 14px;color:var(--muted);font-size:13px"}, intro),
-      src === "Consent flow" ? [dataPanel, flowPanel(area)] : [manualTokenPanel(area),
-        tokenFields.length ? el("div", {class: "grid", style: "padding:12px 0"}, tokenFields.map(fieldNode)) : "", dataPanel])),
-    area === "PIS" && !integration() ? paymentIdsPanel(ticked) : ""];
-}
-// Payment reads without payment submission: read existing payments, pasted here, as the load
-function paymentIdsPanel(ticked) {
-  const types = [...new Set([...ticked].map(key => key.split(":")))]
-    .filter(([type, what]) => ["payment-get", "payment-details", "report-file"].includes(what) && !ticked.has(type + ":submit"))
-    .map(([type]) => type);
-  if (!types.length) return "";
-  const names = [...new Set(types)].map(type => META.payment_types[type]?.short || type).join(", ");
-  const lines = text => (text || "").split("\n").filter(line => line.trim()).length;
-  const count = el("small", {"aria-live": "polite", style: "color:var(--muted)"});
-  const recount = () => { const n = lines(val("pis_payment_ids")); count.textContent = n ? n + (n === 1 ? " payment ID" : " payment IDs") : "None yet"; };
-  recount();
-  return el("section", {class: "card"}, el("div", {class: "panel", style: "border-bottom:0"},
-    el("div", {class: "row", style: "justify-content:space-between;margin-bottom:6px"},
-      el("label", {for: "profile-pis_payment_ids"}, el("h3", {style: "margin:0"}, "Payment IDs")), count),
-    el("p", {id: "profile-pis_payment_ids-hint", style: "margin:0 0 10px;color:var(--muted);font-size:13px"},
-      `Payment reads are ticked but payment submission isn’t (${names}), so no payments are created. ` +
-      "Paste existing payment IDs, one per line: GET payment, payment details and report file read them as the load. " +
-      "When several payment types are ticked, add the type after the ID (comma, tab or space), e.g. “PaymentId, " +
-      "international”."),
-    el("textarea", {id: "profile-pis_payment_ids", class: "mono", rows: 8, spellcheck: "false",
-      "aria-describedby": "profile-pis_payment_ids-hint", placeholder: "PaymentId\nPaymentId, domestic",
-      oninput: e => { P.values.pis_payment_ids = e.target.value; recount(); markUnsaved(); }}, val("pis_payment_ids"))));
+      el("p", {style: "margin:0 0 14px;color:var(--muted);font-size:13px"}, intro), allowedNote,
+      src === "Consent flow" ? [dataPanel, flowPanel(area)] : [
+        tokenFields.length ? el("div", {class: "grid", style: "padding:0 0 12px"}, tokenFields.map(f => ccTokenNode(area, f))) : "",
+        manualTokenPanel(area), dataPanel])),
+  ];
 }
 function aisPermissionFields(field) {
   const supported = META.ais_permissions?.[P.tenant?.version || "3.1"] || [];
@@ -1080,14 +1264,49 @@ function testList(area) {
       "Weight controls how often an endpoint is called relative to the others."));
 }
 const pasteOpen = {};   // consent id -> show the paste box for that consent
+const paidOpen = {};    // consent id -> show the "paste payment ID" box for that consent
 const TOKEN_ROLES = {
-  AIS: [["load", "Full permissions / load"], ["func-limited", "Functional: limited permissions"], ["func-revoke", "Functional: to revoke"]],
-  PIS: [["payment", "Payment submission"], ["checks", "Funds checks"], ["func", "Functional: domestic payment"]],
+  AIS: [["load", "Account access for load"], ["func-limited", "Functional: limited permissions"], ["func-revoke", "Functional: to revoke"]],
+  PIS: [["payment", "Payment submission"], ["manual", "Payment already made"], ["checks", "Funds checks"],
+    ["func", "Functional: domestic payment"]],
   CoF: [["load", "Funds confirmation"]]
 };
 const roleName = (area, role) => TOKEN_ROLES[area].find(([key]) => key === role)?.[1] || role;
+const PURPOSE_HELP = {
+  payment: "The tool submits it once as a payment, then marks it used.",
+  manual: "The payment is made before the test: with Submit payment now, or by you, pasting its payment ID. Tests " +
+    "never submit or funds-check it; they read the payment and the consent with the client-credentials token.",
+  checks: "Kept for funds checks and reads; never submitted as a payment.",
+  func: "Used by the functional conformance tests (domestic payments only).",
+  load: "Used for the load.",
+  "func-limited": "Functional tests: a consent with limited permissions.",
+  "func-revoke": "Functional tests: a consent the tests revoke."
+};
+// Purposes a token or consent can switch to: functional ones only with the functional suite (or if already set).
+function purposeOptions(area, row) {
+  const current = row.role || TOKEN_ROLES[area][0][0];
+  return TOKEN_ROLES[area].filter(([role]) => role === current ||
+    (!role.startsWith("func") || val("suite_functional") === "Yes") &&
+    (role !== "func" || (row.ptype || "domestic") === "domestic"));
+}
+function purposeSelect(area, row, onchange, label = "Purpose") {
+  const current = row.role || TOKEN_ROLES[area][0][0];
+  return el("select", {"aria-label": label, title: PURPOSE_HELP[current] || "", onchange: e => onchange(e.target.value)},
+    purposeOptions(area, row).map(([key]) =>
+      el("option", {value: key, selected: current === key, title: PURPOSE_HELP[key] || ""}, roleName(area, key))));
+}
+// Payment types in the test scope first, then the rest of the UK Open Banking payment types.
+function paymentTypeSelect(attrs, selected) {
+  const PT = META.payment_types || {};
+  const ticked = [...new Set((val("pis_tests") || "").split(",").map(k => k.split(":")[0]).filter(k => Object.hasOwn(PT, k)))];
+  const option = key => el("option", {value: key, selected: key === selected, title: PT[key].label}, PT[key].short);
+  const rest = Object.keys(PT).filter(key => !ticked.includes(key));
+  return el("select", {title: "UK Open Banking payment type of the consent", ...attrs}, ticked.length
+    ? [el("optgroup", {label: "In this test"}, ticked.map(option)), el("optgroup", {label: "Other payment types"}, rest.map(option))]
+    : Object.keys(PT).map(option));
+}
 const requirementsFor = area => (P.token_requirements || []).filter(r => r.area === area);
-const manualTokenReady = (area, row) => Boolean(row.access_token && !row.used &&
+const manualTokenReady = (area, row) => Boolean(area === "PIS" && row.payment_id || row.access_token && !row.used &&
   (row.consent_id || area === "AIS" && row.role !== "func-revoke"));
 const rowMatches = (requirement, row) => {
   const role = row.role || TOKEN_ROLES[requirement.area][0][0];
@@ -1102,24 +1321,10 @@ function matchTokenSlots(requirements, rows) {
     return {requirement, row};
   });
 }
-function tokenRemove(required, label, remove) {
-  const message = "This token or consent is required by the test scope.";
-  const button = el("button", {class: "token-remove", type: "button", disabled: required,
+// Required and additional tokens/consents can both be removed; a removed required one leaves its slot empty again.
+function tokenRemove(label, remove, disabled = false) {
+  return el("button", {class: "token-remove", type: "button", disabled,
     "aria-label": "Remove " + label, onclick: remove}, "−");
-  if (!required) return button;
-  const tip = el("span", {class: "token-lock-tip", role: "tooltip", hidden: true}, message);
-  const show = () => {
-    tip.hidden = false;
-    const anchor = wrapper.getBoundingClientRect();
-    const {offsetWidth: width, offsetHeight: height} = tip;
-    tip.style.left = Math.max(8, Math.min(anchor.right - width, innerWidth - width - 8)) + "px";
-    tip.style.top = (anchor.bottom + height + 14 > innerHeight ? anchor.top - height - 6 : anchor.bottom + 6) + "px";
-  };
-  const hide = () => { tip.hidden = true; };
-  const wrapper = el("span", {class: "token-lock", tabindex: "0", "aria-label": message,
-    onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide,
-    onkeydown: e => { if (e.key === "Escape") hide(); }}, button, tip);
-  return wrapper;
 }
 function manualTokenPanel(area) {
   const requirements = requirementsFor(area);
@@ -1136,7 +1341,7 @@ function manualTokenPanel(area) {
     (P.values.manual_tokens ||= {})[area] = rows;
     markUnsaved();
   };
-  const candidates = rows.filter(row => !row.used && (row.access_token || row.consent_id)).sort((a, b) =>
+  const candidates = rows.filter(row => row.payment_id || !row.used && (row.access_token || row.consent_id)).sort((a, b) =>
     Number(manualTokenReady(area, b)) - Number(manualTokenReady(area, a)));
   const slots = matchTokenSlots(requirements, candidates);
   const assigned = new Set(slots.map(slot => slot.row));
@@ -1145,12 +1350,16 @@ function manualTokenPanel(area) {
     (requirement?.role || row?.role) === "func-revoke");
   const inputRow = ({requirement, row}, index) => {
     const token = row || blank(requirement);
-    const roles = TOKEN_ROLES[area].filter(([role]) =>
-      !role.startsWith("func") || val("suite_functional") === "Yes" || role === token.role);
+    const roles = purposeOptions(area, token);
+    const editable = rows.includes(token);   // an empty required slot keeps its purpose
     const id = "manual-token-" + index;
     const title = requirement?.label || (isPayment ? "Payment token " + (index + 1) : "Access token " + (index + 1));
-    const remove = tokenRemove(Boolean(requirement), "token for " + title,
-      () => { rows.splice(rows.indexOf(token), 1); save(); renderWizard(); $("#add-manual-token")?.focus(); });
+    // An empty required slot has nothing to remove: it stays until the test scope no longer needs it.
+    const remove = tokenRemove("token for " + title, () => {
+      const at = rows.indexOf(token);
+      if (at >= 0) rows.splice(at, 1);
+      save(); renderWizard(); $("#add-manual-token")?.focus();
+    }, !rows.includes(token));
     const update = (key, value) => {
       if (!rows.includes(token)) rows.push(token);
       token[key] = value;
@@ -1162,31 +1371,44 @@ function manualTokenPanel(area) {
       return el("td", {class: "token-" + key}, control,
         key === "purpose" && token.used ? el("small", {class: "token-status"}, "Used") : "");
     };
+    const noToken = isPayment && token.role === "manual";   // payment already made: tests only read it
     const access = field("access", "Access token", el("input", {
-      type: "password", autocomplete: "off", value: token.access_token, oninput: e => update("access_token", e.target.value)}));
+      type: "password", autocomplete: "off", value: noToken ? "" : token.access_token, disabled: noToken,
+      placeholder: noToken ? "Not needed" : "", oninput: e => update("access_token", e.target.value)}));
     const consent = hasConsent ? (area !== "AIS" || token.role === "func-revoke"
       ? field("consent", "Consent ID", el("input", {
         type: "text", value: token.consent_id, oninput: e => update("consent_id", e.target.value)}))
       : el("td", {}, "–")) : "";
-    const purpose = field("purpose", "Purpose", requirement || roles.length === 1
-      ? el("input", {type: "text", readonly: true, value: requirement?.label || roleName(area, token.role)})
-      : el("select", {onchange: e => {
-      update("role", e.target.value);
-      if (e.target.value === "func") update("ptype", "domestic");
+    const purpose = field("purpose", "Purpose", !editable || roles.length === 1
+      ? el("input", {type: "text", readonly: true,
+        value: roleName(area, editable ? token.role : requirement?.role || token.role)})
+      : purposeSelect(area, token, role => {
+      update("role", role);
+      if (role === "func") update("ptype", "domestic");
       renderWizard();
-    }}, roles.map(([key, label]) => el("option", {value: key, selected: token.role === key}, label))));
-    const paymentType = isPayment ? field("type", "Payment type", el("select", {disabled: Boolean(requirement) || token.role === "func",
-      onchange: e => { update("ptype", e.target.value); renderWizard(); }},
-      Object.entries(META.payment_types).map(([key, spec]) =>
-        el("option", {value: key, selected: token.ptype === key}, spec.short)))) : "";
-    return el("tr", {"aria-label": title}, purpose, access, consent, paymentType, el("td", {}, remove));
+    }));
+    const paymentType = isPayment ? field("type", "Payment type", paymentTypeSelect({
+      disabled: !editable && Boolean(requirement) || token.role === "func",
+      onchange: e => { update("ptype", e.target.value); renderWizard(); }}, token.ptype)) : "";
+    const paymentId = isPayment ? field("payment", "Payment ID", el("input", {
+      type: "text", value: token.payment_id || "", placeholder: token.role === "manual" ? "Required" : "If you made the payment",
+      oninput: e => {
+        update("payment_id", e.target.value);
+        if (e.target.value.trim() && token.role !== "manual") { update("role", "manual"); renderWizard(); }
+      }})) : "";
+    return el("tr", {"aria-label": title}, paymentType, purpose, access, consent, paymentId, el("td", {}, remove));
   };
   return el("div", {},
     el("h3", {style: "margin-bottom:8px"}, isPayment ? "Payment tokens" : "Access tokens"),
     entries.length ? el("div", {class: "scroll manual-token-list"},
       el("table", {class: isPayment ? "pis-tokens" : "", "aria-label": isPayment ? "Payment tokens" : "Access tokens"},
-        el("thead", {}, el("tr", {}, ["Purpose", "Access token", hasConsent ? "Consent ID" : "", isPayment ? "Payment type" : ""]
-          .filter(Boolean).map(label => el("th", {scope: "col"}, label)), el("th", {scope: "col", "aria-label": "Remove token"}))),
+        el("thead", {}, el("tr", {}, [isPayment ? "Payment type" : "", "Purpose", "Access token", hasConsent ? "Consent ID" : ""]
+          .filter(Boolean).map(label => el("th", {scope: "col"}, label)),
+          isPayment ? el("th", {scope: "col"}, el("span", {class: "row field-heading", style: "margin:0"}, "Payment ID",
+            UI.fieldInfo("manual-payment-id", "Payment ID", "Fill in only when you made this consent’s payment yourself. " +
+              "The tool then never submits or funds-checks it; GET payment and GET consent read it during the load " +
+              "with the client-credentials token, so no access token is needed for it."))) : "",
+          el("th", {scope: "col", "aria-label": "Remove token"}))),
         el("tbody", {}, entries.map(inputRow)))) : "",
     el("button", {id: "add-manual-token", type: "button", onclick: () => {
       const preset = isPayment ? requirements.find(req => !req.functional) || requirements[0] : null;
@@ -1196,17 +1418,19 @@ function manualTokenPanel(area) {
 }
 function consentSlots(area) {
   const t = P.tokens || {};
-  const ready = (t[area] || []).filter(e => !e.used && (e.expires_in > 0 || e.refresh));
+  const ready = (t[area] || []).filter(e => e.payment_id || !e.used && (e.expires_in > 0 || e.refresh));
   const pending = (t.pending || []).filter(e => e.area === area);
   return matchTokenSlots(requirementsFor(area), [...ready, ...pending]);
 }
 async function createRequiredConsents(area, button, slotIndex = null) {
   if (P.saving) return;
+  let before = new Set(), newStates = [];
   P.saving = true;
   button.disabled = true;
   button.textContent = "Creating…";
   try {
     await persist();
+    before = new Set((P.tokens?.pending || []).map(p => p.state));
     const slots = consentSlots(area);
     const indexes = slotIndex == null ? slots.flatMap((slot, i) => slot.row ? [] : [i]) : [slotIndex];
     let created = 0;
@@ -1221,87 +1445,146 @@ async function createRequiredConsents(area, button, slotIndex = null) {
       P.tokens = result.tokens;
       created += result.created.length;
     }
-    if (created) toast(created === 1 ? "Consent created. Select Authorise to approve it." :
+    if (created && !headlessArea(area)) toast(created === 1 ? "Consent created. Select Authorise to approve it." :
       "Consents created. Select Authorise on each row to approve it.");
+    newStates = fresh(before);
   } catch (e) { toast(e.message, true); }
-  finally { P.saving = false; renderWizard(); }
+  finally { P.saving = false; await refreshReadiness(); renderWizard(); }
+  if (headlessArea(area) && newStates.length) await headlessAuthorise(newStates);
+}
+// Pending consents created since `before` (a set of states), to authorise headlessly right away.
+const fresh = before => (P.tokens?.pending || []).filter(p => !before.has(p.state));
+const headlessBusy = {};
+// Headless: the app authorises each consent through Heimdall and Consent Manager, one at a time.
+async function headlessAuthorise(rows) {
+  const profile = P;
+  rows = rows.filter(p => !headlessBusy[p.state]);
+  if (!rows.length) return;
+  rows.forEach(p => headlessBusy[p.state] = true);
+  renderWizard();
+  let done = 0;
+  const errors = [];
+  for (const p of rows) {
+    try {
+      const j = await send("POST", `/ob-profiles/api/profiles/${profile.id}/headless`, {state: p.state});
+      if (P === profile) profile.tokens = j.tokens;
+      done++;
+    } catch (e) { errors.push(`${p.consent_id}: ${e.message}`); }
+    delete headlessBusy[p.state];
+    if (P === profile) renderWizard();
+  }
+  if (P !== profile) return;
+  await refreshReadiness(); renderWizard();
+  if (errors.length) toast((done ? `${done} authorised. ` : "") + `Ozone headless authorisation failed for ${errors.length}: ` + errors[0], true);
+  else toast(done === 1 ? "Consent authorised (Ozone headless). Token stored." : `${done} consents authorised (Ozone headless). Tokens stored.`);
 }
 function flowPanel(area) {
   const count = el("input", {type: "number", min: 1, max: 200, value: 1, required: true, "aria-label": "Additional consent count"});
   const PT = META.payment_types || {};
   const tickedTypes = [...new Set((val("pis_tests") || "").split(",").filter(Boolean).map(k => k.split(":")[0]))];
-  const ptypeSel = area === "PIS" ? el("select", {"aria-label": "Payment type"}, (tickedTypes.length ? tickedTypes : ["domestic"]).map(k =>
-    el("option", {value: k}, (PT[k] || {}).short || k))) : null;
-  const ROLE_TXT = {payment: "payment", checks: "funds checks", func: "functional tests", load: "the load",
-    "func-limited": "functional: limited permissions", "func-revoke": "functional: to revoke"};
-  const roleLabel = r => ROLE_TXT[r] || r;
+  const ptypeSel = area === "PIS" ? paymentTypeSelect({"aria-label": "Payment type"}, tickedTypes[0] || "domestic") : null;
   const funcOn = val("suite_functional") === "Yes";
-  const roleSel = area === "PIS" ? el("select", {"aria-label": "Consent purpose", title: "Payment: submitted once as a payment. Funds checks: kept for funds checks, never submitted. Functional tests: used by the functional conformance cases."},
-    el("option", {value: "payment"}, "for payment"), el("option", {value: "checks"}, "for funds checks"),
-    funcOn ? el("option", {value: "func"}, "for functional tests") : "")
-    : area === "AIS" && funcOn ? el("select", {"aria-label": "Consent purpose", title: "Functional conformance needs one consent with limited permissions and one to revoke."},
-      el("option", {value: "load"}, "for the load"), el("option", {value: "func-limited"}, "functional: limited permissions"),
-      el("option", {value: "func-revoke"}, "functional: to revoke")) : null;
-  const rowRole = x => el("select", {"aria-label": "Purpose for " + x.consent_id, onchange: e => setRole(x.consent_id, e.target.value)},
-    el("option", {value: "payment", selected: (x.role || "payment") === "payment"}, "Payment"),
-    el("option", {value: "checks", selected: x.role === "checks"}, "Funds checks"),
-    funcOn || x.role === "func" ? el("option", {value: "func", selected: x.role === "func"}, "Functional tests") : "");
+  // The same purpose names as in the consent table.
+  const roleSel = area === "PIS" || area === "AIS" && funcOn ? el("select", {"aria-label": "Consent purpose"},
+    TOKEN_ROLES[area].filter(([key]) => !key.startsWith("func") || funcOn).map(([key, name]) =>
+      el("option", {value: key, title: PURPOSE_HELP[key] || ""}, name))) : null;
+  // Any consent, required or additional, pending or authorised, can change purpose (CoF has only one).
+  const rowRole = x => purposeOptions(area, x).length > 1
+    ? purposeSelect(area, x, role => {
+      setRole(x.consent_id, role);
+    }, "Purpose for " + x.consent_id) : "";
   const t = P.tokens || {pending: [], AIS: [], PIS: [], CoF: []};
   const pend = t.pending.filter(p => p.area === area), ready = t[area] || [];
   const slots = consentSlots(area);
   const fixed = new Set(slots.flatMap(slot => slot.row ? [slot.row] : []));
   const pending = new Set(pend);
+  // The same purpose name before and after the consent is created (PIS rows are grouped under their payment type).
+  const slotLabel = requirement => roleName(area, requirement.role);
   const purpose = (row, requirement, selector = "") => el("td", {class: "consent-purpose"},
-    selector || requirement?.label || roleName(area, row.role || TOKEN_ROLES[area][0][0]),
-    area === "PIS" ? el("small", {}, PT[requirement?.ptype || row.ptype || "domestic"]?.short || "") : "");
+    selector || roleName(area, row.role || requirement?.role || TOKEN_ROLES[area][0][0]),
+    requirement ? "" : el("small", {}, "Additional"));
   const local = u => (u || "").replace(/^(https?:\/\/)(localhost|127\.0\.0\.1|0\.0\.0\.0)(?=[:\/])/, "$1localhost");
   const auto = P.tenant && local(P.tenant.redirect_uri) === local(META.callback);
+  const headlessOn = headlessArea(area);
   const pasteRow = p => {
     const inp = el("input", {type: "text", placeholder: "Paste the redirect URL, or just the authorisation code", style: "flex:1;min-width:260px"});
     return el("tr", {class: "pasterow"}, el("td", {colspan: 5}, el("div", {class: "row"}, inp,
       el("button", {class: "primary", onclick: e => completeAuth(inp, e.target, p.state)}, "Complete"),
       el("button", {onclick: () => { delete pasteOpen[p.consent_id]; renderWizard(); }}, "Cancel"))));
   };
+  // You made the payment yourself: paste its payment ID. Reads use the client-credentials token, so no access token.
+  // Once a payment ID is recorded the consent is done: no other payment can be recorded; only deleting the row.
+  const open = x => !x.used && !x.payment_id && !(x.role || "").startsWith("func");
+  const paidItem = x => area === "PIS" && open(x) ? {label: "Paste payment ID…",
+    onclick: () => { paidOpen[x.consent_id] = !paidOpen[x.consent_id]; renderWizard(); }} : null;
+  const paymentItems = x => area !== "PIS" || !open(x) ? [] : [
+    x.role === "manual" ? {label: "Submit during the test", onclick: () => setRole(x.consent_id, "payment")} : null,
+    x.expires_in > 0 || x.refresh ? {label: "Submit payment now", onclick: () => submitNow(x)} : null,
+    paidItem(x)];
+  // Main actions stay on the row; the rest go in a "•••" menu so the row keeps one line.
+  const rowActions = (x, main, items, removeArea) => el("div", {class: "row consent-row-actions"}, main || "",
+    items.some(Boolean) ? UI.menu(items, {name: "More actions for consent " + x.consent_id, cls: "floating-menu"}) : "",
+    tokenRemove("consent " + x.consent_id, () => removeToken(removeArea, x.consent_id)));
+  const paidRow = x => {
+    const payment = el("input", {type: "text", placeholder: "Payment ID", value: x.payment_id || "", style: "flex:1;min-width:200px",
+      "aria-label": "Payment ID for " + x.consent_id});
+    return el("tr", {class: "pasterow paidrow"}, el("td", {colspan: 5}, el("div", {class: "row"}, payment,
+      el("button", {class: "primary", onclick: e => markPaid(x.consent_id, payment, e.target)}, "Save"),
+      el("button", {onclick: () => { delete paidOpen[x.consent_id]; renderWizard(); }}, "Cancel"))));
+  };
   const renderPending = (p, requirement) => [
-    el("tr", {}, purpose(p, requirement), el("td", {class: "mono"}, p.consent_id),
+    el("tr", {}, purpose(p, requirement, rowRole(p)), el("td", {class: "mono"}, p.consent_id),
       el("td", {}, el("span", {class: "waiting"}, el("span", {class: "dot"}), "Waiting for approval")),
       el("td", {}, "–"),
-      el("td", {}, el("div", {class: "row"},
-        el("a", {class: "btn primary-link", href: p.url, target: "_blank", rel: "noopener"}, "Authorise ↗"),
-        el("button", {type: "button", onclick: () => {
-          pasteOpen[p.consent_id] = !pasteOpen[p.consent_id]; renderWizard();
-        }}, "Paste auth code"),
-        tokenRemove(Boolean(requirement), "consent " + p.consent_id, () => removeToken("pending", p.consent_id))))),
+      el("td", {}, rowActions(p, headlessOn
+        ? el("button", {type: "button", class: "primary", disabled: !!headlessBusy[p.state],
+          title: "Authorise as the test PSU through the FI-facing authorisation server and Consent Manager",
+          onclick: () => headlessAuthorise([p])}, headlessBusy[p.state] ? "Authorising…" : "Authorise")
+        : el("a", {class: "btn primary-link", href: p.url, target: "_blank", rel: "noopener"}, "Authorise ↗"),
+        [headlessOn ? {label: "Open authorisation page ↗", onclick: () => window.open(p.url, "_blank", "noopener")} : null,
+          {label: "Paste auth code…", onclick: () => { pasteOpen[p.consent_id] = !pasteOpen[p.consent_id]; renderWizard(); }},
+          paidItem(p)], "pending"))),
     pasteOpen[p.consent_id] ? pasteRow(p) : "",
+    paidOpen[p.consent_id] ? paidRow(p) : "",
   ];
   const renderReady = (x, requirement) => {
     const expired = x.expires_in <= 0 && !x.refresh;
+    if (x.payment_id) return [
+      el("tr", {}, purpose(x, requirement), el("td", {class: "mono"}, x.consent_id),
+        el("td", {}, el("span", {style: "color:var(--ok)"}, "Payment made"),
+          el("small", {class: "mono", style: "display:block;color:var(--muted)"}, "Payment " + x.payment_id)),
+        el("td", {}, "–"),
+        el("td", {}, rowActions(x, "", [], area))),
+      paidOpen[x.consent_id] ? paidRow(x) : ""];
     const status = el("span", {style: x.used || expired ? "color:var(--muted)" : "color:var(--ok)"},
-      x.used ? "Used" : expired ? "Expired" : "Authorised");
-    const changeRole = !requirement;
-    const role = area === "PIS" && changeRole ? rowRole(x) :
-      area === "AIS" && changeRole && (funcOn || (x.role && x.role !== "load"))
-        ? el("select", {"aria-label": "Purpose for " + x.consent_id, onchange: e => setRole(x.consent_id, e.target.value)},
-            ["load", "func-limited", "func-revoke"].map(r => el("option", {value: r, selected: (x.role || "load") === r},
-              r === "load" ? "For the load" : roleLabel(r)[0].toUpperCase() + roleLabel(r).slice(1)))) : "";
-    return el("tr", {}, purpose(x, requirement, role), el("td", {class: "mono"}, x.consent_id),
+      x.used ? "Used" : expired ? "Expired" : x.role === "manual" ? "Authorised · no payment yet" : "Authorised");
+    return [el("tr", {}, purpose(x, requirement, x.used ? "" : rowRole(x)), el("td", {class: "mono"}, x.consent_id),
       el("td", {}, status),
       el("td", {}, x.expires_in <= 0 ? (x.refresh ? "Expired · renews on next use" : "Expired · authorise a new consent")
         : fmtExpiry(x.expires_in) + (x.refresh ? " · renews automatically" : "")),
-      el("td", {}, tokenRemove(Boolean(requirement), "consent " + x.consent_id, () => removeToken(area, x.consent_id))));
+      el("td", {}, rowActions(x, "", paymentItems(x), area))),
+      paidOpen[x.consent_id] ? paidRow(x) : ""];
   };
   const renderConsent = (row, requirement) => pending.has(row) ? renderPending(row, requirement) : renderReady(row, requirement);
-  const consents = [
-    ...slots.map(({requirement, row}, index) => row ? renderConsent(row, requirement) :
+  const typed = (ptype, nodes) => ({ptype: ptype || "domestic", nodes});
+  const entries = [
+    ...slots.map(({requirement, row}, index) => typed(row?.ptype || requirement.ptype, row ? renderConsent(row, requirement) :
       el("tr", {class: "consent-slot"},
-        el("td", {class: "consent-purpose"}, requirement.label,
-          el("em", {class: "consent-slot-waiting"}, "Waiting")),
-        el("td", {}, "–"), el("td", {}, "–"), el("td", {}, "–"),
+        el("td", {class: "consent-purpose"}, slotLabel(requirement)),
+        el("td", {}, "–"),
+        el("td", {}, el("em", {class: "consent-slot-waiting"}, "Waiting")),
+        el("td", {}, "–"),
         el("td", {}, el("button", {type: "button", "aria-label": "Create " + requirement.label,
-          onclick: e => createRequiredConsents(area, e.currentTarget, index)}, "Create")))),
+          onclick: e => createRequiredConsents(area, e.currentTarget, index)}, "Create"))))),
     ...[...ready, ...pend].filter(row => !fixed.has(row)).sort((a, b) => (a.created ?? 0) - (b.created ?? 0))
-      .map(row => renderConsent(row)),
+      .map(row => typed(row.ptype, renderConsent(row))),
   ];
+  const typeOrder = Object.keys(PT);
+  const consents = area !== "PIS" ? entries.map(entry => entry.nodes) :
+    [...new Set(entries.map(entry => entry.ptype))].sort((a, b) => typeOrder.indexOf(a) - typeOrder.indexOf(b))
+      .flatMap(ptype => [
+        el("tr", {class: "consent-group"}, el("th", {colspan: 5, scope: "colgroup"}, PT[ptype]?.label || ptype)),
+        entries.filter(entry => entry.ptype === ptype).map(entry => entry.nodes)]);
   const openByArea = P.additionalConsentsOpen ??= {};
   return el("div", {class: "flow embed nested-card consent-flow"},
     el("h3", {}, "Consents"),
@@ -1309,13 +1592,17 @@ function flowPanel(area) {
       el("thead", {}, el("tr", {}, ["Purpose", "Consent ID", "Status", "Token expires", "Actions"].map(label => el("th", {scope: "col"}, label)))),
       el("tbody", {}, consents.length ? consents :
         el("tr", {}, el("td", {colspan: 5, style: "color:var(--muted)"}, "No consents yet."))))),
+    headlessOn ? (pend.length ? el("p", {class: "consent-hint"}, "Authorise approves the consent as the test PSU through the "
+      + "FI-facing authorisation server and Consent Manager. No browser needed.") : "") :
     !auto ? el("p", {class: "banner"}, "The tenant profile’s redirect URL differs from this app’s callback (" + META.callback +
       "). After approving, choose “Paste auth code” and paste the code or redirect URL.") :
     pend.length ? el("p", {class: "consent-hint"},
       "Approve on the financial institution’s page. This list updates when the redirect returns here.") : "",
-    slots.some(slot => !slot.row) ? el("div", {class: "row consent-actions consent-bulk"},
-      el("button", {type: "button", class: "primary", onclick: e => createRequiredConsents(area, e.currentTarget)},
-        "Create all required consents")) : "",
+    slots.some(slot => !slot.row) || headlessOn && pend.length > 1 ? el("div", {class: "row consent-actions consent-bulk"},
+      slots.some(slot => !slot.row) ? el("button", {type: "button", class: "primary", onclick: e => createRequiredConsents(area, e.currentTarget)},
+        headlessOn ? "Create and authorise all required consents" : "Create all required consents") : "",
+      headlessOn && pend.length > 1 ? el("button", {type: "button", disabled: pend.some(p => headlessBusy[p.state]),
+        onclick: () => headlessAuthorise(pend)}, `Authorise all waiting (${pend.length})`) : "") : "",
     el("details", {class: "disc consent-additional", open: openByArea[area], ontoggle: e => {
       if (e.currentTarget.isConnected) openByArea[area] = e.currentTarget.open;
     }},
@@ -1325,10 +1612,26 @@ function flowPanel(area) {
         createConsents(area, count.value, e.submitter, ptypeSel?.value, roleSel?.value);
       }},
         el("div", {class: "row consent-actions"},
-          ptypeSel ? el("label", {}, "Payment type", ptypeSel) : "",
-          roleSel ? el("label", {}, "Purpose", roleSel) : "",
+          ptypeSel ? el("label", {}, el("span", {class: "row field-heading"}, "Payment type",
+            UI.fieldInfo("pis-consent-type", "Payment type", "The UK Open Banking payment the consent is for: domestic, " +
+              "scheduled, standing order, international or file. Only types ticked on the PIS APIs step are used by the test.")),
+            ptypeSel) : "",
+          roleSel ? el("label", {}, el("span", {class: "row field-heading"}, "Purpose",
+            UI.fieldInfo("pis-consent-purpose", "Purpose", "Payment submission: the tool submits it once as a payment. " +
+              "Payment already made: submit it now from the ••• menu, or paste the ID of a payment you made; tests only read it. " +
+              "Funds checks: only read and funds-checked, never submitted. You can change a consent’s purpose later in the table above.")),
+            roleSel) : "",
           el("label", {}, "Quantity", count),
           el("button", {type: "submit", class: "primary"}, "Create additional consents")))));
+}
+// Readiness notices come from the server; refresh them when consents change, without touching unsaved edits.
+async function refreshReadiness(profile = P) {
+  if (!profile?.id) return;
+  try {
+    const j = await api(`/ob-profiles/api/profiles/${profile.id}`);
+    if (P !== profile) return;
+    Object.assign(profile, {issues: j.issues || [], fixes: j.fixes || [], functional_needs: j.functional_needs || []});
+  } catch (e) {}
 }
 async function refreshTokens() {
   const profile = P;
@@ -1343,32 +1646,66 @@ async function refreshTokens() {
     const changed = before.length !== tokens.pending.length || before.some((p, i) => p.state !== tokens.pending[i]?.state);
     profile.tokens = tokens;
     if (approved.length) toast("Consent authorised. Token stored.");
-    if (changed && META.areas.includes(profile.step)) renderWizard();
+    if (changed) {
+      await refreshReadiness(profile);
+      if (P === profile && !profile.saving && !editing()) renderWizard();
+    }
   } catch (e) {}
 }
 setInterval(() => { if (P?.tokens?.pending.length) refreshTokens(); }, 2500);
 async function setRole(consent_id, role) {
   try { P.tokens = (await send("POST", `/ob-profiles/api/profiles/${P.id}/tokens`, {area: "PIS", consent_id, role})).tokens;
-    await persist(); renderWizard(); } catch (e) { toast(e.message, true); }
+    await persist(); await refreshReadiness(); renderWizard(); } catch (e) { toast(e.message, true); renderWizard(); }
 }
 async function createConsents(area, count, btn, ptype, role) {
   if (P.saving) return;
   P.saving = true;
   btn.disabled = true;
+  let created = [];
   try { await persist(); const j = await send("POST", `/ob-profiles/api/profiles/${P.id}/consents`, {area, count: Number(count) || 1, ptype, role});
-    P.tokens = j.tokens; renderWizard(); toast(`${j.created.length} consent(s) created. Open each Authorise link to approve.`);
+    P.tokens = j.tokens; created = j.created; await refreshReadiness(); renderWizard();
+    if (!headlessArea(area)) toast(`${j.created.length} consent(s) created. Open each Authorise link to approve.`);
   } catch (e) { toast(e.message, true); btn.disabled = false; }
   finally { P.saving = false; }
+  if (headlessArea(area) && created.length) {
+    const states = new Set(created.map(c => c.state));
+    await headlessAuthorise((P.tokens?.pending || []).filter(p => states.has(p.state)));
+  }
 }
 async function completeAuth(input, btn, state) {
   if (!input.value.trim()) return toast("Paste the redirect URL or the authorisation code first.", true);
   btn.disabled = true;
   try { const j = await send("POST", "/ob-profiles/api/complete", {url: input.value.trim(), state});
-    Object.keys(pasteOpen).forEach(k => delete pasteOpen[k]); P.tokens = j.tokens; renderWizard();
+    Object.keys(pasteOpen).forEach(k => delete pasteOpen[k]); P.tokens = j.tokens; await refreshReadiness(); renderWizard();
     toast(`Token stored for ${j.result.area} consent ${j.result.consent_id}` + (j.result.refresh ? " (renews automatically)" : ""));
   } catch (e) { toast(e.message, true); btn.disabled = false; }
 }
-async function removeToken(area, consent_id) { P.tokens = (await send("POST", `/ob-profiles/api/profiles/${P.id}/tokens`, {area, consent_id})).tokens; renderWizard(); }
+// Submit the consent's payment now, outside a test; the payment ID is recorded and tests read it.
+async function submitNow(x) {
+  if (!await UI.confirmDialog({title: "Submit this payment now?",
+    note: `Consent ${x.consent_id} is used up. Its payment ID is recorded and tests read the payment.`,
+    confirm: "Submit payment", cancel: "Not now"})) return;
+  try {
+    P.tokens = (await send("POST", `/ob-profiles/api/profiles/${P.id}/tokens`, {area: "PIS", consent_id: x.consent_id, submit_now: true})).tokens;
+    await refreshReadiness(); renderWizard();
+    toast("Payment submitted and its ID recorded.");
+  } catch (e) { toast(e.message, true); }
+}
+async function markPaid(consent_id, paymentInput, btn) {
+  const payment_id = paymentInput.value.trim();
+  if (!payment_id) return toast("Enter the payment ID first.", true);
+  btn.disabled = true;
+  try {
+    P.tokens = (await send("POST", `/ob-profiles/api/profiles/${P.id}/tokens`,
+      {area: "PIS", consent_id, payment_id})).tokens;
+    delete paidOpen[consent_id]; await refreshReadiness(); renderWizard();
+    toast("Payment ID saved: the load reads this payment and never submits the consent.");
+  } catch (e) { toast(e.message, true); btn.disabled = false; }
+}
+async function removeToken(area, consent_id) {
+  P.tokens = (await send("POST", `/ob-profiles/api/profiles/${P.id}/tokens`, {area, consent_id})).tokens;
+  await refreshReadiness(); renderWizard();
+}
 
 // ------------------------------------------------------------------ review ----
 function testDataSummary() {
@@ -1391,8 +1728,8 @@ function reviewContent() {
       r > 0 ? `≈ ${Math.round(u * r * 10) / 10} req/s total` : "Users pause 1–3 s between requests"].filter(Boolean).join(" · "), "tests"]] : []),
     ...(integration()
       ? [["Test data", testDataSummary(), "ocdata"]]
-      : areasOn().map(a => [a + " tokens", val(AK[a] + "_source") === "Consent flow"
-        ? `Consent flow · ${P.tokens?.[a]?.length || 0} stored`
+      : areasOn().map(a => [a + " tokens", areaAuth(a) !== "tokens"
+        ? `${areaAuth(a) === "headless" ? "Ozone headless" : "Browser redirect"} · ${P.tokens?.[a]?.length || 0} stored`
         : `Manual · ${(P.manual_rows?.[a] || []).filter(row => manualTokenReady(a, row)).length} ready`, a]))];
   const fixes = P.fixes || [];
   const readiness = el("section", {class: "card"}, el("h2", {}, "Run readiness"),

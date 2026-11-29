@@ -240,6 +240,7 @@ STEPS = [
 SCHEMA = [
     F("name", "tenant", "text", "Tenant name", "", "For your reference, e.g. financial institution and environment."),
     F("setup_scope", "tenant", "scope", "Testing mode", ""),
+    F("auth_methods", "tenant", "scope", "Consent authorisation", "tokens,redirect"),
     F("well_known", "tenant", "text", "OpenID discovery URL", os.getenv("OB_WELL_KNOWN", ""),
       "Ends in /.well-known/openid-configuration. Leave empty if only the integration is tested.", wide=True),
 
@@ -321,6 +322,29 @@ SCHEMA = [
       "Where the financial institution sends the user back after approving a consent. Keep this app's own address "
       "(…/ob-callback) to capture approvals automatically; it must be registered for your client.", wide=True),
     F("response_type", "addresses", "choice", "Response type", "code id_token", choices=["code id_token", "code"]),
+    F("hh_url", "addresses", "text", "FI-facing authorisation server URL", "", "The authorisation server the "
+      "financial institution calls during the consent journey, e.g. https://hh-pub.<environment>. /auth is added to it.", wide=True, show={"auth_methods": "has:headless"}),
+    F("cm_url", "addresses", "text", "FI-facing Consent Manager URL", "", "The Consent Manager the financial institution "
+      "calls, including its version, "
+      "e.g. https://cm-pub.<environment>/v2025.26. /consents/{consentId} is added to it.", wide=True,
+      show={"auth_methods": "has:headless"}),
+    F("psu_user_id", "addresses", "text", "PSU user ID", "", "The test PSU that authorises the consents, sent as "
+      "psuIdentifiers.userId. Keep it the same for the same PSU.", show={"auth_methods": "has:headless"}),
+    F("psu_account_ids", "addresses", "text", "Account IDs", "", "The PSU's internal account IDs, comma-separated, "
+      "sent as accountIds. AIS consents get all of them. Payment and funds confirmation consents get the first one "
+      "(the debtor account).", show={"auth_methods": "has:headless"}),
+    F("hh_mtls", "addresses", "choice", "Client certificate (mTLS)", "Same as the transport certificate",
+      "The certificate presented to the FI-facing authorisation server and Consent Manager (the financial "
+      "institution's client certificate for Ozone). "
+      "Server certificates are checked as set under TLS certificate verification (Certificates).",
+      choices=["Same as the transport certificate", "Uploaded", "None"], show={"auth_methods": "has:headless"}),
+    F("hh_mtls_cert", "addresses", "file", "Client certificate", "", "PEM.",
+      show={"auth_methods": "has:headless", "hh_mtls": "Uploaded"}),
+    F("hh_mtls_key", "addresses", "file", "Client key", "",
+      "", show={"auth_methods": "has:headless", "hh_mtls": "Uploaded"}),
+    F("hh_headers", "addresses", "textarea", "Extra headers", "", "Sent with every FI-facing authorisation server and "
+      "Consent Manager call, one per line as Name: value (e.g. Authorization: Bearer …). Stored as a secret.", wide=True,
+      show={"auth_methods": "has:headless"}),
     F("sign_payments", "addresses", "choice", "Sign payment requests", "No",
       "Sign end-to-end payment requests with the tenant’s signing key (x-jws-signature).",
       choices=["No", "Yes"]),
@@ -356,9 +380,9 @@ SCHEMA = [
     F("cof_endpoints", "CoF", "endpoints", "Supported APIs", default_endpoints("CoF")),
 ]
 FIELDS = {f["key"]: f for f in SCHEMA}
-SECRET_KEYS = {k for k, f in FIELDS.items() if f["kind"] == "secret"} | {"aisp_more_tokens", "pisp_authorised", "oc_headers"}
+SECRET_KEYS = {k for k, f in FIELDS.items() if f["kind"] == "secret"} | {"aisp_more_tokens", "pisp_authorised", "oc_headers", "hh_headers"}
 FILE_KEYS = [k for k, f in FIELDS.items() if f["kind"] == "file"]
-PRIVATE_KEY_FILES = ("mtls_key", "signing_key", "oc_jwt_key", "oc_mtls_key")
+PRIVATE_KEY_FILES = ("mtls_key", "signing_key", "oc_jwt_key", "oc_mtls_key", "hh_mtls_key")
 
 
 def fpath(p):
@@ -459,7 +483,10 @@ def _migrate_tenant(raw):
         t["oc_ca_file"] = raw.get("ca_file", "")
     if "oc_mtls" not in raw and raw.get("oc_base_uri"):
         t["oc_mtls"] = "Same as the transport certificate" if raw.get("mtls_cert") else "None"
+    if not raw.get("auth_methods"):   # before the three-way choice: paste and redirect, plus headless if it was picked
+        t["auth_methods"] = ",".join(auth_methods({"auth_method": raw.get("auth_method")}))
     t.pop("mode", None)
+    t.pop("auth_method", None)
     return t
 
 
@@ -545,6 +572,14 @@ def validate_e2e(t):
         issues.append("CA file not uploaded (Certificates).")
     if "PIS" in areas and t.get("sign_payments") == "Yes" and not t.get("signing_key"):
         issues.append("Payment signing needs a signing key (Certificates).")
+    if needs_authorise_endpoint(t) and not t.get("auth_endpoint"):
+        issues.append("Authorisation endpoint is empty (Connections). Needed for Browser redirect and Ozone headless.")
+    if headless(t):
+        for k in ("hh_url", "cm_url", "psu_user_id", "psu_account_ids"):
+            if not (t.get(k) or "").strip():
+                issues.append(f"Ozone headless: {FIELDS[k]['label']} is empty (Connections).")
+        if t.get("hh_mtls") == "Uploaded" and not (t.get("hh_mtls_cert") and t.get("hh_mtls_key")):
+            issues.append("Ozone headless: upload the client certificate and key (Connections).")
     return issues
 
 
@@ -1106,10 +1141,11 @@ class AuthClient:
     def verify(self):
         return _verify(self.t)
 
-    def endpoints(self):
+    def endpoints(self, for_consent=False):
         d = {"issuer": self.t.get("issuer"), "authorization_endpoint": self.t.get("auth_endpoint"),
              "token_endpoint": self.t.get("token_endpoint")}
-        missing = [k for k, v in d.items() if not v]
+        needed = d if for_consent else {"token_endpoint": d["token_endpoint"]}
+        missing = [k for k, v in needed.items() if not v]
         if missing:
             raise FlowError("Missing " + ", ".join(m.replace("_", " ") for m in missing) +
                             " (Connections). Fetch the discovery document or fill them in.")
@@ -1164,7 +1200,7 @@ class AuthClient:
         key_path = fpath(self.t.get("signing_key"))
         if not key_path or not os.path.exists(key_path):
             raise FlowError("The signing key is needed to sign the request object (Certificates).")
-        d = self.endpoints()
+        d = self.endpoints(for_consent=True)
         state, nonce = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
         scope = "openid " + SCOPE[area]
         intent = {"openbanking_intent_id": {"value": consent_id, "essential": True}}
@@ -1252,8 +1288,8 @@ def _domestic_body(t):
 
 def cof_consent_body(t):
     expiry = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(timespec="seconds")
-    return {"Data": {"ExpirationDateTime": expiry, "DebtorAccount": {
-        "SchemeName": t.get("debtor_scheme"), "Identification": t.get("debtor_id"), "Name": t.get("debtor_name")}}}
+    return apply_consent_json(t, "CoF", {"Data": {"ExpirationDateTime": expiry, "DebtorAccount": {
+        "SchemeName": t.get("debtor_scheme"), "Identification": t.get("debtor_id"), "Name": t.get("debtor_name")}}})
 
 
 def funds_confirmation_body(t, consent_id):
@@ -1449,7 +1485,8 @@ def apply_consent_json(t, area, defaults, ptype=None):
 
     result = materialize(body, defaults) or {}
     result.setdefault("Data", {})
-    result.setdefault("Risk", {})
+    if area != "CoF":                  # funds-confirmation consents have no Risk block
+        result.setdefault("Risk", {})
     return result
 
 
@@ -1545,6 +1582,13 @@ PROFILE_SCHEMA = [
       "Test cases run one at a time before any load: positive, negative and business logic. E2E: consents, tokens, "
       "permissions, consent lifecycle and payments against the UK Open Banking specification. Integration: each "
       "numbered requirement of the Ozone Connect specification, plus the v4.0 code lists."),
+    F("suite_fapi", "tests", "check", "FAPI security", "No",
+      "The authorisation server and APIs against FAPI 1.0 Advanced (Final) with the UK Open Banking profile, as in the "
+      "OpenID Foundation's FAPI1-Advanced-Final tests (openbanking_uk): discovery, TLS, signed request objects, the "
+      "code flow and ID token, the token endpoint and FAPI headers. Runs before any load. Authorisation cases are "
+      "judged fully with Ozone headless (tenant profile).", modes=["E2E"]),
+    F("test_exclusions", "tests", "exclusions", "Excluded from scope", "[]",
+      "Functional cases, FAPI checks and schema items left out of this profile's runs (JSON list of keys)."),
     F("func_negative", "tests", "check", "Negative cases", "Yes", "Requests the bank must refuse.",
       show={"suite_functional": "Yes"}, sub=True),
     F("func_business", "tests", "check", "Business logic", "Yes", "Filters, date windows, paging, consistency.",
@@ -1552,9 +1596,9 @@ PROFILE_SCHEMA = [
     F("func_optional", "tests", "check", "Optional requirements", "Yes",
       "Report what the bank does where the specification says it may (never fails the test).",
       show={"suite_functional": "Yes"}, sub=True),
-    F("functional_delay_s", "tests", "number", "Functional start delay (s)", "0",
-      "Wait this many seconds before the first functional check. Functional checks run before load.",
-      show={"suite_functional": "Yes"}, step_size=1),
+    F("functional_delay_s", "tests", "number", "Conformance start delay (s)", "0",
+      "Wait this many seconds before the first functional or FAPI check. Conformance checks run before load.",
+      step_size=1),
     F("schema_mode", "tests", "choice", "Responses to validate", "Sampled",
       "Sampled: every response for the first 25 calls of each endpoint, then one in 20 (suits long or heavy runs). "
       "Every response: all of them (best for short conformance runs). Validation happens after each response is "
@@ -1593,6 +1637,7 @@ PROFILE_SCHEMA = [
 
     F("ais_tests", "AIS", "tests", "APIs to call", "", area_tests="AIS"),
     F("ais_source", "AIS", "source", "Token source", MANUAL, choices=SOURCES),
+    F("ais_flow_auth", "AIS", "source", "Consent authorisation", "", choices=["redirect", "headless"]),
     F("ais_use_json", "AIS", "check", "Use consent data JSON", "No"),
     F("ais_consent_json", "AIS", "textarea", "Consent request body", ""),
     F("aisp_token", "AIS", "secret", "Access token", os.getenv("OB_AISP_TOKEN", ""), show={"ais_source": MANUAL}),
@@ -1600,6 +1645,7 @@ PROFILE_SCHEMA = [
       show={"ais_source": MANUAL}),
     F("aisp_cc_token", "AIS", "secret", "Client-credentials token", os.getenv("OB_AISP_CC_TOKEN", ""),
       "Only needed for the consent endpoints.", show={"ais_source": MANUAL}),
+    F("aisp_cc_auto", "AIS", "check", "Renew the client-credentials token automatically", "No", show={"ais_source": MANUAL}),
     F("ais_all_permissions", "AIS", "check", "All permissions", "Yes"),
     F("aisp_permissions", "AIS", "textarea", "Consent permissions", "", "Used when creating consents.", wide=True, testdata=True, data_for=['consent-create']),
     F("ais_ongoing_consent", "AIS", "check", "Ongoing consent", "Yes"),
@@ -1608,18 +1654,17 @@ PROFILE_SCHEMA = [
 
     F("pis_tests", "PIS", "tests", "APIs to call", "", area_tests="PIS"),
     F("pis_source", "PIS", "source", "Token source", MANUAL, choices=SOURCES),
+    F("pis_flow_auth", "PIS", "source", "Consent authorisation", "", choices=["redirect", "headless"]),
     F("pis_use_json", "PIS", "check", "Use consent data JSON", "No"),
     F("pis_consent_json", "PIS", "textarea", "Consent request bodies by payment type", ""),
     F("pisp_cc_token", "PIS", "secret", "Client-credentials token", os.getenv("OB_PISP_CC_TOKEN", ""),
       "Creates and reads payment consents.", show={"pis_source": MANUAL}),
+    F("pisp_cc_auto", "PIS", "check", "Renew the client-credentials token automatically", "No", show={"pis_source": MANUAL}),
     F("pisp_authorised", "PIS", "textarea", "Authorised payment consents", "",
       "Lines of ConsentId,AccessToken,type,purpose. Type is optional (domestic if left out): domestic, "
       "domestic-scheduled, domestic-standing-order, international, international-scheduled, "
       "international-standing-order or file. Purpose is optional: payment (submitted once, the default) or checks "
       "(kept for funds checks, never submitted).", show={"pis_source": MANUAL}),
-    F("pis_payment_ids", "PIS", "textarea", "Payment IDs", "",
-      "Used when payment reads are ticked and payment submission isn't: GET payment, payment details and report "
-      "file read these payments as the load. One per line, optionally followed by the payment type."),
     F("amount", "PIS", "text", "Amount", os.getenv("OB_PAYMENT_AMOUNT", "1.00"), testdata=True, data_for=["*:consent-create", "*:submit"]),
     F("currency", "PIS", "text", "Currency", os.getenv("OB_PAYMENT_CURRENCY", "GBP"), testdata=True, data_for=["*:consent-create", "*:submit"]),
     F("creditor_name", "PIS", "text", "Payee name", os.getenv("OB_CREDITOR_NAME", "Load Test Payee"), testdata=True, data_for=["*:consent-create", "*:submit"]),
@@ -1671,16 +1716,20 @@ PROFILE_SCHEMA = [
 
     F("cof_tests", "CoF", "tests", "APIs to call", "", area_tests="CoF"),
     F("cof_source", "CoF", "source", "Token source", MANUAL, choices=SOURCES),
+    F("cof_flow_auth", "CoF", "source", "Consent authorisation", "", choices=["redirect", "headless"]),
     F("cof_token", "CoF", "secret", "Access token", "", "From an authorised funds-confirmation consent.",
       show={"cof_source": MANUAL}),
     F("cof_consent_id", "CoF", "text", "Consent ID of that token", "", "", show={"cof_source": MANUAL}),
     F("cof_cc_token", "CoF", "secret", "Client-credentials token", "", "Only needed for the consent endpoints.",
       show={"cof_source": MANUAL}),
+    F("cof_cc_auto", "CoF", "check", "Renew the client-credentials token automatically", "No", show={"cof_source": MANUAL}),
     F("cof_amount", "CoF", "text", "Amount to confirm", "10.00", testdata=True, data_for=['confirm']),
     F("cof_currency", "CoF", "text", "Currency", "GBP", testdata=True, data_for=['confirm']),
     F("debtor_name", "CoF", "text", "Debtor name", "Load Test Debtor", "Used when creating CoF consents.", testdata=True, data_for=['consent-create']),
     F("debtor_id", "CoF", "text", "Debtor account", "08080021325698", testdata=True, data_for=['consent-create']),
     F("debtor_scheme", "CoF", "text", "Debtor account scheme", "UK.OBIE.SortCodeAccountNumber", testdata=True, data_for=['consent-create']),
+    F("cof_use_json", "CoF", "check", "Use consent data JSON", "No"),
+    F("cof_consent_json", "CoF", "textarea", "Consent request body", ""),
 
     # Integration mode (Ozone Connect) test data
     F("oc_psu", "ocdata", "textarea", "Customer (PSU identifier, JSON)", '{"userId": "demo-customer-001"}',
@@ -1769,20 +1818,12 @@ def pis_consents(p, pid):
 ID_LINE = re.compile(r"[\s,;]+")
 
 
-def pis_payment_ids(p):
-    """[(payment_id, ptype)] pasted in the profile: one per line, optionally followed by the payment type.
-    Without a type, the only ticked payment type is used (domestic when several are ticked)."""
-    keys = p.get("pis_endpoints") or migrate_pis_keys(p.get("pis_tests"))
-    types = list(dict.fromkeys(k.split(":")[0] for k in keys.split(",") if k.split(":")[0] in PAYMENT_TYPES))
-    default = types[0] if len(types) == 1 else "domestic"
-    out = []
-    for line in (p.get("pis_payment_ids") or "").splitlines():
-        parts = [x for x in ID_LINE.split(line.strip()) if x]
-        if parts:
-            ptype = parts[1].lower() if len(parts) > 1 and parts[1].lower() in PAYMENT_TYPES else default
-            if (parts[0], ptype) not in out:
-                out.append((parts[0], ptype))
-    return out
+def pis_paid(p, pid=None):
+    """[(ptype, payment_id, consent_id)] for consents whose payment was sent outside the tool (marked with a payment ID).
+    They are never submitted or funds-checked; the load reads their payments and consents."""
+    pid = pid or p.get("_id")
+    rows = tenant_tokens(pid)["pis"] if p.get("pis_source") == FLOW else manual_rows(p, "PIS", pid)
+    return [(e.get("ptype", "domestic"), e["payment_id"], e.get("consent_id", "")) for e in rows if e.get("payment_id")]
 
 
 def _pis_submits(p, pid):
@@ -1819,8 +1860,8 @@ def list_profiles():
                     "pis_submit_mode": p.get("pis_submit_mode") or "At the start, as fast as possible",
                     "pis_submits": _pis_submits(p, pid) if "PIS" in areas else 0,
                     "stress_factor": p.get("stress_factor", "2"), **profile_benchmark_limits(p),
-                    "suites": [n for k, n in (("suite_functional", "Functional conformance"), ("suite_performance", "Performance"),
-                                              ("suite_schema", "Schema conformance"))
+                    "suites": [n for k, n in (("suite_functional", "Functional conformance"), ("suite_fapi", "FAPI security"),
+                                              ("suite_performance", "Performance"), ("suite_schema", "Schema conformance"))
                                if p.get(k, "Yes" if k == "suite_performance" else "No") == "Yes"],
                     "issues": issues, "ready": not issues, "fixes": issue_fixes(issues),
                     "tokens": {a: len(tk.get(a.lower(), [])) for a in AREAS},
@@ -1929,6 +1970,10 @@ def get_run(pid):
            "name": f"{t.get('name')} · {p.get('name')}"}
     run["mode"] = profile_scope(p)
     run["sign_payments"] = t["sign_payments"]
+    for a in AREAS:   # only the token methods the tenant allows
+        m = area_auth(run, a)
+        run[a.lower() + "_source"] = MANUAL if m == "tokens" else FLOW
+        run[a.lower() + "_flow_auth"] = "" if m == "tokens" else m
     for a in AREAS:
         supported = set(keys_for(run["mode"], (t.get(a.lower() + "_endpoints") or "").split(",")))
         chosen = [k for k in (p.get(a.lower() + "_tests") or "").split(",") if k in supported]
@@ -2008,10 +2053,10 @@ def validate_profile(run):
     areas = [a for a in AREAS if run.get("test_" + a.lower()) == "Yes"]
     if not areas:
         issues.append("No area selected that the tenant profile supports (API scope).")
-    functional = run.get("suite_functional") == "Yes"
+    functional = run.get("suite_functional") == "Yes" or (run.get("suite_fapi") == "Yes" and run.get("mode") != "Integration")
     load = run.get("suite_performance", "Yes") == "Yes" or run.get("suite_schema") == "Yes"
     for active, field, label in ((load, "load_warmup_s", "Warm-up (Tests)"),
-                                 (functional, "functional_delay_s", "Functional start delay (Tests)")):
+                                 (functional, "functional_delay_s", "Conformance start delay (Tests)")):
         if active:
             try:
                 phase_delay_seconds(run.get(field))
@@ -2024,7 +2069,7 @@ def validate_profile(run):
             except ValueError:
                 issues.append(message)
     if run.get("suite_performance", "Yes") != "Yes" and run.get("suite_schema") != "Yes" and not functional:
-        issues.append("No test included (Tests): include Functional conformance, Performance or Schema conformance.")
+        issues.append("No test included (Tests): include Functional conformance, FAPI security, Performance or Schema conformance.")
     if run.get("mode") == "Integration":
         for a in areas:
             if not [k for k in run.get(a.lower() + "_endpoints", "").split(",") if k.startswith("oc-")]:
@@ -2054,7 +2099,7 @@ def validate_profile(run):
         if run.get("ais_source") == FLOW and not any((e.get("role") or "load") == "load" and usable_consent(e)
                                                      for e in toks.get("ais", [])):
             issues.append("AIS: no authorised consent yet.")
-    if "PIS" in areas and run.get("pis_source") == MANUAL and not run.get("pisp_cc_token"):
+    if "PIS" in areas and run.get("pis_source") == MANUAL and not run.get("pisp_cc_token") and run.get("pisp_cc_auto") != "Yes":
         issues.append("PIS: no client-credentials token.")
     if "PIS" in areas:
         keys = set((run.get("pis_endpoints") or "").split(","))
@@ -2073,9 +2118,10 @@ def validate_profile(run):
                 issues.append(f"PIS {name}: payment submission is ticked but there's no consent for payment.")
             reads = [k for k in keys if k.startswith(ptype + ":") and k.split(":")[1] in
                      ("payment-get", "payment-details", "report-file")]
-            if reads and not submit and not any(t == ptype for _, t in pis_payment_ids(run)):
-                issues.append(f"PIS {name}: payment reads are ticked but payment submission isn't, so paste the "
-                              "payment IDs to read (PIS tokens → Payment IDs) or tick the submission.")
+            if reads and not submit and not any(t == ptype for t, _, _ in pis_paid(run, run["_id"])):
+                issues.append(f"PIS {name}: payment reads are ticked but payment submission isn't, so make the payment "
+                              "first (PIS tokens → ••• → Submit payment now, or Paste payment ID), or tick the "
+                              "submission.")
             if checks and not submit and n_pay + n_chk < 1:
                 issues.append(f"PIS {name}: funds checks are ticked but there's no authorised consent.")
     if "CoF" in areas:
@@ -2161,7 +2207,7 @@ def tenant_tokens(pid):  # kept name: tokens now belong to a test profile
     return {"ais": t.get("ais", []), "pis": t.get("pis", []), "cof": t.get("cof", []), "pending": t.get("pending", {})}
 
 
-PIS_ROLES = ("payment", "checks", "func")   # submitted once as a payment / kept for funds checks / functional tests
+PIS_ROLES = ("payment", "checks", "func", "manual")   # submitted once as a payment / kept for funds checks / functional tests
 AIS_ROLES = ("load", "func-limited", "func-revoke")   # the load / functional: limited permissions / functional: revoked
 FUNC_ROLES = ("func", "func-limited", "func-revoke")
 LIMITED_PERMISSIONS = ["ReadAccountsBasic"]
@@ -2173,11 +2219,14 @@ def manual_row(area, row):
     """Normalise a pasted token without trusting client-reported approval or usage."""
     roles = PIS_ROLES if area == "PIS" else AIS_ROLES if area == "AIS" else ("load",)
     role = row.get("role") or roles[0]
+    if area == "PIS" and str(row.get("payment_id") or "").strip():
+        role = "manual"
     ptype = str(row.get("ptype") or "domestic")
     return {"access_token": str(row.get("access_token") or "").strip(),
             "consent_id": str(row.get("consent_id") or "").strip(),
             "role": role if role in roles else roles[0],
-            **({"ptype": ptype if ptype in PAYMENT_TYPES else "domestic"} if area == "PIS" else {})}
+            **({"ptype": ptype if ptype in PAYMENT_TYPES else "domestic",
+                "payment_id": str(row.get("payment_id") or "").strip()} if area == "PIS" else {})}
 
 
 def manual_rows(p, area, pid=None):
@@ -2206,8 +2255,9 @@ def manual_rows(p, area, pid=None):
 
 
 def usable_consent(entry):
+    """A consent the tool can still use with its token. A consent paid outside the tool (payment_id) is used up."""
     expires = entry.get("expires_at")
-    return (bool(entry.get("access_token")) and not entry.get("used")
+    return (bool(entry.get("access_token")) and not entry.get("used") and not entry.get("payment_id")
             and (expires is None or expires > time.time() or bool(entry.get("refresh_token"))))
 
 
@@ -2245,7 +2295,7 @@ def token_requirements(run):
 
     if run.get("test_ais") == "Yes":
         if functional or load:
-            add("AIS", "load", "Full permissions" if functional else "Account access for load", func=functional)
+            add("AIS", "load", "Account access for load", func=functional)
         if functional:
             add("AIS", "func-limited", "Functional: limited permissions", func=True)
             add("AIS", "func-revoke", "Functional: to revoke", func=True)
@@ -2261,6 +2311,9 @@ def token_requirements(run):
                 if f"{payment_type}:funds-check" in keys:
                     add("PIS", "checks", spec["short"] + ": funds checks", payment_type,
                         alternate=None if payment else "payment")
+                reads = any(f"{payment_type}:{what}" in keys for what in ("payment-get", "payment-details", "report-file"))
+                if reads and not payment:   # the payment is sent outside the tool; the load reads it
+                    add("PIS", "manual", spec["short"] + ": payment already made", payment_type)
     if load and run.get("test_cof") == "Yes" and "confirm" in run.get("cof_endpoints", "").split(","):
         add("CoF", "load", "Funds confirmation")
     return out
@@ -2363,11 +2416,146 @@ def complete_authorisation(redirected_url, state_hint=None):
             "expires_in": int(tok["expires_at"] - time.time())}
 
 
+AUTH_METHODS = {"tokens": "Paste tokens", "redirect": "Browser redirect", "headless": "Ozone headless"}
+
+
+def auth_methods(t):
+    """How the tenant's consents get tokens: pasted, approved in a browser, or authorised headlessly by this tool."""
+    t = t or {}
+    raw = t.get("auth_methods")
+    if raw is None or raw == "":
+        on = ["tokens", "redirect"] + (["headless"] if t.get("auth_method") == "Headless" else [])
+    else:
+        on = [m for m in str(raw).split(",") if m in AUTH_METHODS]
+    return on or ["tokens"]
+
+
+def headless(t):
+    return "headless" in auth_methods(t)
+
+
+def needs_authorise_endpoint(t):
+    return "redirect" in auth_methods(t) or "headless" in auth_methods(t)
+
+
+def area_auth(run, area):
+    """The method a test profile area uses: tokens, redirect or headless, limited to what the tenant allows."""
+    allowed = auth_methods(run)
+    src = run.get(area.lower() + "_source") or MANUAL
+    flow = run.get(area.lower() + "_flow_auth") or ""
+    want = "tokens" if src == MANUAL else (flow if flow in ("redirect", "headless") else "redirect")
+    if want == "redirect" and want not in allowed and "headless" in allowed and src != MANUAL and not flow:
+        want = "headless"
+    return want if want in allowed else allowed[0]
+
+
+def _custom_headers(text):
+    out = {}
+    for line in (text or "").splitlines():
+        if ":" in line and not line.lstrip().startswith("#"):
+            k, v = line.split(":", 1)
+            if k.strip():
+                out[k.strip()] = v.strip()
+    return out
+
+
+def _hh_call(t, method, url, **kw):
+    """One call to Headless Heimdall or Consent Manager, as the bank makes it."""
+    mode = t.get("hh_mtls") or "Same as the transport certificate"
+    pair = {"Uploaded": ("hh_mtls_cert", "hh_mtls_key"), "None": (None, None)}.get(mode, ("mtls_cert", "mtls_key"))
+    cert = (fpath(t[pair[0]]), fpath(t[pair[1]])) if pair[0] and t.get(pair[0]) and t.get(pair[1]) else None
+    headers = {"Accept": "application/json", "x-fapi-interaction-id": str(uuid.uuid4()),
+               **kw.pop("headers", {}), **_custom_headers(t.get("hh_headers"))}
+    try:
+        return requests.request(method, url, headers=headers, cert=cert, verify=_verify(t), timeout=30,
+                                allow_redirects=False, **kw)
+    except requests.RequestException as e:
+        raise FlowError(f"{urllib.parse.urlsplit(url).netloc} not reachable: {e}")
+
+
+def _error_text(r):
+    try:
+        j = r.json()
+        msg = j.get("error_description") or j.get("errorMessage") or j.get("error") or j.get("errorCode")
+        if msg:
+            return str(msg)[:300]
+    except ValueError:
+        pass
+    return (r.text or "")[:300] or "no details"
+
+
+def headless_authorise(pid, state):
+    """Authorise a pending consent without a browser: the tool plays the bank's side of the journey.
+    1. GET {hh}/auth with the authorisation request's query parameters, exactly as the TPP sent them.
+    2. PATCH {cm}/consents/{consentId}: Status authorised, the test PSU and its accounts.
+    3. POST {hh}/auth/{interactionId}/doConfirm: Heimdall redirects to the TPP with the code.
+    4. The code is swapped for tokens like a browser redirect."""
+    t = get_run(pid)
+    if not headless(t):
+        raise FlowError("Ozone headless is not enabled for this tenant (Tenant profiles → Basics → Consent authorisation).")
+    missing = [FIELDS[k]["label"] for k in ("hh_url", "cm_url", "psu_user_id", "psu_account_ids")
+               if not (t.get(k) or "").strip()]
+    if missing:
+        raise FlowError("Ozone headless needs " + ", ".join(missing) + " (Tenant profiles → Connections).")
+    p = tenant_tokens(pid).get("pending", {}).get(state)
+    if not p:
+        raise FlowError("That consent is no longer waiting for approval. It may have been authorised already.")
+    hh, cm = t["hh_url"].rstrip("/"), t["cm_url"].rstrip("/")
+    query = urllib.parse.urlsplit(p.get("url", "")).query
+    if not query:
+        raise FlowError("The consent has no stored authorisation request. Delete it and create a new one.")
+    r = _hh_call(t, "GET", f"{hh}/auth?{query}")
+    if r.status_code in (301, 302, 303, 307):
+        loc = r.headers.get("Location", "")
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(loc).query))
+        q.update(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(loc).fragment)))
+        raise FlowError("The authorisation server rejected the authorisation request: " +
+                        (f"{q.get('error', '')} {q.get('error_description', '')}".strip() or f"redirected to {loc[:200]}"))
+    if r.status_code != 200:
+        raise FlowError(f"Authorisation server GET /auth returned {r.status_code}: {_error_text(r)}")
+    try:
+        interaction = r.json()["interaction"]
+        iid = interaction["interactionId"]
+    except (ValueError, KeyError, TypeError):
+        raise FlowError("Authorisation server GET /auth returned no interaction ID: " + (r.text or "")[:300])
+    consent_ids = interaction.get("consentIdsList") or [interaction.get("consentId") or p["consent_id"]]
+    accounts = [a.strip() for a in (t.get("psu_account_ids") or "").split(",") if a.strip()]
+    area = p.get("area") or KIND.get(p.get("kind", "ais"), "AIS")
+    if area != "AIS":
+        accounts = accounts[:1]   # payments and funds confirmation: exactly one account
+    status = "AUTH" if str(t.get("version", "")).startswith("4") else "Authorised"
+    body = {"psuIdentifiers": {"userId": t["psu_user_id"].strip()}, "accountIds": accounts,
+            "consentBody.Data.Status": status}
+
+    def fail(reason):   # leave no interaction hanging; the TPP gets access_denied
+        try:
+            _hh_call(t, "POST", f"{hh}/auth/{iid}/doFail",
+                     data={"error": "access_denied", "error_description": reason[:200]})
+        except FlowError:
+            pass
+        raise FlowError(reason)
+
+    for cid in consent_ids:
+        pr = _hh_call(t, "PATCH", f"{cm}/consents/{urllib.parse.quote(str(cid), safe='')}", json=body,
+                      headers={"Content-Type": "application/json"})
+        if pr.status_code not in (200, 204):
+            fail(f"Consent Manager PATCH /consents/{cid} returned {pr.status_code}: {_error_text(pr)}")
+    cr = _hh_call(t, "POST", f"{hh}/auth/{iid}/doConfirm", data={})
+    loc = cr.headers.get("Location", "")
+    if cr.status_code not in (301, 302, 303, 307) or not loc:
+        raise FlowError(f"Authorisation server doConfirm returned {cr.status_code} without a redirect: {_error_text(cr)}")
+    result = complete_authorisation(loc, state)
+    result["headless"] = True
+    return result
+
+
 def token_overview(pid):
     t, now = tenant_tokens(pid), time.time()
     view = lambda e, d="payment": {"consent_id": e["consent_id"], "expires_in": int(e.get("expires_at", 0) - now),
                                    "refresh": bool(e.get("refresh_token")), "ptype": e.get("ptype", "domestic"),
-                                   "role": e.get("role", d), "used": bool(e.get("used")), "created": e.get("created")}
+                                   "role": "manual" if e.get("payment_id") else e.get("role", d),
+                                   "used": bool(e.get("used")), "created": e.get("created"),
+                                   **({"payment_id": e["payment_id"]} if e.get("payment_id") else {})}
     return {"AIS": [view(e, "load") for e in t["ais"]], "PIS": [view(e) for e in t["pis"]], "CoF": [view(e, "load") for e in t["cof"]],
             "pending": [{"state": k, "area": v.get("area") or KIND.get(v.get("kind", "ais"), "AIS"),
                          "consent_id": v["consent_id"], "url": v["url"], "ptype": v.get("ptype", ""), "created": v.get("created"),
@@ -2379,10 +2567,116 @@ def set_consent_role(pid, consent_id, role):
     if role not in PIS_ROLES and role not in AIS_ROLES:
         raise ValueError("Unknown purpose")
     def put(s):
-        for e in _tok(s, pid)["pis" if role in PIS_ROLES else "ais"]:
+        b = _tok(s, pid)
+        area = "PIS" if role in PIS_ROLES else "AIS"
+        # Authorised consents and ones still waiting for approval can both change purpose.
+        for e in [*b[area.lower()], *(v for v in b["pending"].values() if (v.get("area") or KIND.get(v.get("kind", "ais"), "AIS")) == area)]:
             if e["consent_id"] == consent_id:
+                if e.get("payment_id"):
+                    raise ValueError("This consent's payment is already made. Delete the row to start again.")
+                if role == "func" and e.get("ptype", "domestic") != "domestic":
+                    raise ValueError("Functional tests need a domestic payment consent.")
                 e["role"] = role
     update_tokens(put)
+
+
+CC_KEYS = {"AIS": "aisp", "PIS": "pisp", "CoF": "cof"}
+
+
+def fetch_cc_token(pid, area):
+    """A fresh client-credentials token for an area, from the tenant's token endpoint: (token, expires_in seconds)."""
+    if area not in SCOPE:
+        raise ValueError("Unknown area.")
+    auth = AuthClient(get_run(pid))
+    token = auth.client_credentials(SCOPE[area])
+    return token, int(auth._cc[SCOPE[area]]["expires_at"] - time.time())
+
+
+def mark_paid(pid, consent_id, payment_id, access_token=""):
+    """Record that a PIS consent's payment was sent outside the tool. A pending consent becomes an authorised entry
+    (authorised manually); its access token is optional, as payment and consent reads use client credentials."""
+    payment_id, access_token = (payment_id or "").strip(), (access_token or "").strip()
+    if not payment_id:
+        raise ValueError("Enter the payment ID.")
+
+    def put(s):
+        b = _tok(s, pid)
+        for e in b["pis"]:
+            if e["consent_id"] == consent_id:
+                if e.get("payment_id"):
+                    raise ValueError("This consent's payment is already recorded. Delete the row to start again.")
+                if e.get("used"):
+                    raise ValueError("This consent was already used for a payment.")
+                e["payment_id"], e["role"] = payment_id, "manual"
+                if access_token:
+                    e["access_token"] = access_token
+                return
+        for state, v in list(b["pending"].items()):
+            if v["consent_id"] == consent_id and (v.get("area") or KIND.get(v.get("kind", "ais"), "AIS")) == "PIS":
+                b["pending"].pop(state)
+                b["pis"].append({"consent_id": consent_id, "access_token": access_token, "payment_id": payment_id,
+                                 "ptype": v.get("ptype", "domestic"), "role": "manual",
+                                 **{k: v[k] for k in ("initiation", "risk") if v.get(k) is not None},
+                                 "created": v.get("created") or time.time()})
+                return
+        raise ValueError("That consent isn't in this profile any more.")
+    update_tokens(put)
+
+
+def submit_payment_now(pid, consent_id):
+    """Submit an authorised payment consent's payment now, outside a test, and record the payment ID.
+    The consent then has the "payment already made" purpose: tests read the payment and never submit it again."""
+    run = get_run(pid)
+    host = (run.get("rs_host") or "").rstrip("/")
+    if not host:
+        raise FlowError("The tenant profile has no resource server URL (Tenant profiles → URLs).")
+    entry = next((dict(e) for e in tenant_tokens(pid)["pis"] if e["consent_id"] == consent_id), None)
+    if not entry:
+        raise ValueError("That consent isn't authorised in this profile.")
+    if entry.get("payment_id"):
+        raise ValueError("This consent's payment is already recorded. Delete the row to start again.")
+    if entry.get("used"):
+        raise ValueError("This consent was already used for a payment.")
+    if not entry.get("access_token"):
+        raise ValueError("This consent has no access token, so the tool can't submit its payment.")
+    ptype = entry.get("ptype", "domestic")
+    spec = PAYMENT_TYPES[ptype]
+    auth = AuthClient(run)
+    if entry.get("expires_at", 1e18) - 10 < time.time():
+        if not entry.get("refresh_token"):
+            raise FlowError("The consent's access token has expired and can't be renewed. Authorise a new consent.")
+        tok = auth.refresh(entry["refresh_token"])
+        entry.update(access_token=tok["access_token"], expires_at=tok["expires_at"],
+                     refresh_token=tok.get("refresh_token") or entry["refresh_token"])
+    base = f"{host}{api_path(run, 'PIS')}"
+    if entry.get("initiation"):     # created by this tool: payment details were kept with the consent
+        initiation, risk = entry["initiation"], entry.get("risk", {})
+    else:                           # read the payment details back from the financial institution
+        cc = auth.client_credentials(SCOPE["PIS"])
+        r = requests.get(f"{base}/{spec['consent']}/{consent_id}", headers=api_headers(run, cc, {}),
+                         cert=auth.cert, verify=auth.verify, timeout=30)
+        if r.status_code != 200 or "Initiation" not in r.json().get("Data", {}):
+            raise FlowError(f"Reading the consent failed ({r.status_code}): {r.text[:300]}")
+        initiation, risk = r.json()["Data"]["Initiation"], r.json().get("Risk", {})
+    data = body_bytes({"Data": {"ConsentId": consent_id, "Initiation": initiation}, "Risk": risk})
+    extra = {"Content-Type": "application/json", "x-idempotency-key": uuid.uuid4().hex}
+    if (sig := jws_signature(run, data)):
+        extra["x-jws-signature"] = sig
+    r = requests.post(f"{base}/{spec['payment']}", data=data, headers=api_headers(run, entry["access_token"], extra),
+                      cert=auth.cert, verify=auth.verify, timeout=30)
+    if r.status_code != 201:
+        raise FlowError(f"Submitting the payment failed ({r.status_code}): {r.text[:300]}")
+    payment_id = r.json().get("Data", {}).get(spec["id"])
+    if not payment_id:
+        raise FlowError(f"The payment was accepted but the response has no {spec['id']}.")
+
+    def put(s):
+        for e in _tok(s, pid)["pis"]:
+            if e["consent_id"] == consent_id:
+                e.update(payment_id=payment_id, role="manual", access_token=entry["access_token"],
+                         expires_at=entry.get("expires_at"), refresh_token=entry.get("refresh_token", ""))
+    update_tokens(put)
+    return payment_id
 
 
 def remove_tokens(pid, area, consent_id=None):
@@ -2444,6 +2738,15 @@ def summarize_run(d):
                      peak_users=int(max(float(r.get("User Count") or 0) for r in hist)),
                      peak_rps=round(max(float(r.get("Requests/s") or 0) for r in hist), 1))
     except FileNotFoundError:
+        pass
+    try:
+        with open(os.path.join(d, "run_fapi.json")) as fh:
+            fa = json.load(fh)
+        s["fapi"] = {**(fa.get("counts") or {}), "total": len(fa.get("results") or [])}
+        if fa.get("started") and not s.get("started"):
+            s.update(started=fa["started"], ended=fa.get("ended") or fa["started"],
+                     duration_s=int((fa.get("ended") or fa["started"]) - fa["started"]))
+    except (OSError, ValueError):
         pass
     try:
         with open(os.path.join(d, "run_functional.json")) as fh:
@@ -2631,9 +2934,12 @@ def run_dashboard(run_id, *, include_history=True):
     functional = load("run_functional.json", None)
     if functional:
         functional["running"] = False
+    fapi = load("run_fapi.json", None)
+    if fapi:
+        fapi["running"] = False
     if not suites:
         suites = (["performance"] if stats and not schema else []) + (
-            ["schema"] if schema else []) + (["functional"] if functional else [])
+            ["schema"] if schema else []) + (["functional"] if functional else []) + (["fapi"] if fapi else [])
         suites = suites or ["performance"]
     traffic = dashboard_traffic(eps, errors, tl.get("secs") or [], tl.get("errors") or {}, include_history=include_history)
     benchmarks = dashboard_benchmarks(suites, ctx)
@@ -2643,7 +2949,7 @@ def run_dashboard(run_id, *, include_history=True):
         first = next(i for i, row in enumerate(hist) if row[1] == peak)
         window = [row[2] for row in hist[first + 3:] if row[1] == peak] or [row[2] for row in hist[first:]]
         sustained = sum(window) / len(window)
-    return {"ok": True, "state": "finished", "run_id": run_id, "record": rec, "functional": functional,
+    return {"ok": True, "state": "finished", "run_id": run_id, "record": rec, "functional": functional, "fapi": fapi,
             "started": s.get("started"), "ended": s.get("ended"), "duration_s": s.get("duration_s"),
             "profile": {"id": rec.get("profile_id"), "name": rec.get("profile_name") or ctx.get("profile"),
                         "tenant": rec.get("tenant_name") or ctx.get("tenant"), "mode": ctx.get("mode") or "E2E",
@@ -2683,6 +2989,11 @@ def saved_run_kpis(run_id, revision):
         counts = functional.get("counts") or {}
         conformance["functional"] = {"total": functional.get("total", 0), "passed": counts.get("passed", 0),
                                      "failed": counts.get("failed", 0) + counts.get("error", 0)}
+    fapi = dash.get("fapi")
+    if fapi:
+        counts = fapi.get("counts") or {}
+        conformance["fapi"] = {"total": fapi.get("total", 0), "passed": counts.get("passed", 0),
+                               "failed": counts.get("failed", 0) + counts.get("error", 0)}
     return {"rps": round(rps, 2) if requests and rps is not None else None,
             "rps_below_target": rps is not None and bool(bench.get("rps")) and rps < bench["rps"] * THROUGHPUT_TOLERANCE,
             "error_rate": error_rate, "error_rate_above_target": error_rate is not None and

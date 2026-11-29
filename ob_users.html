@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Users – Ozone Attestation</title>
+<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
+<link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="stylesheet" href="/ob-ui/ui.css">
+<script src="/ob-ui/ui.js"></script>
+<script src="/ob-ui/guide.js"></script>
+<style>
+:root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn)}
+@media (prefers-color-scheme:dark){:root{--ok-bg:#12301f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
+a{color:var(--accent-text)}
+header.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;box-shadow:inset 0 -3px 0 var(--accent)}
+.bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0;color:#fff;text-decoration:none}
+.brand img{height:28px;display:block} .brand .name{font-weight:700;font-size:17px}
+button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--ink);
+height:36px;padding:0 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;
+align-items:center;gap:6px;box-sizing:border-box}
+button:hover,.btn:hover{border-color:var(--muted);background:var(--chip)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.primary:hover{filter:brightness(1.06);background:var(--accent)}
+header button,header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
+header button:hover,header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
+.banner{background:var(--note-bg);color:var(--note);border-radius:8px;padding:10px 14px;margin:0 0 16px}
+h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:70ch}
+section.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px}
+@media (prefers-color-scheme:dark){section.card{border-top-color:var(--accent)}}
+section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:14px 18px;padding:16px}
+.field{display:grid;gap:4px} .field>span{font-weight:600;font-size:13px}
+.field small{color:var(--muted);font-size:12px}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=datetime-local],select{width:100%;font:inherit;color:var(--ink);
+background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
+.chip{background:var(--chip);border-radius:20px;padding:2px 10px;font-size:12px;color:var(--muted);white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--note-bg);color:var(--note)}
+.chip.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.chip.admin{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent-text)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:10px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+tr:last-child td{border-bottom:0}
+td .sub{display:block;color:var(--muted);font-size:12.5px}
+td.actions{text-align:right;white-space:nowrap}
+.foot{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:0 16px 16px}
+.foot .test{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.foot .test input{width:min(260px,60vw)}
+#toast{position:fixed;right:20px;bottom:20px;max-width:460px;display:flex;flex-direction:column;gap:8px;z-index:30}
+.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;
+box-shadow:0 4px 16px rgba(0,0,0,.12);white-space:pre-line}
+.msg.bad{border-left-color:var(--bad)}
+dialog.user-dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(560px,94vw);padding:0}
+dialog.user-dialog::backdrop{background:#101b36a0}
+dialog.user-dialog h2{font-size:18px;margin:0;padding:18px 18px 0}
+dialog.user-dialog .grid{padding:14px 18px}
+dialog.user-dialog .row.end{justify-content:flex-end;padding:0 18px 18px}
+.check{display:flex;gap:8px;align-items:flex-start;font-weight:500}
+.check input{accent-color:var(--accent);width:16px;height:16px;margin:2px 0 0}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header class="top"></header>
+<main id="main"></main>
+<footer class="credit"></footer>
+<div id="toast"></div>
+<script>
+const el = UI.h, $ = s => document.querySelector(s);
+function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : ""), role: bad ? "alert" : "status"}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
+  if (!j.ok) throw new Error(j.error || "Request failed"); return j;
+}
+const send = (method, path, body) => api(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+let S = null;   // {users, email, roles, tls_modes, me}
+
+const STATUS = {active: ["ok", "Active"], disabled: ["bad", "Disabled"], not_yet: ["warn", "Not started"], expired: ["warn", "Expired"]};
+const fmt = t => t ? new Date(t * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : "";
+const toLocalInput = t => { if (!t) return ""; const d = new Date(t * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const fromLocalInput = v => v ? Math.round(new Date(v).getTime() / 1000) : null;
+function access(u) {
+  if (!u.valid_from && !u.valid_until) return "No end date";
+  if (u.valid_from && u.valid_until) return fmt(u.valid_from) + " – " + fmt(u.valid_until);
+  return u.valid_until ? "Until " + fmt(u.valid_until) : "From " + fmt(u.valid_from);
+}
+
+function render() {
+  const m = $("#main");
+  const emailOn = !!(S.email.smtp_host && S.email.smtp_from);
+  m.replaceChildren(
+    UI.pageHead({title: "Users", sub: "Who can use Ozone Attestation. Admins manage users and email; users can do everything else. " +
+      "Everyone signs in with a one-time code sent to their email.",
+      actions: [el("button", {class: "primary", onclick: () => editUser(null)}, "Add user")]}),
+    !emailOn ? el("p", {class: "banner"}, "Set up email below first: users sign in with a code sent by email.") : "",
+    S.me.builtin ? el("p", {class: "banner"}, "You’re signed in as the installation administrator (OB_WEB_USER). " +
+      "Add yourself as an admin user to sign in with an email code instead.") : "",
+    el("section", {class: "card"}, el("h2", {}, "People", el("small", {}, `${S.users.length} user${S.users.length === 1 ? "" : "s"}`)),
+      S.users.length ? el("div", {class: "scroll"}, el("table", {"aria-label": "Users"},
+        el("thead", {}, el("tr", {}, ["User", "Role", "Access", "Status", "Last sign-in", ""].map(t => el("th", {scope: "col"}, t)))),
+        el("tbody", {}, S.users.map(userRow)))) : el("p", {class: "empty"}, "No users yet. Add the first one.")),
+    emailCard());
+}
+
+function userRow(u) {
+  const [cls, label] = STATUS[u.status] || ["", u.status];
+  const self = u.id === S.me.id;
+  return el("tr", {},
+    el("td", {}, el("b", {}, u.email), u.name ? el("span", {class: "sub"}, u.name) : "", self ? el("span", {class: "sub"}, "You") : ""),
+    el("td", {}, el("span", {class: "chip" + (u.role === "admin" ? " admin" : "")}, u.role === "admin" ? "Admin" : "User")),
+    el("td", {}, access(u)),
+    el("td", {}, el("span", {class: "chip " + cls}, label)),
+    el("td", {}, u.last_login ? fmt(u.last_login) : el("span", {style: "color:var(--muted)"}, "Never")),
+    el("td", {class: "actions"}, el("div", {class: "row", style: "justify-content:flex-end"},
+      el("button", {onclick: () => editUser(u)}, "Edit"),
+      UI.menu([
+        {label: "Send invitation email", onclick: () => inviteUser(u)},
+        self ? null : {label: u.disabled ? "Enable" : "Disable", onclick: () => setDisabled(u, !u.disabled)},
+        self ? null : {label: "Delete…", danger: true, onclick: () => deleteUser(u)},
+      ], {name: "More actions for " + u.email, cls: "floating-menu"}))));
+}
+
+function editUser(u) {
+  const isNew = !u;
+  const f = {
+    email: el("input", {type: "email", required: true, value: u?.email || "", disabled: !isNew, autocomplete: "off"}),
+    name: el("input", {type: "text", value: u?.name || "", autocomplete: "off"}),
+    role: el("select", {}, S.roles.map(r => el("option", {value: r, selected: (u?.role || "user") === r}, r === "admin" ? "Admin" : "User"))),
+    limited: el("input", {type: "checkbox", checked: !!(u?.valid_from || u?.valid_until)}),
+    from: el("input", {type: "datetime-local", value: toLocalInput(u?.valid_from)}),
+    until: el("input", {type: "datetime-local", value: toLocalInput(u?.valid_until)}),
+    invite: el("input", {type: "checkbox", checked: !!(S.email.smtp_host && S.email.smtp_from)}),
+  };
+  const period = el("div", {class: "grid", style: "padding-top:0"},
+    el("label", {class: "field"}, el("span", {}, "From"), f.from, el("small", {}, "Empty: straight away")),
+    el("label", {class: "field"}, el("span", {}, "Until"), f.until, el("small", {}, "Access ends at this time")));
+  const sync = () => { period.hidden = !f.limited.checked; };
+  f.limited.addEventListener("change", sync); sync();
+  const presets = el("div", {class: "row", style: "padding:0 18px"}, el("span", {style: "color:var(--muted);font-size:12.5px"}, "Quick:"),
+    [["1 day", 1], ["1 week", 7], ["30 days", 30], ["90 days", 90]].map(([label, days]) => el("button", {type: "button",
+      style: "height:28px;padding:0 10px;font-size:12.5px", onclick: () => {
+        f.limited.checked = true; sync(); f.from.value = ""; f.until.value = toLocalInput(Date.now() / 1000 + days * 86400);
+      }}, label)));
+  const dialog = el("dialog", {class: "user-dialog", "aria-labelledby": "userDialogTitle"},
+    el("form", {method: "dialog", onsubmit: async e => {
+      if (e.submitter?.value !== "save") return;
+      e.preventDefault();
+      const body = {name: f.name.value, role: f.role.value,
+        valid_from: f.limited.checked ? fromLocalInput(f.from.value) : null,
+        valid_until: f.limited.checked ? fromLocalInput(f.until.value) : null};
+      if (f.limited.checked && !body.valid_until) return toast("Set when access ends, or untick “Limit access to a period”.", true);
+      try {
+        const j = isNew ? await send("POST", "/ob-users/api/users", {...body, email: f.email.value, invite: f.invite.checked})
+          : await send("PUT", "/ob-users/api/users/" + u.id, body);
+        S = j; dialog.close(); render();
+        toast((isNew ? "User added." : "Changes saved.") + (j.note ? "\n" + j.note : ""), /wasn’t sent|wasn't sent/.test(j.note || ""));
+      } catch (err) { toast(err.message, true); }
+    }},
+      el("h2", {id: "userDialogTitle"}, isNew ? "Add user" : "Edit " + u.email),
+      el("div", {class: "grid"},
+        el("label", {class: "field"}, el("span", {}, "Email"), f.email),
+        el("label", {class: "field"}, el("span", {}, "Name"), f.name, el("small", {}, "Optional")),
+        el("label", {class: "field"}, el("span", {}, "Role"), f.role,
+          el("small", {}, "Admins also manage users and email. Users can’t see this page."))),
+      el("label", {class: "check", style: "padding:0 18px 8px"}, f.limited, el("span", {}, "Limit access to a period")),
+      presets, period,
+      isNew ? el("label", {class: "check", style: "padding:0 18px 14px"}, f.invite, el("span", {}, "Email an invitation with the sign-in link")) : "",
+      el("div", {class: "row end"},
+        el("button", {type: "submit", value: "cancel"}, "Cancel"),
+        el("button", {type: "submit", value: "save", class: "primary"}, isNew ? "Add user" : "Save changes"))));
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  (isNew ? f.email : f.name).focus();
+}
+
+async function inviteUser(u) {
+  try { const j = await send("POST", `/ob-users/api/users/${u.id}/invite`); toast(j.note); } catch (e) { toast(e.message, true); }
+}
+async function setDisabled(u, disabled) {
+  if (disabled && !await UI.confirmDialog({title: `Disable ${u.email}?`, note: "They’re signed out straight away and can’t sign in until you enable them again.",
+    confirm: "Disable", cancel: "Keep access", danger: true})) return;
+  try { S = await send("PUT", "/ob-users/api/users/" + u.id, {disabled}); render(); toast(disabled ? "User disabled." : "User enabled."); }
+  catch (e) { toast(e.message, true); }
+}
+async function deleteUser(u) {
+  if (!await UI.confirmDialog({title: `Delete ${u.email}?`, note: "They’re signed out and removed. Their runs and the audit log stay.",
+    confirm: "Delete user", cancel: "Keep", danger: true})) return;
+  try { S = await send("DELETE", "/ob-users/api/users/" + u.id); render(); toast("User deleted."); } catch (e) { toast(e.message, true); }
+}
+
+function emailCard() {
+  const e = S.email;
+  const v = {
+    smtp_host: el("input", {type: "text", value: e.smtp_host, placeholder: "smtp.example.com"}),
+    smtp_port: el("input", {type: "number", min: 1, max: 65535, value: e.smtp_port}),
+    smtp_tls: el("select", {}, S.tls_modes.map(t => el("option", {value: t, selected: e.smtp_tls === t}, t))),
+    smtp_user: el("input", {type: "text", value: e.smtp_user, autocomplete: "off", placeholder: "Empty: no sign-in"}),
+    smtp_password: el("input", {type: "password", value: "", autocomplete: "new-password",
+      placeholder: e.smtp_password_set ? "Stored · leave empty to keep" : ""}),
+    smtp_from: el("input", {type: "text", value: e.smtp_from, placeholder: "Ozone Attestation <attestation@example.com>"}),
+  };
+  const field = (label, input, hint) => el("label", {class: "field"}, el("span", {}, label), input, hint ? el("small", {}, hint) : "");
+  const to = el("input", {type: "email", placeholder: "Send a test to…", value: S.me.email || "", "aria-label": "Test email address"});
+  return el("section", {class: "card"}, el("h2", {}, "Email", el("small", {}, "for sign-in codes and invitations")),
+    el("div", {class: "grid"},
+      field("SMTP server", v.smtp_host), field("Port", v.smtp_port), field("Security", v.smtp_tls),
+      field("Username", v.smtp_user), field("Password", v.smtp_password), field("From", v.smtp_from, "Sender shown in the emails")),
+    el("div", {class: "foot"},
+      el("button", {class: "primary", onclick: async () => {
+        try { S = await send("PUT", "/ob-users/api/email", Object.fromEntries(Object.entries(v).map(([k, i]) => [k, i.value]))); render(); toast("Email settings saved."); }
+        catch (err) { toast(err.message, true); }
+      }}, "Save email settings"),
+      el("div", {class: "test"}, to, el("button", {onclick: async ev => {
+        ev.currentTarget.disabled = true;
+        try { toast((await send("POST", "/ob-users/api/email/test", {to: to.value})).note); } catch (err) { toast(err.message, true); }
+        finally { ev.target.closest("button").disabled = false; }
+      }}, "Send test email"))));
+}
+
+UI.header("users");
+api("/ob-users/api/users").then(j => { S = j; render(); }).catch(e => toast("Could not load users: " + e.message, true));
+</script>
+</body>
+</html>

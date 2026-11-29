@@ -272,7 +272,33 @@ const steps = () => META.steps.filter(s =>
   (!s.area || (areasOn().includes(s.area) && (e2eOn() || META.integration_areas.includes(s.area)))));
 const catalog = (area, scope) => META.endpoints[area].filter(e => !scope || (e.mode || "E2E") === scope);
 const ocArea = area => ocOn() && META.integration_areas.includes(area);
-const visible = f => !f.show || Object.entries(f.show).every(([k, v]) => Array.isArray(v) ? v.includes(val(k)) : val(k) === v);
+const visible = f => !f.show || Object.entries(f.show).every(([k, v]) => Array.isArray(v) ? v.includes(val(k))
+  : String(v).startsWith("has:") ? (k === "auth_methods" ? authMethods() : String(val(k)).split(",")).includes(v.slice(4)) : val(k) === v);
+// Consent authorisation: how test profiles get tokens. Mirrors ob_core.auth_methods.
+const AUTH_OPTIONS = [
+  ["tokens", "Paste tokens", "Paste access tokens you already have. No consent journey; the authorisation endpoint is optional."],
+  ["redirect", "Browser redirect", "Create consents and approve them on the financial institution’s page. Nothing else to set up."],
+  ["headless", "Ozone headless", "This tool authorises consents itself as a test PSU, through the FI-facing authorisation server and Consent Manager. Adds a section to Connections."]];
+const authMethods = () => {
+  const raw = W.values.auth_methods;
+  const on = raw == null || raw === "" ? ["tokens", "redirect", ...(val("auth_method") === "Headless" ? ["headless"] : [])]
+    : String(raw).split(",").filter(m => AUTH_OPTIONS.some(([k]) => k === m));
+  return on.length ? on : ["tokens"];
+};
+const consentFlowOn = () => authMethods().some(m => m !== "tokens");
+function chooseAuth(event) {
+  const control = event.currentTarget, on = new Set(authMethods());
+  if (control.checked) on.add(control.value); else on.delete(control.value);
+  if (!on.size) {
+    control.checked = true;
+    $("#authHint").textContent = "Keep at least one way of getting tokens selected.";
+    return;
+  }
+  W.values.auth_methods = AUTH_OPTIONS.map(([k]) => k).filter(k => on.has(k)).join(",");
+  markUnsaved();
+  renderWizard();
+  document.getElementById(control.id)?.focus();
+}
 
 async function openWizard(id, startStep) {
   if (id) {
@@ -527,7 +553,12 @@ function stepContent(step) {
         el("p", {class: "mode-hint", id: "modeHint", role: "status"}, "Select one or both."),
         el("div", {class: "scope"}, modeOptions.map(([scope, label, help]) => el("label", {},
           el("input", {type: "checkbox", name: "setup-scope", id: "scope-" + scope, value: scope, checked: enabledModes().includes(scope), onchange: chooseMode}),
-          el("div", {}, el("b", {}, label), el("span", {}, help))))))),
+          el("div", {}, el("b", {}, label), el("span", {}, help)))))),
+      e2eOn() ? el("fieldset", {class: "mode-options", "aria-describedby": "authHint"}, el("legend", {}, "Consent authorisation"),
+        el("p", {class: "mode-hint", id: "authHint", role: "status"}, "How test profiles get tokens. Select one or more; test profiles can use any of them."),
+        el("div", {class: "scope"}, AUTH_OPTIONS.map(([key, label, help]) => el("label", {},
+          el("input", {type: "checkbox", name: "auth-methods", id: "auth-" + key, value: key, checked: authMethods().includes(key), onchange: chooseAuth}),
+          el("div", {}, el("b", {}, label), el("span", {}, help)))))) : ""),
       e2eOn() ? el("section", {class: "card"}, el("h2", {}, "OpenID discovery", el("small", {}, "optional if you enter connection settings manually")),
       el("div", {class: "grid"}, fieldsOf("tenant", f => f.key === "well_known")
         .map(f => fieldNode({...f, hint: "Usually ends in /.well-known/openid-configuration. Fetch the document to fill the available endpoints."}))),
@@ -541,9 +572,19 @@ function stepContent(step) {
   if (step.id === "addresses") {
     return [el("section", {class: "card e2e-connection"}, sectionHeading("End-to-end connection", "e2eConnection"),
       connectionGroup("URLs and authorisation response", orderedFields("addresses",
-        ["rs_host", "issuer", "auth_endpoint", "token_endpoint", "redirect_uri", "response_type"])),
+        ["rs_host", "issuer", "auth_endpoint", "token_endpoint", ...(consentFlowOn() ? ["redirect_uri", "response_type"] : [])])
+        .map(f => f.key === "auth_endpoint" && !consentFlowOn() ? {...f, label: f.label + " (optional)",
+          hint: "Only used to approve consents. Tokens are pasted for this tenant, so it can stay empty."} : f)),
       connectionGroup("Client credentials", orderedFields("addresses", ["client_auth", "client_id", "client_secret"])),
-      areasOn().includes("PIS") ? connectionGroup("Payment signing", orderedFields("addresses", ["sign_payments"])) : "")];
+
+      areasOn().includes("PIS") ? connectionGroup("Payment signing", orderedFields("addresses", ["sign_payments"])) : ""),
+      authMethods().includes("headless") ? el("section", {class: "card"}, sectionHeading("Ozone headless", "ozoneHeadless"),
+        el("p", {class: "pad", style: "margin:0;color:var(--muted)"}, "This tool plays the financial institution’s side of "
+          + "the consent journey for a test PSU: it passes the authorisation request to the FI-facing authorisation server, "
+          + "marks the consent authorised in Consent Manager and confirms the interaction, then swaps the code for tokens."),
+        connectionGroup("URLs", orderedFields("addresses", ["hh_url", "cm_url"])),
+        connectionGroup("Test PSU", orderedFields("addresses", ["psu_user_id", "psu_account_ids"])),
+        connectionGroup("Authentication", orderedFields("addresses", ["hh_mtls", "hh_mtls_cert", "hh_mtls_key", "hh_headers"]))) : ""];
   }
   if (step.id === "certificates") {
     const transport = new Set(["mtls_cert", "mtls_key"]);
@@ -809,8 +850,16 @@ async function finish() {
 UI.header("tenants");
 (async () => {
   try { META = await api("/ob-tenants/api/meta");
-    const h = location.hash.slice(1);
+    const [h, anchor] = decodeURIComponent(location.hash.slice(1)).split(":");
     if (h === "new") openWizard(null);
+    else if (h && anchor === "auth") openWizard(h, "basics").then(() => {
+      const a = document.getElementById("authHint")?.closest("fieldset");
+      if (a) { a.scrollIntoView({block: "start"}); document.getElementById("auth-tokens")?.focus({preventScroll: true}); }
+    }).catch(showList);
+    else if (h && anchor === "ozoneHeadless") openWizard(h, groupOf("addresses")).then(() => {
+      const a = document.getElementById(anchor);
+      if (a) { a.scrollIntoView({block: "start"}); a.focus({preventScroll: true}); }
+    }).catch(showList);
     else if (h) openWizard(h, QS.get("step") === "basics" ? "basics" : undefined).catch(showList);
     else showList();
   } catch (e) { toast("Could not load: " + e.message, true); }

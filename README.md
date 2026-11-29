@@ -38,6 +38,7 @@ Functional Conformance Suite or the OpenID Foundation's FAPI conformance tests.
 - [Test profiles](#test-profiles)
 - [Running a test](#running-a-test)
 - [Reports and the Passed/Failed verdict](#reports-and-the-passedfailed-verdict)
+- [Console runs, smoke tests and agents](#console-runs-smoke-tests-and-agents)
 - [Deployment](#deployment)
 - [Configuration reference](#configuration-reference)
 - [Project structure](#project-structure)
@@ -409,6 +410,41 @@ python report.py results/2026-11-13_101500/run --avg-ms 750 --max-5xx-pct 0.5
 ```
 
 ---
+
+## Console runs, smoke tests and agents
+
+**Console.** `attest.py` runs test profiles without the browser, using the same data folder (in Docker: `/data`).
+Runs appear in Recent runs like any other, labelled with where they came from.
+
+```bash
+python attest.py list                                    # test profiles and whether they're ready
+python attest.py run   --profile "Load test"             # as configured; exit 0 passed, 1 failed, 2 error
+python attest.py smoke --profile "Load test" --duration 30s --users 2 --junit smoke.xml   # a short check, e.g. in CI
+```
+
+**Smoke test after a redeployment.** Set `OB_SMOKE_PROFILE` on the container: once the app is up it runs a short test
+of that profile (`OB_SMOKE_DURATION`, default 30s; `OB_SMOKE_USERS`, default 2) and keeps the result in Recent runs
+and `/data/last-smoke.json`. `OB_MODE=smoke` runs only the smoke test and exits with its result (for pipelines).
+
+**Agents.** One app can be the central place for setups and results, with agents running the tests elsewhere: on
+another server, network or closer to the financial institution. On the **Agents** page, an admin adds an agent and
+gets its token (shown once) and start command. The agent is the same image in agent mode:
+
+```bash
+docker run -d --restart unless-stopped -e OB_MODE=agent \
+  -e OB_AGENT_SERVER=https://attestation.example.com -e OB_AGENT_TOKEN=oba_… -e OB_AGENT_NAME=bank-dmz-01 \
+  -e OB_SMOKE_PROFILE="Load test" -v attestation-agent:/data <image>
+# or: python attest.py agent --server https://attestation.example.com --token oba_… --name bank-dmz-01
+```
+
+The agent only connects out. It polls the central app, runs the test profiles sent to it (full run or smoke test)
+in a throwaway folder, sends the results back, and deletes the folder, which held the profile's secrets. With
+`OB_SMOKE_PROFILE` (or a start-up profile set on its card) it asks for a smoke test each time it starts. Consents the
+run used up or tokens it renewed are merged back into the central app. Use the central app's HTTPS address: jobs
+carry the tenant's certificates and secrets. Calls made by an agent's run are in its own request log, not the central one.
+
+So there are two ways to install: **all-in-one** (the web app runs tests itself, the default) or **central + agents**
+(the web app for setups and results, agents for the runs). Both can be combined.
 
 ## Deployment
 

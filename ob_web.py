@@ -3,12 +3,18 @@ import csv
 import io
 import json
 import os
+import time
 
-from flask import Response, jsonify, request
+from flask import Response, g, jsonify, request
 
 import attest_e2e
 import attest_schema
+import attest_catalogue
+import ob_agents
+import ob_compare
 import ob_core as core
+import ob_logs
+import ob_users
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -58,7 +64,7 @@ def conformance_csv(directory):
             ("standard", "version", "scope", "total", "done", "counts"), [functional])
 
 
-def register(app, environment):
+def register(app, environment, run_state=None):
     def page(name):
         with open(os.path.join(HERE, name), encoding="utf-8") as fh:
             return Response(fh.read(), mimetype="text/html")
@@ -124,6 +130,399 @@ def register(app, environment):
                   integration_areas=core.INTEGRATION_AREAS,
                   open_to_network=web_host in ("", "*", "0.0.0.0", "::"),
                   callback=request.host_url.rstrip("/") + "/ob-callback")
+
+    # ------------------------------------------------------------------- audit ----
+    import re as _re
+    from flask import has_request_context
+
+    ob_logs.user_context = lambda: (getattr(g, "user", None) or {}) if has_request_context() else {}
+    T, P_ = "Tenant profile", "Test profile"
+    # (method, path pattern, action, target type); action None = not audited (read-only helpers)
+    AUDIT = [
+        ("POST", r"/ob-tenants/api/tenants", "Tenant created", T),
+        ("PUT", r"/ob-tenants/api/tenants/(?P<id>[^/]+)", "Tenant updated", T),
+        ("DELETE", r"/ob-tenants/api/tenants/(?P<id>[^/]+)", "Tenant deleted", T),
+        ("POST", r"/ob-tenants/api/discover", "Discovery fetched", T),
+        ("POST", r"/ob-tenants/api/tenants/(?P<id>[^/]+)/upload/(?P<key>[^/]+)", "File uploaded", T),
+        ("POST", r"/ob-tenants/api/tenants/(?P<id>[^/]+)/oc-generate/(?P<key>[^/]+)", "Credentials generated", T),
+        ("POST", r"/ob-tenants/api/tenants/(?P<id>[^/]+)/test", "Connection tested", T),
+        ("POST", r"/ob-tenants/api/import", "Tenant imported", T),
+        ("GET", r"/ob-tenants/api/tenants/(?P<id>[^/]+)/export", "Tenant exported", T),
+        ("POST", r"/ob-(?:tenants|profiles|settings)/api/complete", "Consent authorised (browser redirect)", "Consent"),
+        ("POST", r"/ob-profiles/api/profiles", "Test profile created", P_),
+        ("PUT", r"/ob-profiles/api/profiles/(?P<id>[^/]+)", "Test profile updated", P_),
+        ("DELETE", r"/ob-profiles/api/profiles/(?P<id>[^/]+)", "Test profile deleted", P_),
+        ("POST", r"/ob-profiles/api/import", "Test profile imported", P_),
+        ("GET", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/export", "Test profile exported", P_),
+        ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/consents", "Consents created", P_),
+        ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/headless", "Consent authorised (Ozone headless)", P_),
+        ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/cc-token", "Client-credentials token fetched", P_),
+        ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/tokens", "tokens", P_),
+        ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/consent-json", None, P_),
+        ("POST", r"/ob-users/api/users", "User added", "User"),
+        ("PUT", r"/ob-users/api/users/(?P<id>[^/]+)", "User updated", "User"),
+        ("DELETE", r"/ob-users/api/users/(?P<id>[^/]+)", "User deleted", "User"),
+        ("POST", r"/ob-users/api/users/(?P<id>[^/]+)/invite", "Invitation sent", "User"),
+        ("PUT", r"/ob-users/api/email", "Email settings changed", "Settings"),
+        ("POST", r"/ob-users/api/email/test", "Test email sent", "Settings"),
+        ("PUT", r"/ob-logs/api/settings", "Log settings changed", "Settings"),
+        ("DELETE", r"/ob-runs/(?P<id>[^/]+)", "Run deleted", "Run"),
+        ("POST", r"/swarm", "Run started", "Run"),
+        ("POST", r"/ob-agents/api/agents", "Agent added", "Agent"),
+        ("PUT", r"/ob-agents/api/agents/(?P<id>[^/]+)", "Agent updated", "Agent"),
+        ("DELETE", r"/ob-agents/api/agents/(?P<id>[^/]+)", "Agent deleted", "Agent"),
+        ("POST", r"/ob-agents/api/jobs", "Run sent to an agent", "Agent"),
+        ("POST", r"/ob-agents/api/jobs/(?P<id>[^/]+)/cancel", "Agent run cancelled", "Agent"),
+        ("POST", r"/stop", "Run stopped", "Run"),
+    ]
+    AUDIT = [(m, _re.compile("^" + p + "$"), a, t) for m, p, a, t in AUDIT]
+
+    def _rule():
+        for m, rx, action, target in AUDIT:
+            if request.method == m and (hit := rx.match(request.path)):
+                return action, target, hit.groupdict()
+        return None
+
+    def _snapshot(target, tid):
+        try:
+            if target == T:
+                return core.get_tenant(tid)
+            if target == P_:
+                return core.get_profile(tid)
+            if target == "User":
+                return ob_users.public(ob_users.get_user(tid))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _diff(before, after, target):
+        secret = (core.SECRET_KEYS | set(core.FILE_KEYS)) if target == T else core.PROFILE_SECRETS if target == P_ else set()
+        out = {}
+        for k in sorted(set(before or {}) | set(after or {})):
+            a, b = (before or {}).get(k), (after or {}).get(k)
+            if a == b or k in ("discovery", "updated", "created", "manual_tokens", "weights") and target != "User":
+                continue
+            if k in secret or "secret" in k or "password" in k or "token" in k:
+                out[k] = "changed"
+            else:
+                short = lambda v: (json.dumps(v, default=str) if not isinstance(v, str) else v)[:200]
+                out[k] = {"from": short(a), "to": short(b)}
+        if target in (T, P_) and before and after:
+            for k in ("manual_tokens", "weights"):
+                if before.get(k) != after.get(k):
+                    out[k] = "changed"
+        return out
+
+    @app.before_request
+    def audit_before():
+        r = _rule()
+        if r and r[0] and request.method in ("PUT", "DELETE") and r[2].get("id"):
+            g.audit_before = _snapshot(r[1], r[2]["id"])
+
+    @app.after_request
+    def audit_after(response):
+        try:
+            r = _rule()
+            if not r or not r[0] or not getattr(g, "user", None):
+                return response
+            action, target, groups = r
+            if request.method == "GET" and response.status_code == 200:
+                if "export" in request.path and request.args.get("secrets") == "1":
+                    action += " with secrets"
+            elif request.method == "GET":
+                return response
+            body = request.get_json(silent=True) or {}
+            reply = response.get_json(silent=True) if response.mimetype == "application/json" else None
+            tid = groups.get("id") or (reply or {}).get("id") or ""
+            details, name = {}, ""
+            if action == "tokens":
+                action = ("Payment submitted now" if body.get("submit_now") else "Payment ID recorded" if body.get("payment_id")
+                          else "Consent purpose changed" if body.get("role") else "Token removed")
+                details = {k: body.get(k) for k in ("area", "consent_id", "role", "payment_id") if body.get(k)}
+            elif action == "Consents created":
+                details = {k: body.get(k) for k in ("area", "count", "ptype", "role") if body.get(k)}
+                details["consent_ids"] = [c.get("consent_id") for c in (reply or {}).get("created", [])]
+            elif action.startswith("Consent authorised"):
+                res = (reply or {}).get("result") or {}
+                details = {k: res.get(k) for k in ("area", "consent_id") if res.get(k)}
+                tid = tid or res.get("profile", "")
+            elif action in ("File uploaded", "Credentials generated"):
+                details = {"what": groups.get("key")}
+            elif action == "Run started":
+                rs = run_state or {}
+                details = {k: request.form.get(k) for k in ("user_count", "spawn_rate", "run_time", "ob_profile", "ob_user_tps")
+                           if request.form.get(k)}
+                fresh = rs.get("dir") and rs.get("started") and time.time() - rs["started"] < 5
+                tid = os.path.basename(rs["dir"]) if fresh else ""   # otherwise the run fills it in when it starts
+                if run_state is not None and response.status_code < 400:
+                    run_state["started_by"] = g.user.get("email") or g.user.get("name") or ""
+                name = details.get("ob_profile", "")
+            elif action == "Run stopped":
+                rs = run_state or {}
+                tid = os.path.basename(rs.get("dir") or "") if rs.get("dir") else ""
+            elif action in ("Discovery fetched",):
+                details = {"url": body.get("url") or body.get("well_known")}
+            elif action in ("User added",):
+                details = {k: body.get(k) for k in ("email", "role", "valid_from", "valid_until", "invite") if body.get(k) is not None}
+                tid = ((reply or {}).get("user") or {}).get("id", "")
+                name = body.get("email", "")
+            elif action == "Log settings changed" or action == "Email settings changed":
+                details = {k: ("changed" if "password" in k else v) for k, v in body.items()}
+            if request.method in ("PUT", "DELETE") and target in (T, P_, "User"):
+                before = getattr(g, "audit_before", None)
+                after = None if request.method == "DELETE" else _snapshot(target, tid)
+                if request.method == "PUT":
+                    details = {**details, "changes": _diff(before, after, target)}
+                name = name or ((after or before or {}).get("name") or (after or before or {}).get("email") or "")
+            elif target in (T, P_) and tid and not name:
+                snap = _snapshot(target, tid)
+                name = (snap or {}).get("name", "")
+            if not name and target in (T, P_) and isinstance(body.get("values"), dict):
+                name = body["values"].get("name", "")
+            failed = response.status_code >= 400 or (reply is not None and reply.get("ok") is False)
+            if failed:
+                details["error"] = (reply or {}).get("error") or response.status
+            ob_logs.audit(action, user=g.user, target_type=target, target_id=tid, target_name=name,
+                          outcome="failed" if failed else "ok", details=details,
+                          ip=request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip(),
+                          user_agent=request.headers.get("User-Agent", ""), method=request.method, path=request.path,
+                          status=response.status_code)
+        except Exception:  # noqa: BLE001  never break a page because of the audit log
+            pass
+        return response
+
+    # ------------------------------------------------------------------ agents ----
+    ob_agents.init()
+
+    def agents_payload():
+        agents, jobs = ob_agents.list_agents()
+        profiles = [{"id": p["id"], "name": p["name"], "tenant": p.get("tenant_name"), "ready": p.get("ready")}
+                    for p in core.list_profiles()]
+        return {"agents": agents, "jobs": jobs, "profiles": profiles, "admin": is_admin(),
+                "server": request.host_url.rstrip("/"), "online_s": ob_agents.ONLINE_S}
+
+    def who_name():
+        u = getattr(g, "user", None) or {}
+        return u.get("email") or u.get("name") or ""
+
+    @app.route("/ob-agents")
+    def ob_agents_page():
+        return page("ob_agents.html")
+
+    @app.route("/ob-agents/api/agents", methods=["GET", "POST"])
+    def ob_agents_list():
+        if request.method == "POST":
+            if not is_admin():
+                return fail("Only admins can add agents.", 403)
+            body = request.get_json(force=True) or {}
+            try:
+                aid, token = ob_agents.create_agent(body.get("name"), who_name(), body.get("smoke_profile") or "")
+            except ValueError as e:
+                return fail(e)
+            return ok(id=aid, token=token, **agents_payload())
+        return ok(**agents_payload())
+
+    @app.route("/ob-agents/api/agents/<aid>", methods=["PUT", "DELETE"])
+    def ob_agents_one(aid):
+        if not is_admin():
+            return fail("Only admins can change agents.", 403)
+        try:
+            if request.method == "DELETE":
+                ob_agents.delete_agent(aid)
+                return ok(**agents_payload())
+            token = ob_agents.update_agent(aid, request.get_json(force=True) or {})
+        except ValueError as e:
+            return fail(e)
+        return ok(token=token, **agents_payload())
+
+    @app.route("/ob-agents/api/jobs", methods=["POST"])
+    def ob_agents_queue():
+        body = request.get_json(force=True) or {}
+        opts = {k: body[k] for k in ("duration", "users") if body.get(k)}
+        try:
+            jid = ob_agents.queue_job(body.get("agent_id", ""), body.get("profile_id", ""), who_name(),
+                                      "smoke" if body.get("kind") == "smoke" else "run", opts)
+        except (ValueError, KeyError) as e:
+            return fail(str(e).strip("'\""))
+        return ok(id=jid, **agents_payload())
+
+    @app.route("/ob-agents/api/jobs/<jid>/cancel", methods=["POST"])
+    def ob_agents_cancel(jid):
+        ob_agents.cancel_job(jid)
+        return ok(**agents_payload())
+
+    # Called by the agents themselves, with their token (no browser session).
+    def agent_auth():
+        h = request.headers.get("Authorization", "")
+        return ob_agents.agent_for_token(h[7:].strip() if h.lower().startswith("bearer ") else "")
+
+    def agent_audit(agent, action, **kw):
+        ob_logs.audit(action, user={"id": "agent:" + agent["id"], "email": "agent " + agent["name"], "role": "agent"},
+                      target_type="Agent", target_id=agent["id"], target_name=agent["name"],
+                      ip=request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip(),
+                      user_agent=request.headers.get("User-Agent", ""), method=request.method, path=request.path, **kw)
+
+    @app.route("/ob-agents/api/agent/poll", methods=["POST"])
+    def ob_agent_poll():
+        agent = agent_auth()
+        if not agent:
+            return fail("Unknown agent token.", 401)
+        job = ob_agents.poll(agent, request.get_json(force=True) or {})
+        if job:
+            agent_audit(agent, "Agent picked up a run", details={"job": job["id"], "profile": job["profile_name"], "kind": job["kind"]})
+        return ok(job=job)
+
+    @app.route("/ob-agents/api/agent/smoke", methods=["POST"])
+    def ob_agent_smoke():
+        agent = agent_auth()
+        if not agent:
+            return fail("Unknown agent token.", 401)
+        try:
+            jid = ob_agents.smoke_request(agent, (request.get_json(force=True) or {}).get("profile", ""))
+        except (ValueError, KeyError) as e:
+            return fail(str(e).strip("'\""))
+        agent_audit(agent, "Agent asked for a smoke test", details={"job": jid})
+        return ok(id=jid)
+
+    @app.route("/ob-agents/api/agent/jobs/<jid>/progress", methods=["POST"])
+    def ob_agent_progress(jid):
+        agent = agent_auth()
+        if not agent:
+            return fail("Unknown agent token.", 401)
+        body = request.get_json(force=True) or {}
+        try:
+            ob_agents.progress(agent, jid, body.get("state", "running"), body.get("message", ""))
+        except ValueError as e:
+            return fail(e)
+        if body.get("state") == "failed":
+            agent_audit(agent, "Agent run failed", outcome="failed", details={"job": jid, "error": body.get("message", "")[:300]})
+        return ok()
+
+    @app.route("/ob-agents/api/agent/jobs/<jid>/result", methods=["POST"])
+    def ob_agent_result(jid):
+        agent = agent_auth()
+        if not agent:
+            return fail("Unknown agent token.", 401)
+        f = request.files.get("result")
+        if f is None:
+            return fail("No result file.")
+        try:
+            rid = ob_agents.accept_result(agent, jid, f.stream, request.form.get("run_id", ""), request.form.get("verdict", ""),
+                                          request.form.get("tokens", "{}"))
+        except (ValueError, KeyError, OSError) as e:
+            ob_agents.progress(agent, jid, "failed", f"Results rejected: {e}")
+            return fail(f"Results rejected: {e}")
+        agent_audit(agent, "Agent sent results", details={"job": jid, "run": rid, "verdict": request.form.get("verdict", "")})
+        return ok(run_id=rid)
+
+    # ----------------------------------------------------------------- compare ----
+    @app.route("/ob-compare")
+    def ob_compare_page():
+        return page("ob_compare.html")
+
+    @app.route("/ob-compare/api/runs")
+    def ob_compare_runs():
+        return ok(runs=ob_compare.picker_runs())
+
+    def _tolerance():
+        try:
+            return max(0.0, min(float(request.args.get("tol", 5)), 50.0))
+        except ValueError:
+            return 5.0
+
+    @app.route("/ob-compare/api/compare")
+    def ob_compare_api():
+        run = (request.args.get("run") or "").strip()
+        if not run:
+            return fail("Choose the run to compare.")
+        try:
+            return ok(**ob_compare.compare(request.args.get("base", ""), run, _tolerance()))
+        except (KeyError, ValueError) as e:
+            return fail(str(e).strip("'\""), 404)
+
+    @app.route("/ob-compare/api/trend")
+    def ob_compare_trend():
+        pid = request.args.get("profile", "")
+        try:
+            n = max(2, min(int(request.args.get("n", 10)), 50))
+            w = max(1, min(int(request.args.get("window", 5)), 20))
+        except ValueError:
+            n, w = 10, 5
+        return ok(**ob_compare.trend(pid, request.args.get("run") or None, n, w, _tolerance()))
+
+    # -------------------------------------------------------------------- logs ----
+    def is_admin():
+        return (getattr(g, "user", None) or {}).get("role") == "admin"
+
+    def log_filters():
+        return {k: v for k, v in request.args.items() if v not in ("", None)}
+
+    @app.route("/ob-logs")
+    def ob_logs_page():
+        return page("ob_logs.html")
+
+    @app.route("/ob-logs/api/meta")
+    def ob_logs_meta():
+        f = ob_logs.facets()
+        if not is_admin():
+            f = {k: v for k, v in f.items() if not k.startswith("audit_")}
+        return ok(facets=f, stats=ob_logs.stats(), settings=ob_logs.settings(), admin=is_admin())
+
+    @app.route("/ob-logs/api/audit")
+    def ob_logs_audit():
+        if not is_admin():
+            return fail("Only admins can see the audit log.", 403)
+        rows = ob_logs.query_audit(log_filters(), limit=min(int(request.args.get("limit", 100)), 500),
+                                   before_id=request.args.get("before"))
+        return ok(rows=rows)
+
+    @app.route("/ob-logs/api/requests")
+    def ob_logs_requests():
+        rows = ob_logs.query_requests(log_filters(), limit=min(int(request.args.get("limit", 100)), 500),
+                                      before_id=request.args.get("before"))
+        return ok(rows=rows)
+
+    @app.route("/ob-logs/api/requests/<int:rid>")
+    def ob_logs_request(rid):
+        r = ob_logs.get_request(rid)
+        return ok(row=r) if r else fail("Not found.", 404)
+
+    @app.route("/ob-logs/api/export")
+    def ob_logs_export():
+        kind, fmt = request.args.get("kind", "requests"), request.args.get("format", "csv")
+        f = {k: v for k, v in log_filters().items() if k not in ("kind", "format")}
+        if kind == "audit":
+            if not is_admin():
+                return fail("Only admins can export the audit log.", 403)
+            rows = ob_logs.query_audit(f, limit=50000)
+        else:
+            rows = ob_logs.query_requests(f, limit=20000, full=fmt == "jsonl")
+        name = f"ozone-attestation-{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
+        ob_logs.audit(f"{'Audit' if kind == 'audit' else 'Request'} log exported", user=g.user, target_type="Log",
+                      details={"format": fmt, "rows": len(rows), "filters": f}, method="GET", path=request.path, status=200)
+        if fmt == "jsonl":
+            text = "\n".join(json.dumps(r, default=str, ensure_ascii=False) for r in rows) + "\n"
+            return Response(text, mimetype="application/x-ndjson",
+                            headers={"Content-Disposition": f'attachment; filename="{name}.jsonl"'})
+        buf = io.StringIO()
+        if rows:
+            w = csv.DictWriter(buf, fieldnames=list(rows[0].keys()))
+            w.writeheader()
+            for r in rows:
+                w.writerow({k: (json.dumps(v, default=str) if isinstance(v, (dict, list)) else
+                                time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(v)) if k == "ts" else v)
+                            for k, v in r.items()})
+        return Response(buf.getvalue(), mimetype="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
+
+    @app.route("/ob-logs/api/settings", methods=["PUT"])
+    def ob_logs_settings():
+        if not is_admin():
+            return fail("Only admins can change log settings.", 403)
+        try:
+            s = ob_logs.save_settings(request.get_json(force=True) or {})
+        except ValueError as e:
+            return fail(e)
+        return ok(settings=s)
 
     @app.route("/ob-tenants/api/tenants", methods=["GET", "POST"])
     def ob_tenant_list():
@@ -249,9 +648,98 @@ def register(app, environment):
                 "tenant": ({"id": p["tenant"], "name": t.get("name"), "rs_host": t.get("rs_host"), "version": t.get("version"),
                             "scopes": core.tenant_scopes(t), "oc_base_uri": t.get("oc_base_uri", ""),
                             "redirect_uri": t.get("redirect_uri", ""),
+                            "headless": core.headless(t), "auth_methods": core.auth_methods(t),
                             "areas": [a for a in core.AREAS if t.get("test_" + a.lower()) == "Yes"],
                             "supported": {a: [k for k in (t.get(a.lower() + "_endpoints") or "").split(",") if k]
                                           for a in core.AREAS}} if t else None)}
+
+    # ------------------------------------------------------------------- users (admin only) ----
+    def me():
+        return getattr(g, "user", None) or {}
+
+    def users_payload():
+        return {"users": ob_users.list_users(), "email": ob_users.smtp_settings(), "roles": list(ob_users.ROLES),
+                "tls_modes": list(ob_users.SMTP_TLS), "me": {k: me().get(k) for k in ("id", "email", "role", "builtin")}}
+
+    def sign_in_url():
+        return request.host_url.rstrip("/") + "/ob-login"
+
+    def invite(u):
+        until = ""
+        if u.get("valid_until"):
+            import datetime
+            until = " until " + datetime.datetime.fromtimestamp(u["valid_until"]).strftime("%d %b %Y %H:%M")
+        ob_users.send_mail(u["email"], "You have access to Ozone Attestation",
+                           f"Hello{(' ' + u['name']) if u.get('name') else ''},\n\nYou've been given "
+                           f"{'admin' if u['role'] == 'admin' else 'user'} access to Ozone Attestation{until}.\n\n"
+                           f"Sign in at {sign_in_url()} with this email address. We'll email you a one-time code "
+                           "each time you sign in.\n")
+
+    @app.route("/ob-users")
+    def ob_users_page():
+        return page("ob_users.html")
+
+    @app.route("/ob-users/api/users")
+    def ob_users_list():
+        return ok(**users_payload())
+
+    @app.route("/ob-users/api/users", methods=["POST"])
+    def ob_users_create():
+        body = request.get_json(force=True) or {}
+        try:
+            u = ob_users.create_user(body, by=me().get("email") or me().get("name") or "")
+        except ob_users.UserError as e:
+            return fail(e)
+        note = ""
+        if body.get("invite"):
+            try:
+                invite(u)
+                note = f"Invitation sent to {u['email']}."
+            except ob_users.UserError as e:
+                note = f"User added, but the invitation wasn't sent: {e}"
+        return ok(user=u, note=note, **users_payload())
+
+    @app.route("/ob-users/api/users/<uid>", methods=["PUT", "DELETE"])
+    def ob_users_one(uid):
+        try:
+            if request.method == "DELETE":
+                u = ob_users.delete_user(uid, me().get("id"))
+            else:
+                u = ob_users.update_user(uid, request.get_json(force=True) or {}, me().get("id"))
+        except ob_users.UserError as e:
+            return fail(e)
+        return ok(user=u, **users_payload())
+
+    @app.route("/ob-users/api/users/<uid>/invite", methods=["POST"])
+    def ob_users_invite(uid):
+        u = ob_users.get_user(uid)
+        if not u:
+            return fail("Unknown user.", 404)
+        try:
+            invite(u)
+        except ob_users.UserError as e:
+            return fail(e)
+        return ok(note=f"Invitation sent to {u['email']}.")
+
+    @app.route("/ob-users/api/email", methods=["PUT"])
+    def ob_users_email():
+        try:
+            ob_users.save_smtp(request.get_json(force=True) or {})
+        except ob_users.UserError as e:
+            return fail(e)
+        return ok(**users_payload())
+
+    @app.route("/ob-users/api/email/test", methods=["POST"])
+    def ob_users_email_test():
+        to = ((request.get_json(force=True) or {}).get("to") or me().get("email") or "").strip()
+        if not ob_users.EMAIL_RE.match(to):
+            return fail("Enter the address to send the test email to.")
+        try:
+            ob_users.send_mail(to, "Ozone Attestation test email",
+                               "Email from Ozone Attestation works. Sign-in codes will arrive like this.\n")
+        except ob_users.UserError as e:
+            return fail(e)
+        return ok(note=f"Test email sent to {to}.")
 
     @app.route("/ob-profiles")
     def ob_profiles_page():
@@ -298,18 +786,36 @@ def register(app, environment):
             return fail(e)
         return ok(created=created, tokens=core.token_overview(pid))
 
+    @app.route("/ob-profiles/api/profiles/<pid>/catalogue")
+    def ob_profile_catalogue(pid):
+        try:
+            return ok(**attest_catalogue.catalogue(core.get_run(pid), pid))
+        except KeyError as e:
+            return fail(str(e).strip("'\""), 404)
+
+    @app.route("/ob-profiles/api/profiles/<pid>/headless", methods=["POST"])
+    def ob_profile_headless(pid):
+        body = request.get_json(force=True) or {}
+        try:
+            result = core.headless_authorise(pid, body.get("state", ""))
+        except Exception as e:  # noqa: BLE001
+            return fail(e)
+        return ok(result=result, tokens=core.token_overview(pid))
+
     @app.route("/ob-profiles/api/profiles/<pid>/consent-json", methods=["POST"])
     def ob_profile_consent_json(pid):
         body = request.get_json(force=True) or {}
         area, payment_type = body.get("area"), body.get("payment_type", "domestic")
-        if area not in ("AIS", "PIS") or (area == "PIS" and payment_type not in core.PAYMENT_TYPES):
-            return fail("Choose an AIS or PIS consent type.")
+        if area not in ("AIS", "PIS", "CoF") or (area == "PIS" and payment_type not in core.PAYMENT_TYPES):
+            return fail("Choose an AIS, PIS or CoF consent type.")
         try:
             run = core.get_run(pid)
             run.update({k: v for k, v in body.get("values", {}).items() if core.PROFILE_FIELDS.get(k, {}).get("testdata")})
-            run.update(ais_use_json="No", pis_use_json="No")
+            run.update(ais_use_json="No", pis_use_json="No", cof_use_json="No")
             if area == "AIS":
                 path, defaults = "/account-access-consents", core.account_consent_body(run, template=True)
+            elif area == "CoF":
+                path, defaults = "/funds-confirmation-consents", core.cof_consent_body(run)
             else:
                 path = "/" + core.PAYMENT_TYPES[payment_type]["consent"]
                 defaults, _ = core.payment_consent_body_for(run, payment_type)
@@ -317,14 +823,30 @@ def register(app, environment):
         except (KeyError, ValueError, TypeError, core.FlowError) as e:
             return fail(e)
 
+    @app.route("/ob-profiles/api/profiles/<pid>/cc-token", methods=["POST"])
+    def ob_profile_cc_token(pid):
+        area = (request.get_json(force=True) or {}).get("area")
+        try:
+            token, expires_in = core.fetch_cc_token(pid, area)
+        except (KeyError, ValueError, core.FlowError) as e:
+            return fail(e)
+        return ok(access_token=token, expires_in=expires_in)
+
     @app.route("/ob-profiles/api/profiles/<pid>/tokens", methods=["GET", "POST"])
     def ob_profile_tokens(pid):
         if request.method == "POST":
             body = request.get_json(force=True) or {}
-            if body.get("role"):
-                core.set_consent_role(pid, body.get("consent_id"), body["role"])
-            else:
-                core.remove_tokens(pid, body.get("area"), body.get("consent_id"))
+            try:
+                if body.get("submit_now"):
+                    core.submit_payment_now(pid, body.get("consent_id"))
+                elif "payment_id" in body:
+                    core.mark_paid(pid, body.get("consent_id"), body["payment_id"], body.get("access_token", ""))
+                elif body.get("role"):
+                    core.set_consent_role(pid, body.get("consent_id"), body["role"])
+                else:
+                    core.remove_tokens(pid, body.get("area"), body.get("consent_id"))
+            except (ValueError, core.FlowError) as e:
+                return fail(e)
         return ok(tokens=core.token_overview(pid))
 
     @app.route("/ob-profiles/api/profiles/<pid>/export")

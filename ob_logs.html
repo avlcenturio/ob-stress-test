@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Logs – Ozone Attestation</title>
+<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
+<link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="stylesheet" href="/ob-ui/ui.css">
+<script src="/ob-ui/ui.js"></script>
+<script src="/ob-ui/guide.js"></script>
+<style>
+:root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn)}
+@media (prefers-color-scheme:dark){:root{--ok-bg:#12301f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
+a{color:var(--accent-text)}
+header.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;box-shadow:inset 0 -3px 0 var(--accent)}
+.bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0;color:#fff;text-decoration:none}
+.brand img{height:28px;display:block} .brand .name{font-weight:700;font-size:17px}
+button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--ink);
+height:36px;padding:0 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;
+align-items:center;gap:6px;box-sizing:border-box}
+button:hover,.btn:hover{border-color:var(--muted);background:var(--chip)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+header button,header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
+header button:hover,header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
+h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:75ch}
+section.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px}
+@media (prefers-color-scheme:dark){section.card{border-top-color:var(--accent)}}
+section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
+input[type=text],input[type=search],input[type=number],input[type=datetime-local],select{font:inherit;color:var(--ink);
+background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:34px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-radius:0;height:34px}
+.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
+@media (prefers-color-scheme:dark){.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}}
+.tabsrow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 14px}
+.stats{color:var(--muted);font-size:12.5px}
+.filters{display:flex;gap:10px 12px;flex-wrap:wrap;align-items:flex-end;padding:14px 16px;border-bottom:1px solid var(--line)}
+.f{display:grid;gap:3px;font-size:12px;color:var(--muted);font-weight:600}
+.f input,.f select{min-width:130px}
+.f.grow{flex:1 1 220px} .f.grow input{width:100%}
+.live{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600}
+.live input{accent-color:var(--accent);width:16px;height:16px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+tbody tr.item{cursor:pointer}
+tbody tr.item:hover{background:var(--chip)}
+tbody tr.item[aria-expanded="true"]{background:var(--chip)}
+td.mono,.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+td.path{max-width:520px;overflow-wrap:anywhere}
+td.nowrap{white-space:nowrap}
+.sub{display:block;color:var(--muted);font-size:12px}
+.chip{display:inline-block;background:var(--chip);border-radius:20px;padding:1px 9px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--note-bg);color:var(--note)}
+.chip.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+tr.detail>td{background:var(--bg);padding:14px 16px}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:0}
+.pane h3{font-size:13px;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pane pre{margin:0;padding:10px 12px;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+.pane dl{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:4px 14px;margin:0;padding:10px 12px;font-size:12.5px}
+.pane dt{color:var(--muted)} .pane dd{margin:0;overflow-wrap:anywhere;font-family:ui-monospace,Consolas,monospace}
+.pane dl.hdrs dd{position:relative;display:flex;align-items:center;gap:4px;min-width:0}
+.pane dl.hdrs dd .v{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
+-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent)}
+.pane dl.hdrs dd:is(:hover,:focus-within) .v{white-space:pre-wrap;word-break:break-all;-webkit-mask-image:none;mask-image:none}
+.pane dl.hdrs dd:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:4px}
+.copy-icon{flex:none;width:22px;height:22px;padding:0;border:0;background:none;border-radius:5px;justify-content:center;color:var(--muted);vertical-align:middle;margin-left:3px}
+.copy-icon:hover{background:var(--chip);color:var(--ink);border:0}
+.copy-icon svg{fill:none;stroke:currentColor;stroke-width:1.4}
+.pane dl.hdrs dd .copy-icon{opacity:0} .pane dl.hdrs dd:is(:hover,:focus-within) .copy-icon{opacity:1}
+@media (hover:none){.pane dl.hdrs dd .copy-icon{opacity:1}}
+.dur{display:flex;gap:6px;align-items:center} .dur .and{font-weight:400}
+.meta{display:flex;gap:8px 18px;flex-wrap:wrap;margin:0 0 12px;font-size:12.5px;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:600}
+.changes{width:100%;font-size:12.5px} .changes td,.changes th{padding:5px 10px}
+.del{color:var(--bad);text-decoration:line-through} .ins{color:var(--ok)}
+.more{display:flex;justify-content:center;padding:14px}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:14px 18px;padding:16px}
+.field{display:grid;gap:4px} .field>span{font-weight:600;font-size:13px} .field small{color:var(--muted);font-size:12px}
+.field input{width:100%}
+.foot{padding:0 16px 16px}
+#toast{position:fixed;right:20px;bottom:20px;max-width:460px;display:flex;flex-direction:column;gap:8px;z-index:30}
+.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;
+box-shadow:0 4px 16px rgba(0,0,0,.12);white-space:pre-line}
+.msg.bad{border-left-color:var(--bad)}
+footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header class="top"></header>
+<main id="main"></main>
+<footer class="credit"></footer>
+<div id="toast"></div>
+<script>
+const el = UI.h, $ = s => document.querySelector(s);
+function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : ""), role: bad ? "alert" : "status"}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
+  if (!j.ok) throw new Error(j.error || "Request failed"); return j;
+}
+const qs = new URLSearchParams(location.search);
+const L = {tab: qs.get("tab") || "requests", meta: null, rows: [], open: new Set(), details: {}, live: false, done: false,
+  filters: {requests: {}, audit: {}}};
+const REQ_KEYS = ["range", "from", "to", "run_id", "status", "method", "host", "source", "kept", "path", "q", "dur_op", "dur", "dur2"];
+const AUD_KEYS = ["range", "from", "to", "user_email", "action", "target_type", "outcome", "q"];
+for (const k of REQ_KEYS) if (qs.get(k)) L.filters.requests[k] = qs.get(k);
+for (const k of AUD_KEYS) if (qs.get(k) && L.tab === "audit") L.filters.audit[k] = qs.get(k);
+if (!L.filters.requests.range && !L.filters.requests.run_id) L.filters.requests.range = "24h";
+if (!L.filters.audit.range) L.filters.audit.range = "7d";
+
+const RANGES = [["1h", "Last hour", 3600], ["24h", "Last 24 hours", 86400], ["7d", "Last 7 days", 7 * 86400],
+  ["30d", "Last 30 days", 30 * 86400], ["all", "Any time", 0], ["custom", "Custom…", 0]];
+const fmt = t => new Date(t * 1000).toLocaleString([], {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit"});
+const toLocalInput = t => { if (!t) return ""; const d = new Date(t * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const bytes = n => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.round(n / 1e3) + " kB";
+const KEPT = {failure: "Failure", first: "First calls", sample: "Sample", all: "Everything"};
+
+function params(tab) {
+  const f = {...L.filters[tab]}, p = new URLSearchParams();
+  const r = RANGES.find(x => x[0] === f.range);
+  if (r && r[2]) p.set("from", String(Math.floor(Date.now() / 1000 - r[2])));
+  if (f.range === "custom") { if (f.from) p.set("from", String(Math.floor(new Date(f.from).getTime() / 1000)));
+    if (f.to) p.set("to", String(Math.floor(new Date(f.to).getTime() / 1000))); }
+  for (const [k, v] of Object.entries(f)) if (!["range", "from", "to"].includes(k) && v) p.set(k, v);
+  return p;
+}
+function syncUrl() {
+  const p = new URLSearchParams({tab: L.tab});
+  if (L.tab !== "settings") for (const [k, v] of Object.entries(L.filters[L.tab] || {})) if (v) p.set(k, v);
+  history.replaceState(null, "", "/ob-logs?" + p);
+}
+
+async function load(more = false) {
+  if (L.tab === "settings") return render();
+  const p = params(L.tab);
+  p.set("limit", "100");
+  if (more && L.rows.length) p.set("before", L.rows[L.rows.length - 1].id);
+  try {
+    const j = await api(`/ob-logs/api/${L.tab}?` + p);
+    L.rows = more ? [...L.rows, ...j.rows] : j.rows;
+    L.done = j.rows.length < 100;
+    if (!more) { L.open = new Set([...L.open].filter(id => L.rows.some(r => r.id === id))); }
+    render();
+  } catch (e) { toast(e.message, true); }
+}
+async function refreshMeta() { try { L.meta = await api("/ob-logs/api/meta"); } catch (e) { toast(e.message, true); } }
+
+function render() {
+  syncUrl();
+  const active = document.activeElement, key = active?.dataset?.k, caret = active?.selectionStart;
+  draw();
+  if (key) { const again = document.querySelector(`[data-k="${key}"]`); if (again) { again.focus();
+    try { if (caret != null) again.setSelectionRange(caret, caret); } catch {} } }
+}
+function draw() {
+  const m = L.meta, s = m.stats, admin = m.admin;
+  const tabs = [["requests", "Requests"], admin ? ["audit", "Audit trail"] : null, admin ? ["settings", "Settings"] : null].filter(Boolean);
+  const seg = el("div", {class: "seg", role: "group", "aria-label": "Log"}, tabs.map(([k, label]) =>
+    el("button", {"aria-pressed": String(L.tab === k), onclick: () => { L.tab = k; L.rows = []; L.open.clear(); load(); }}, label)));
+  const stats = el("span", {class: "stats"}, `${s.requests.toLocaleString()} requests` +
+    (admin ? ` · ${s.audit.toLocaleString()} audit entries` : "") + ` · ${bytes(s.bytes)} on disk`);
+  $("#main").replaceChildren(
+    UI.pageHead({title: "Logs", sub: "Every call this tool makes to the financial institution and the platform, and" +
+      (admin ? " an audit trail of who did what." : " what it sent and got back.") +
+      " Tokens, secrets and passwords are masked before they’re stored."}),
+    el("div", {class: "tabsrow"}, seg, stats),
+    L.tab === "settings" ? settingsCard() : el("section", {class: "card"}, filterBar(), table(), L.rows.length && !L.done
+      ? el("div", {class: "more"}, el("button", {onclick: () => load(true)}, "Load older entries")) : ""));
+}
+
+function filterBar() {
+  const tab = L.tab, f = L.filters[tab], fc = L.meta.facets;
+  const set = (k, v, reload = true) => { if (v) f[k] = v; else delete f[k]; if (reload) load(); };
+  const sel = (label, k, options, width) => el("label", {class: "f"}, label, el("select", {"data-k": k, style: width ? `min-width:${width}px` : null,
+    onchange: e => set(k, e.target.value)}, el("option", {value: ""}, "All"),
+    options.map(o => Array.isArray(o) ? el("option", {value: o[0], selected: f[k] === o[0]}, o[1]) : el("option", {value: o, selected: f[k] === o}, o))));
+  const range = el("label", {class: "f"}, "Time", el("select", {onchange: e => { f.range = e.target.value; if (f.range !== "custom") { delete f.from; delete f.to; } load(); }},
+    RANGES.map(([k, label]) => el("option", {value: k, selected: (f.range || "all") === k}, label))));
+  const custom = f.range === "custom" ? [
+    el("label", {class: "f"}, "From", el("input", {type: "datetime-local", value: f.from || "", onchange: e => set("from", e.target.value)})),
+    el("label", {class: "f"}, "To", el("input", {type: "datetime-local", value: f.to || "", onchange: e => set("to", e.target.value)}))] : [];
+  let timer;
+  const text = (label, k, placeholder) => el("label", {class: "f grow"}, label, el("input", {type: "search", "data-k": k, value: f[k] || "", placeholder,
+    oninput: e => { clearTimeout(timer); timer = setTimeout(() => set(k, e.target.value.trim()), 350); }}));
+  const exp = fmt => { const p = params(tab); p.set("kind", tab); p.set("format", fmt); return "/ob-logs/api/export?" + p; };
+  const live = el("label", {class: "live"}, el("input", {type: "checkbox", checked: L.live, onchange: e => { L.live = e.target.checked; }}), "Live");
+  const common = [el("button", {onclick: () => { L.filters[tab] = {range: tab === "audit" ? "7d" : "24h"}; load(); }}, "Clear"),
+    UI.menu([{label: "CSV", href: exp("csv")}, {label: "JSON lines (with bodies)", href: exp("jsonl")}], {label: "Export", name: "Export the filtered entries"}),
+    live];
+  // Time taken: greater than, less than, equal to (to the millisecond) or between.
+  const durOp = f.dur_op || "";
+  const durInput = (k, label) => el("input", {type: "number", min: 0, step: "any", "data-k": k, value: f[k] || "", placeholder: label,
+    "aria-label": "Time taken " + label, style: "min-width:0;width:84px",
+    oninput: e => { clearTimeout(timer); timer = setTimeout(() => set(k, e.target.value.trim()), 400); }});
+  const duration = el("div", {class: "f"}, "Time taken (ms)", el("div", {class: "dur"},
+    el("select", {"data-k": "dur_op", "aria-label": "Time taken comparison", style: "min-width:0",
+      onchange: e => { if (e.target.value) f.dur_op = e.target.value; else { delete f.dur_op; delete f.dur; delete f.dur2; }
+        if (e.target.value !== "between") delete f.dur2; load(); }},
+      [["", "Any"], ["gt", "More than"], ["lt", "Less than"], ["eq", "Exactly"], ["between", "Between"]]
+        .map(([v, t]) => el("option", {value: v, selected: durOp === v}, t))),
+    durOp ? durInput("dur", durOp === "between" ? "from" : "ms") : "",
+    durOp === "between" ? [el("span", {class: "and"}, "and"), durInput("dur2", "to")] : ""));
+  if (tab === "audit") return el("div", {class: "filters"}, range, ...custom,
+    sel("User", "user_email", fc.audit_users || []), sel("Action", "action", fc.audit_actions || [], 180),
+    sel("Target", "target_type", fc.audit_targets || []), sel("Outcome", "outcome", [["ok", "Succeeded"], ["failed", "Failed"]]),
+    text("Search", "q", "Name, ID, details…"), ...common);
+  const runs = (fc.runs || []).map(r => [r.run_id, `${r.run_id.replace("_", " ")}${r.profile_name ? " · " + r.profile_name : ""} (${r.n})`]);
+  if (f.run_id && !runs.some(r => r[0] === f.run_id)) runs.unshift([f.run_id, f.run_id]);
+  return el("div", {class: "filters"}, range, ...custom,
+    sel("Run", "run_id", runs, 200),
+    sel("Status", "status", [["2xx", "2xx success"], ["3xx", "3xx redirect"], ["4xx", "4xx client error"], ["5xx", "5xx server error"],
+      ["error", "No response"], ["failed", "All failures"]]),
+    sel("Method", "method", fc.methods || []), sel("Host", "host", fc.hosts || [], 160),
+    sel("From", "source", [["app", "App (set-up)"], ["run", "Test runs"]]),
+    sel("Kept as", "kept", Object.entries(KEPT)), duration,
+    text("Path", "path", "/accounts"), text("Search", "q", "URL, body, interaction ID…"), ...common);
+}
+
+function statusChip(r) {
+  if (r.status == null) return el("span", {class: "chip bad"}, "No response");
+  return el("span", {class: "chip " + (r.status < 300 ? "ok" : r.status < 400 ? "" : r.status < 500 ? "warn" : "bad")}, String(r.status));
+}
+function table() {
+  if (!L.rows.length) return el("p", {class: "empty"}, "Nothing matches these filters.");
+  const audit = L.tab === "audit";
+  const head = audit ? ["Time", "User", "Action", "Target", "Outcome", "From"] : ["Time", "Method", "Status", "URL", "Time taken", "Run · user", "Kept"];
+  const rows = L.rows.flatMap(r => {
+    const open = L.open.has(r.id);
+    const toggle = () => { open ? L.open.delete(r.id) : L.open.add(r.id); render(); };
+    const tr = el("tr", {class: "item", tabindex: 0, "aria-expanded": String(open), onclick: toggle,
+      onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }},
+      audit ? [
+        el("td", {class: "nowrap"}, fmt(r.ts)),
+        el("td", {}, r.user_email || "–", r.role ? el("span", {class: "sub"}, r.role === "admin" ? "Admin" : "User") : ""),
+        el("td", {}, el("b", {}, r.action)),
+        el("td", {}, r.target_name || r.target_id || "–", r.target_type ? el("span", {class: "sub"}, r.target_type) : ""),
+        el("td", {}, el("span", {class: "chip " + (r.outcome === "failed" ? "bad" : "ok")}, r.outcome === "failed" ? "Failed" : "OK")),
+        el("td", {class: "mono"}, r.ip || "–")]
+      : [
+        el("td", {class: "nowrap"}, fmt(r.ts)),
+        el("td", {class: "mono"}, r.method),
+        el("td", {}, statusChip(r)),
+        el("td", {class: "path mono"}, r.path, el("span", {class: "sub"}, r.host)),
+        el("td", {class: "nowrap"}, Math.round(r.duration_ms) + " ms"),
+        el("td", {}, r.run_id ? el("a", {href: "#", onclick: e => { e.preventDefault(); e.stopPropagation(); L.filters.requests = {run_id: r.run_id}; load(); }}, r.run_id.replace("_", " ")) : "Set-up",
+          el("span", {class: "sub"}, [r.phase && r.phase !== "app" ? r.phase : "", r.user_email].filter(Boolean).join(" · "))),
+        el("td", {}, el("span", {class: "chip"}, KEPT[r.kept] || r.kept))]);
+    return open ? [tr, el("tr", {class: "detail"}, el("td", {colspan: head.length}, audit ? auditDetail(r) : requestDetail(r)))] : [tr];
+  });
+  return el("div", {class: "scroll"}, el("table", {"aria-label": audit ? "Audit trail" : "Requests"},
+    el("thead", {}, el("tr", {}, head.map(t => el("th", {scope: "col"}, t)))), el("tbody", {}, rows)));
+}
+
+function auditDetail(r) {
+  const d = {...(r.details || {})}, changes = d.changes; delete d.changes;
+  const val = v => typeof v === "string" ? v : JSON.stringify(v);
+  return el("div", {},
+    el("div", {class: "meta"}, el("span", {}, "When ", el("b", {}, new Date(r.ts * 1000).toLocaleString())),
+      r.target_id ? el("span", {}, "ID ", el("b", {class: "mono"}, r.target_id), copyIcon(r.target_id, "ID")) : "",
+      el("span", {}, "Request ", el("b", {class: "mono"}, `${r.method || ""} ${r.path || ""} → ${r.status ?? ""}`)),
+      r.user_agent ? el("span", {}, "Browser ", el("b", {}, r.user_agent.slice(0, 90))) : ""),
+    el("div", {class: "detail-grid"},
+      changes && Object.keys(changes).length ? el("div", {class: "pane"}, el("h3", {}, `What changed (${Object.keys(changes).length})`),
+        el("table", {class: "changes"}, el("tbody", {}, Object.entries(changes).map(([k, v]) => el("tr", {},
+          el("td", {class: "mono"}, k),
+          el("td", {}, v === "changed" ? el("i", {}, "changed (secret, not shown)") :
+            [el("span", {class: "del"}, v.from || "empty"), " → ", el("span", {class: "ins"}, v.to || "empty")])))))) : "",
+      Object.keys(d).length ? el("div", {class: "pane"}, el("h3", {}, "Details"),
+        el("dl", {}, Object.entries(d).map(([k, v]) => [el("dt", {}, k), el("dd", {}, val(v))]))) : "",
+      !changes && !Object.keys(d).length ? el("p", {class: "stats", style: "margin:0"}, "No further details.") : ""));
+}
+
+// Small copy button for one value.
+function copyIcon(text, what) {
+  const b = el("button", {type: "button", class: "copy-icon", title: "Copy " + what, "aria-label": "Copy " + what, onclick: e => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(String(text)).then(() => toast(what + " copied."), () => toast("Couldn’t copy.", true));
+  }});
+  b.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>' +
+    '<path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>';
+  return b;
+}
+function requestDetail(r) {
+  const full = L.details[r.id];
+  if (!full) {
+    api("/ob-logs/api/requests/" + r.id).then(j => { L.details[r.id] = j.row; render(); }).catch(e => toast(e.message, true));
+    return el("p", {class: "stats", style: "margin:0"}, "Loading…");
+  }
+  const copy = (text, what) => el("button", {style: "height:26px;padding:0 9px;font-size:12px", onclick: e => {
+    e.stopPropagation(); navigator.clipboard.writeText(text).then(() => toast(what + " copied."), () => toast("Couldn’t copy.", true)); }}, "Copy");
+  const headers = h => el("dl", {class: "hdrs"}, Object.entries(h || {}).map(([k, v]) => [el("dt", {}, k),
+    el("dd", {tabindex: 0, title: v}, el("span", {class: "v"}, v), copyIcon(v, k))]));
+  const curl = ["curl -X " + full.method + " '" + full.url + "'",
+    ...Object.entries(full.req_headers || {}).filter(([k]) => !["content-length", "accept-encoding", "connection", "user-agent"].includes(k.toLowerCase()))
+      .map(([k, v]) => `  -H '${k}: ${String(v).replace(/'/g, "'\\''")}'`),
+    full.req_body && !full.req_body.startsWith("[") ? `  --data '${full.req_body.replace(/'/g, "'\\''")}'` : ""].filter(Boolean).join(" \\\n");
+  return el("div", {},
+    el("div", {class: "meta"},
+      el("span", {}, "URL ", el("b", {class: "mono"}, full.url), copyIcon(full.url, "URL")),
+      full.interaction_id ? el("span", {}, "x-fapi-interaction-id ", el("b", {class: "mono"}, full.interaction_id),
+        copyIcon(full.interaction_id, "Interaction ID")) : "",
+      full.profile_name ? el("span", {}, "Profile ", el("b", {}, full.profile_name)) : "",
+      full.error ? el("span", {style: "color:var(--bad)"}, "Error ", el("b", {}, full.error)) : ""),
+    el("div", {class: "detail-grid"},
+      el("div", {class: "pane"}, el("h3", {}, "Request", copy(curl, "curl command")), headers(full.req_headers),
+        full.req_body ? el("pre", {}, full.req_body) : ""),
+      el("div", {class: "pane"}, el("h3", {}, "Response" + (full.status ? " · " + full.status : ""), full.resp_body ? copy(full.resp_body, "Response body") : ""),
+        headers(full.resp_headers), full.resp_body ? el("pre", {}, full.resp_body) : el("p", {class: "stats", style: "margin:0;padding:10px 12px"}, "No body."))));
+}
+
+function settingsCard() {
+  const s = L.meta.settings;
+  const input = (k, attrs) => el("input", {type: "number", value: s[k], ...attrs});
+  const v = {sample_percent: input("sample_percent", {min: 0, max: 100, step: "0.1"}), first_per_endpoint: input("first_per_endpoint", {min: 0, max: 1000}),
+    max_per_second: input("max_per_second", {min: 1}), request_days: input("request_days", {min: 1}), audit_days: input("audit_days", {min: 7})};
+  const field = (label, k, hint) => el("label", {class: "field"}, el("span", {}, label), v[k], el("small", {}, hint));
+  return el("section", {class: "card"}, el("h2", {}, "What’s kept", el("small", {}, "set-up calls, consents and functional tests are always kept in full")),
+    el("div", {class: "grid"},
+      field("Sample during load (%)", "sample_percent", "Share of successful load-phase calls kept. Failures are always kept."),
+      field("First calls per endpoint", "first_per_endpoint", "Successful load-phase calls kept for each endpoint in every run, before sampling."),
+      field("Most entries per second", "max_per_second", "Caps successful entries during heavy load. Failures aren’t capped."),
+      field("Keep requests for (days)", "request_days", "Older request entries are deleted every hour."),
+      field("Keep the audit trail for (days)", "audit_days", "At least 7 days.")),
+    el("div", {class: "foot"}, el("button", {class: "primary", onclick: async () => {
+      try { const j = await api("/ob-logs/api/settings", {method: "PUT", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(Object.fromEntries(Object.entries(v).map(([k, i]) => [k, i.value])))});
+        L.meta.settings = j.settings; toast("Log settings saved."); render(); } catch (e) { toast(e.message, true); }
+    }}, "Save settings")));
+}
+
+UI.header("logs");
+setInterval(async () => { if (L.live && L.tab !== "settings" && !document.hidden) { await refreshMeta(); load(); } }, 5000);
+refreshMeta().then(() => { if (!L.meta.admin && L.tab !== "requests") L.tab = "requests"; load(); });
+</script>
+</body>
+</html>

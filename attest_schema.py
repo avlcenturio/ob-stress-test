@@ -283,8 +283,11 @@ def response_sample(response, status, result, issues, elapsed_ms):
 class SchemaRecorder:
     """Collects results per endpoint during a run and writes run_schema.json."""
 
-    def __init__(self, checker, mode="sampled", areas=()):
+    def __init__(self, checker, mode="sampled", areas=(), exclude=()):
         self.checker, self.mode, self.areas = checker, mode, list(areas)
+        ex = set(exclude or ())   # from the test profile: "schema-check:<title>" and "schema-ep:<METHOD> <path>"
+        self.skip_checks = {k[len("schema-check:"):] for k in ex if k.startswith("schema-check:")}
+        self.skip_endpoints = {k[len("schema-ep:"):] for k in ex if k.startswith("schema-ep:")}
         self.seen, self.endpoints = {}, {}
         self.started, self.errors = time.time(), []
 
@@ -306,6 +309,9 @@ class SchemaRecorder:
         if not area:
             return
         ep_key = f"{method.upper()} {template or path.split('?')[0]}"
+        if ep_key in self.skip_endpoints:
+            return
+        issues = [i for i in issues if i["title"] not in self.skip_checks]
         ep = self.endpoints.setdefault(ep_key, {"area": area, "method": method.upper(),
                                                 "path": template or path.split("?")[0], "in_spec": template is not None,
                                                 "validated": 0, "passed": 0, "statuses": {}, "issues": {}, "samples": []})

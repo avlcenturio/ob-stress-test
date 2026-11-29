@@ -77,7 +77,8 @@ class Ctx:
 
     def cc(self, area):
         prefix = {"AIS": "aisp", "PIS": "pisp"}[area]
-        if self.t.get(area.lower() + "_source") == core.MANUAL and self.t.get(prefix + "_cc_token"):
+        if (self.t.get(area.lower() + "_source") == core.MANUAL and self.t.get(prefix + "_cc_token")
+                and self.t.get(prefix + "_cc_auto") != "Yes"):
             return self.t[prefix + "_cc_token"].strip()
         return self.auth.client_credentials(core.SCOPE[area])
 

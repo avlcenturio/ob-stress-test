@@ -20,6 +20,7 @@ import re
 import sys
 from datetime import datetime, timezone
 
+import attest_fapi
 import attest_functional
 import attest_schema
 from ob_core import THROUGHPUT_TOLERANCE, median_rtt, profile_benchmark_limits, time_split
@@ -818,15 +819,15 @@ def verdict_lines(ctx):
     Each line: {"kind": "fail"|"na", "label", "text", "link": (text, anchor) or None}."""
     lines, na = [], []
     for s in ctx["suites"]:
-        if s == "functional":
-            a, fr = ctx["fn_assess"], ctx.get("functional") or {}
+        if s in ("functional", "fapi"):
+            a, fr = (ctx["fn_assess"], ctx.get("functional") or {}) if s == "functional" else (ctx["fapi_assess"], ctx.get("fapi") or {})
             if a["status"] == "failed":
                 bad = [r for r in fr.get("results", []) if r["status"] in ("failed", "error")]
                 ran = sum(1 for r in fr.get("results", []) if r["status"] != "skipped")
                 eps = len({r["endpoint"] for r in bad})
                 lines.append({"kind": "fail", "label": SUITE_TITLES[s],
                               "text": f"{len(bad)} of {ran} test cases failed, on {eps} endpoint{'s' if eps != 1 else ''}",
-                              "link": ("View failed test cases ›", "functional")})
+                              "link": ("View failed test cases ›", s)})
             elif a["status"] != "passed":
                 na.append({"kind": "na", "label": SUITE_TITLES[s], "text": a["text"].rstrip("."), "link": None})
         if s == "schema":
@@ -901,7 +902,13 @@ BENCH_NOTE = ("Throughput is set from the existing digital channel: the requests
               "TPP. Availability is not in the scope of a stress test.")
 
 
-SUITE_TITLES = {"functional": "Functional conformance", "performance": "Performance", "schema": "Schema conformance"}
+SUITE_TITLES = {"functional": "Functional conformance", "fapi": "FAPI security", "performance": "Performance",
+                "schema": "Schema conformance"}
+FAPI_NOTE = ("The authorisation server and APIs checked against FAPI 1.0 Advanced (Final) with the UK Open Banking "
+             "profile, as in the OpenID Foundation's FAPI1-Advanced-Final test plan (openbanking_uk): published "
+             "configuration, TLS, signed request objects with one thing wrong at a time, the code flow and ID token, the "
+             "token endpoint and FAPI headers on the APIs. Authorisation checks are judged through Ozone headless when "
+             "the tenant has it. A failed MUST fails the test; SHOULD is a warning. These checks show how closely the financial institution follows FAPI; OpenID FAPI certification requires the OpenID Foundation's own conformance suite.")
 SCHEMA_NOTE = ("Every validated response is checked against the official UK Open Banking OpenAPI specification "
                "published by Open Banking Limited: the status code must be documented for the endpoint, the content "
                "type must be one the specification allows, required headers must be present, and the JSON body must "
@@ -922,8 +929,8 @@ def suite_rows(ctx):
     """One row per suite in this run: (title, status, text)."""
     rows = []
     for s in ctx["suites"]:
-        if s == "functional":
-            a = ctx["fn_assess"]
+        if s in ("functional", "fapi"):
+            a = ctx["fn_assess"] if s == "functional" else ctx["fapi_assess"]
             rows.append((SUITE_TITLES[s], a["status"], a["text"]))
         elif s == "performance":
             rows.append((SUITE_TITLES[s], ctx["perf_verdict"][0].lower(), ctx["perf_verdict"][1]))
@@ -1009,9 +1016,9 @@ FN_KIND = {"positive": "Positive", "negative": "Negative", "business": "Business
 FN_WORD = {"failed": "Failed", "error": "Error", "warning": "Warning", "passed": "Passed", "info": "Info", "skipped": "Skipped"}
 
 
-def functional_html(ctx):
+def functional_html(ctx, key="functional"):
     e = html.escape
-    fr = ctx.get("functional") or {}
+    fr = ctx.get(key) or {}
     res = fr.get("results") or []
     c = fr.get("counts") or {}
     kinds = {}
@@ -1052,9 +1059,11 @@ def functional_html(ctx):
     passed = [r for r in res if r["status"] == "passed"]
     specs = "".join(f"<li>{e(sp.get('title', a))} {e(sp.get('release', ''))} <span class=\"note\">({e(sp.get('file', ''))})</span></li>"
                     for a, sp in (fr.get("specs") or {}).items())
-    note = FN_NOTE_E2E if fr.get("scope") == "E2E" else FN_NOTE
-    return (f"<h2 id=\"functional\">Functional conformance</h2><p class=\"note\">{e(note)}</p>"
-            f"<p class=\"note\">UK Open Banking v{e(str(fr.get('obie_version') or '3.1'))} · {len(res):,} test cases · "
+    note = FAPI_NOTE if key == "fapi" else FN_NOTE_E2E if fr.get("scope") == "E2E" else FN_NOTE
+    head = (f"{e(attest_fapi.STANDARD)}" + ("" if fr.get("headless") else " · without Ozone headless") if key == "fapi"
+            else f"UK Open Banking v{e(str(fr.get('obie_version') or '3.1'))}")
+    return (f"<h2 id=\"{key}\">{SUITE_TITLES[key]}</h2><p class=\"note\">{e(note)}</p>"
+            f"<p class=\"note\">{head} · {len(res):,} {'checks' if key == 'fapi' else 'test cases'} · "
             f"{fr.get('calls', 0):,} calls</p>" + (f"<ul class=\"note\">{specs}</ul>" if specs else "")
             + "<div class=\"scroll\"><table class=\"bench\"><thead><tr><th class=\"l\">Kind</th><th>Passed</th><th>Failed</th>"
               f"<th>Warnings</th><th>Info</th><th>Skipped</th></tr></thead><tbody>{krows}</tbody></table></div>"
@@ -1064,11 +1073,11 @@ def functional_html(ctx):
             + (f"<h3>Passed ({len(passed)})</h3>{table(passed, False)}" if passed else ""))
 
 
-def functional_md(ctx):
-    fr = ctx.get("functional") or {}
+def functional_md(ctx, key="functional"):
+    fr = ctx.get(key) or {}
     res = fr.get("results") or []
-    lines = ["## Functional conformance", "", FN_NOTE_E2E if fr.get("scope") == "E2E" else FN_NOTE, "",
-             f"UK Open Banking v{fr.get('obie_version') or '3.1'} · {len(res)} test cases", ""]
+    lines = [f"## {SUITE_TITLES[key]}", "", FAPI_NOTE if key == "fapi" else FN_NOTE_E2E if fr.get("scope") == "E2E" else FN_NOTE, "",
+             (attest_fapi.STANDARD if key == "fapi" else f"UK Open Banking v{fr.get('obie_version') or '3.1'}") + f" · {len(res)} test cases", ""]
     lines += ["| Result | Test case | Requirement | Expected | Got |", "|---|---|---|---|---|"]
     order = ["failed", "error", "warning", "info", "skipped", "passed"]
     for r in sorted(res, key=lambda r: order.index(r["status"]) if r["status"] in order else 9):
@@ -1119,6 +1128,8 @@ def build_html(ctx):
                      f"<tbody>{srows}</tbody></table></div>")
     if "functional" in ctx["suites"]:
         parts.append(functional_html(ctx))
+    if "fapi" in ctx["suites"]:
+        parts.append(functional_html(ctx, "fapi"))
     if "performance" not in ctx["suites"]:
         if "schema" in ctx["suites"]:
             parts.append(schema_html(ctx, 1))
@@ -1207,7 +1218,8 @@ def build_md(ctx):
     lines = [f"# {ctx['title']}", "", f"**{ctx['verdict'][0]}.** {ctx['verdict'][1]}", ""]
     vl = verdict_lines(ctx)
     if vl:
-        anchors = {"schema": "schema-conformance", "benchmarks": "benchmarks", "functional": "functional-conformance"}
+        anchors = {"schema": "schema-conformance", "benchmarks": "benchmarks", "functional": "functional-conformance",
+                   "fapi": "fapi-security"}
         lines += [(f"- ❌ **{x['label']}** · {x['text']}" if x["kind"] == "fail" else
                    f"- ➖ Not assessed · **{x['label']}**: {x['text']}")
                   + (f" ([{x['link'][0].rstrip(' ›')}](#{anchors[x['link'][1]]}))" if x["link"] else "")
@@ -1233,6 +1245,8 @@ def build_md(ctx):
         lines += [""]
     if "functional" in ctx["suites"]:
         lines += functional_md(ctx)
+    if "fapi" in ctx["suites"]:
+        lines += functional_md(ctx, "fapi")
     if "performance" not in ctx["suites"]:
         return "\n".join(lines) + "\n"
     lines += ["## Benchmarks", "", BENCH_NOTE, "", "| Requirement | Benchmark | This run | Result |", "|---|---|---|---|"]
@@ -1377,13 +1391,19 @@ def main():
     if not functional and "functional" in suites:
         functional = {"results": []}
     fn_assess = attest_functional.assess(functional)
+    fapi = attest_fapi.load_result(args.prefix)
+    if fapi and "fapi" not in suites:
+        suites.insert(1 if "functional" in suites else 0, "fapi")
+    if not fapi and "fapi" in suites:
+        fapi = {"results": []}
+    fapi_assess = attest_functional.assess(fapi)
     perf_verdict = verdict_text(assess, total, hist, bp, args)
     if suites == ["performance"]:
         verdict = perf_verdict
         title = args.title or "Open Banking API Stress Test"
     else:
         statuses = [perf_verdict[0].lower() if s == "performance" else fn_assess["status"] if s == "functional"
-                    else schema_assess["status"] for s in suites]
+                    else fapi_assess["status"] if s == "fapi" else schema_assess["status"] for s in suites]
         n_fail = sum(1 for s in statuses if s == "failed")
         names = [SUITE_TITLES[s] for s in suites]
         if n_fail:
@@ -1396,19 +1416,22 @@ def main():
             verdict = ("Failed", "Not every test could be assessed; see the attestation summary.")
         title = args.title or "Ozone Attestation report"
 
+    conf = functional if functional and functional.get("results") else fapi   # conformance-only runs: their facts
     ctx = {
         "args": args, "prefix": args.prefix, "title": title,
         "suites": suites, "schema": schema, "schema_assess": schema_assess, "perf_verdict": perf_verdict,
-        "functional": functional, "fn_assess": fn_assess,
+        "functional": functional, "fn_assess": fn_assess, "fapi": fapi, "fapi_assess": fapi_assess,
         "subtitle": (" · ".join(x for x in (run_ctx.get("tenant"), run_ctx.get("profile")) if x) if run_ctx else
                      " – ".join(x for x in (args.env, args.target) if x) or "Locust run"),
         "run_ctx": run_ctx, "target": target, "bp": bp,
         "verdict": verdict, "checks": assess["checks"],
-        "facts": facts if any(x in suites for x in ("performance", "schema")) or not functional or not functional.get("results")
-                 else [("Started", fmt_time(functional.get("started") or 0)),
-                       ("Duration", fmt_duration((functional.get("ended") or 0) - (functional.get("started") or 0))),
-                       ("Test cases", f"{len(functional['results']):,}"), ("API calls" if functional.get("scope") == "E2E" else "Calls to Ozone Connect", f"{functional.get('calls', 0):,}"),
-                       ("UK Open Banking version", f"v{functional.get('obie_version') or '3.1'}")], "notes": assess["findings"] + ([f"Performance started to degrade at about {bp['users']:,.0f} concurrent users."] if bp else []),
+        "facts": facts if any(x in suites for x in ("performance", "schema")) or not conf or not conf.get("results")
+                 else [("Started", fmt_time(conf.get("started") or 0)),
+                       ("Duration", fmt_duration(((fapi or {}).get("ended") or conf.get("ended") or 0) - (conf.get("started") or 0))),
+                       ("Test cases", f"{sum(len((r or {}).get('results') or []) for r in (functional, fapi)):,}"),
+                       ("API calls" if conf.get("scope") == "E2E" else "Calls to Ozone Connect",
+                        f"{sum((r or {}).get('calls', 0) for r in (functional, fapi)):,}"),
+                       ("UK Open Banking version", f"v{conf.get('obie_version') or '3.1'}")], "notes": assess["findings"] + ([f"Performance started to degrade at about {bp['users']:,.0f} concurrent users."] if bp else []),
         "endpoints": endpoints, "failures": failures, "charts": charts, "error_types": error_types,
         "callout": callout, "callout_text": callout_text, "split": split,
         "run_notes": [m for _, m in ((tl or {}).get("notices") or [])],
