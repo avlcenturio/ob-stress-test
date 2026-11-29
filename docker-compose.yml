@@ -9,6 +9,7 @@ services:
     volumes:
       - ob-data:/data                  # tenant profiles, test profiles, tokens, certificates, results
     environment:
+      OB_BIND: ${OB_BIND:-127.0.0.1}
       OB_WEB_USER: ${OB_WEB_USER:-}
       OB_WEB_PASSWORD: ${OB_WEB_PASSWORD:-}
     restart: unless-stopped

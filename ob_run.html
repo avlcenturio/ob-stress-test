@@ -4,9 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Run a test – Ozone Attestation</title>
+<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
 <link rel="stylesheet" href="/ob-brand/theme.css">
 <link rel="stylesheet" href="/ob-ui/ui.css">
 <script src="/ob-ui/ui.js"></script>
+<script src="/ob-ui/guide.js"></script>
 <style>
 :root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);--s1:#00859E;--s2:#C76A00;--grid:#e8ecf2;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -36,6 +38,7 @@ button.primary:hover,.btn.primary:hover{filter:brightness(1.06);background:var(-
 button.big{height:44px;padding:0 26px;font-size:15px}
 button.stop{background:var(--bad);border-color:var(--bad);color:#fff}
 button.stop:hover{filter:brightness(1.08);background:var(--bad)}
+button.delete-run{color:var(--bad)}
 header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
 header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
 header .btn.on{background:rgba(255,255,255,.14);border-color:#fff}
@@ -54,8 +57,16 @@ section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 .banner{border-radius:8px;padding:10px 14px;margin:0 0 16px;background:var(--note-bg);color:var(--note)}
 .banner.bad{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
 /* start */
-.start{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.start{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:12px;align-items:stretch;padding:12px}
 @media (max-width:820px){.start{grid-template-columns:1fr}}
+.start section.card{margin:0}
+@media (prefers-color-scheme:light){.start section.card{border-top:1px solid var(--line)}}
+.start section.card>h2{background:var(--bg);border-radius:11px 11px 0 0}
+.filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+#runHistory .history-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 12px}
+@media(max-width:720px){#runHistory .history-tools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.filter-empty{margin:0;padding:14px 16px;color:var(--muted)}
+@media (max-width:360px){.filters{grid-template-columns:1fr}}
 .pickcard .pick{padding:8px 10px 10px;margin:0;gap:2px}
 .pick .tg{margin:8px 10px 2px;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .pick{display:flex;flex-direction:column}
@@ -70,7 +81,31 @@ details.blocked>summary{color:var(--note)}
 .brow{display:flex;gap:12px;align-items:center;justify-content:space-between}
 .brow .t{font-weight:600}
 .sname{font-size:17px;font-weight:700}
-.sline{color:var(--muted);margin-top:4px} .sline.strong{color:var(--ink);font-weight:600}
+.preview-target{margin:12px 0;padding:10px 12px;border-radius:8px;background:var(--chip);overflow-wrap:anywhere}
+.preview-target strong,.preview-target code{display:block}
+.preview-target code{margin-top:3px;font-size:12.5px}
+.preview-facts{margin:0}
+.preview-facts>div{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;padding:5px 0}
+.preview-facts dt,.preview-last{color:var(--muted)}
+.preview-facts dd{margin:0;overflow-wrap:anywhere}
+.preview-facts dd.note{color:var(--note);font-weight:600}
+.preview-empty p{margin:0 0 14px;color:var(--muted)}
+.preview-empty button:disabled{background:var(--chip);color:var(--muted);opacity:1}
+.preview-detail{display:block;color:var(--muted);font-size:13px;margin-top:3px}
+.preview-last{margin:12px 0 0;font-size:13px}
+.failure-overview .pad{display:grid;gap:10px}
+.failure-overview ul{margin:0;padding-left:20px}
+.failure-overview li+li{margin-top:4px}
+.benchmark-wrap{justify-self:start;width:min(100%,560px);min-width:0}
+table.benchmark-table{min-width:0;table-layout:auto;font-size:13px}
+.benchmark-table :is(th,td){padding:7px 8px;overflow-wrap:anywhere}
+.benchmark-table tr>:first-child{padding-inline-start:0}
+.benchmark-table tr>:last-child{padding-inline-end:0;text-align:right}
+.benchmark-table tbody th{font-weight:650;color:var(--ink)}
+.benchmark-table tbody td{font-variant-numeric:tabular-nums}
+.benchmark-table tbody tr:last-child>*{border-bottom:0}
+.benchmark-note{display:block;margin-top:2px;color:var(--muted);font-size:12px}
+#lvErrSec,#fnSec,#epSec{scroll-margin-top:120px}
 .latest{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin:16px 0 0}
 .latest.fresh{border-color:var(--accent)}
 .latest .lk{color:var(--muted);font-size:13px;min-width:86px}
@@ -97,7 +132,19 @@ tr.fdetail td{background:var(--bg)} .fwhy{margin:0 0 8px;color:var(--muted)}
 
 .back{display:inline-block;margin:0 0 6px;color:var(--accent-text);font:600 13px var(--font);text-decoration:none}
 .back:hover{text-decoration:underline}
-.lv-side{min-width:300px}
+.run-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.run-overview:has(#lvFailureOverview:not(:empty)){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.run-overview section.card{margin:0;min-width:0}
+#lvFailureOverview{display:grid;min-width:0}
+#lvFailureOverview:empty{display:none}
+@media(max-width:760px){.run-overview:has(#lvFailureOverview:not(:empty)){grid-template-columns:minmax(0,1fr)}}
+#lvTime{margin-top:6px;color:var(--muted);font-size:12.5px}
+.run-facts{display:grid;gap:6px;margin:12px 0 0;font-size:12.5px}
+.run-facts>div{display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:baseline}
+.run-facts dt{font-weight:600;color:var(--muted)}
+.run-facts dd{margin:0;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.run-context:not(:empty){border-top:1px solid var(--line);padding-top:12px}
+.run-context:empty{display:none}
 .state.done{font-size:16px} .state.done.ok{color:var(--ok)} .state.done.bad{color:var(--bad)}
 .live-head{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
 .state{display:inline-flex;align-items:center;gap:8px;font-weight:600}
@@ -105,21 +152,127 @@ tr.fdetail td{background:var(--bg)} .fwhy{margin:0 0 8px;color:var(--muted)}
 .state.wait .dot{background:var(--accent)}
 @keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.state .dot{animation:none}}
-.progress{height:6px;background:var(--chip);border-radius:4px;overflow:hidden;margin:6px 0 0;min-width:240px}
-.progress i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .8s linear}
+.run-progress{display:flex;align-items:center;gap:10px;margin-top:9px}
+.progress{position:relative;flex:1;min-width:0;height:11px;background:var(--bg);border:1px solid var(--line);
+  border-radius:999px;overflow:hidden}
+.progress>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent-text),var(--accent));
+  border-radius:inherit;transform:scaleX(0);transform-origin:left}
+.run-progress[data-indeterminate] .progress>i{width:28%;animation:run-progress-sweep 1.65s linear infinite}
+.run-progress-value{min-width:4ch;text-align:right;font-size:12px;font-weight:650;color:var(--accent-text);font-variant-numeric:tabular-nums}
+.run-progress-value:empty{display:none}
+.run-progress[data-segmented] .progress{height:16px}
+.run-progress[data-segmented] .progress>i{display:none}
+#lvPhaseSegments{display:flex;height:100%}
+.run-phase-segment{background:color-mix(in srgb,var(--phase-color) 20%,var(--bg));overflow:hidden}
+.run-phase-segment+.run-phase-segment{border-left:1px solid var(--card)}
+.run-phase-segment i{display:block;height:100%;background:var(--phase-color);transform-origin:left;transform:scaleX(0)}
+[data-phase="warmup"]{--phase-color:var(--orange)}
+[data-phase="measured"]{--phase-color:var(--accent)}
+[data-phase="functional"]{--phase-color:var(--muted)}
+.run-phase-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:7px;color:var(--muted);font-size:12px}
+.run-phase-key:empty{display:none}
+.run-phase-key span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:2px;background:var(--phase-color)}
+
+@keyframes run-progress-sweep{from{transform:translateX(-100%)}to{transform:translateX(360%)}}
+@media(prefers-reduced-motion:reduce){.run-progress[data-indeterminate] .progress>i{animation:none;transform:none!important}}
+.result-tab-title{font-size:15px;line-height:1.25}
+@media(max-width:600px){.result-tab-title{font-size:13px}}
+.result-tab-badge{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:750;color:var(--muted)}
+.result-tab-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.result-tab-badge.ok{color:var(--ok)} .result-tab-badge.bad{color:var(--bad)}
+.result-tab-summary,.result-tab-issues{color:var(--muted);font-size:11.5px;font-weight:400}
+.result-tab-issues{color:var(--bad)}
+.result-tabs button[aria-selected="true"] .result-tab-summary,.result-tab-issues:empty{display:none}
+.result-disclosure{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.result-disclosure>summary{padding:14px 16px;cursor:pointer;font-weight:650}
+.result-disclosure[open]>summary{border-bottom:1px solid var(--line)}
+.result-disclosure>summary small{margin-left:8px;color:var(--muted);font-weight:400}
+.result-counts{display:flex;gap:16px 28px;flex-wrap:wrap;margin:0 0 10px}
+.result-counts div{display:grid;gap:0}
+.result-counts dt{font-size:12px;color:var(--muted)}
+.result-counts dd{margin:0;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.result-counts .ok dd{color:var(--ok)} .result-counts .bad dd{color:var(--bad)}
+.result-bar{display:flex;height:6px;overflow:hidden;border-radius:4px;background:var(--chip);margin:0 0 12px}
+.result-bar .ok{background:var(--ok)} .result-bar .bad{background:var(--bad)}
+.schema-list{display:grid;gap:8px;padding:0 16px 16px}
+.schema-endpoint{border:1px solid var(--line);border-radius:9px;min-width:0}
+.schema-endpoint.is-failed{border-left:3px solid var(--bad)}
+.schema-endpoint>summary{padding:11px 12px;cursor:pointer;overflow-wrap:anywhere}
+.schema-endpoint.is-failed>summary{background:color-mix(in srgb,var(--bad) 7%,var(--card))}
+.schema-endpoint[open]>summary{border-bottom:1px solid var(--line)}
+.schema-endpoint-label{font:600 13px ui-monospace,Consolas,monospace;margin-left:5px}
+.schema-endpoint-stats{display:inline-flex;gap:5px 14px;flex-wrap:wrap;margin-left:15px;color:var(--muted);font-size:12px}
+.schema-fail{color:var(--bad);font-weight:650}
+.schema-detail{display:grid;gap:12px;padding:12px;min-width:0}
+.schema-detail h3,.schema-detail p{margin:0}
+.schema-detail h3{font-size:14px}
+.schema-meta{display:flex;flex-wrap:wrap;gap:5px 9px;color:var(--muted);font-size:12px}
+.schema-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:8px}
+.schema-sample{--nested-pad-x:9px;--nested-pad-y:9px;padding:9px;background:var(--bg);border:1px solid var(--line);border-radius:8px;min-width:0;overflow-wrap:anywhere}
+.schema-sample h4{margin:0 0 4px;font-size:13px}
+.schema-sample pre{white-space:pre-wrap;margin:4px 0 0;max-height:140px;overflow:auto;font-size:11px;overflow-wrap:anywhere}
+.schema-findings{display:grid;gap:8px;padding-left:18px;margin:0;overflow-wrap:anywhere}
+@media(max-width:600px){.schema-endpoint-stats{display:flex;margin:3px 0 0 19px}}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:0 0 18px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .tile .k{font-size:12.5px;color:var(--muted)} .tile .v{font-size:24px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
 .tile .s{font-size:12px;color:var(--muted)}
 .tile.bad .v{color:var(--bad)}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+@media(max-width:880px){.charts{grid-template-columns:minmax(0,1fr)}}
+.load-chart-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;border-bottom:1px solid var(--line)}
+.load-chart-head h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 10px;margin:0;font-size:15px}
+.load-chart-head h2 small{font-size:13px;color:var(--muted);font-weight:400}
+.load-chart-head .chart-icon{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border-color:transparent}
+.load-chart-head .chart-icon[hidden]{display:none}
+.load-chart-head .chart-icon:hover{border-color:var(--line)}
+.endpoint-bars{padding:8px 16px 14px}
+.endpoint-bar-scale{display:flex;justify-content:space-between;gap:6px;margin-bottom:6px;color:var(--muted);font-size:11.5px}
+.endpoint-bar-target::before{display:inline-block;content:"";width:12px;margin-right:5px;border-top:1px dashed currentColor;vertical-align:middle}
+.endpoint-bar-list{display:grid;gap:8px;max-height:196px;overflow:auto;margin:0;padding:0 4px 0 0;list-style:none;scrollbar-gutter:stable}
+.endpoint-bar-viewport{position:relative}
+.endpoint-bar-viewport:has(.endpoint-scroll-cue:not([hidden]))::after{content:"";position:absolute;inset:auto 12px 0 0;height:40px;
+background:linear-gradient(transparent,var(--card));pointer-events:none}
+.endpoint-scroll-cue{position:absolute;z-index:1;inset:auto auto 2px 50%;transform:translateX(-50%);display:grid;place-items:center;
+width:28px;height:25px;padding:0;border-radius:16px;color:var(--muted);background:var(--card)}
+.endpoint-scroll-cue[hidden]{display:none}
+.endpoint-scroll-cue:active{transform:translateX(-50%)}
+.endpoint-bar-row{display:grid;gap:3px;min-width:0}
+.timing-stack{display:flex;overflow:hidden}
+.timing-stack i{display:block;height:100%;flex:none}
+.timing-row{padding:4px 6px;border-radius:6px}
+.timing-row:is(:hover,:focus-within){background:var(--chip)}
+.timing-row:has(.timing-name:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+.timing-row .endpoint-bar-label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline}
+.timing-row .timing-name{overflow-x:auto;white-space:nowrap;text-overflow:clip;scrollbar-width:thin;padding-inline-end:12px;
+  mask-image:linear-gradient(to right,#000 calc(100% - 12px),transparent);outline:none}
+.timing-values{display:flex;gap:clamp(4px,1vw,10px);white-space:nowrap;
+  font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
+.timing-total{color:var(--ink)}
+.endpoint-bar-label{display:flex;justify-content:space-between;gap:8px;min-width:0;font-size:12px}
+.endpoint-bar-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12px/1.35 ui-monospace,Consolas,monospace}
+.endpoint-bar-value{font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.endpoint-bar-track{position:relative;height:7px;border-radius:5px;background:var(--chip)}
+.endpoint-bar-fill{display:block;height:100%;width:var(--bar-width);border-radius:inherit;background:var(--s1)}
+.endpoint-bar-row.is-slow .endpoint-bar-fill{background:var(--bad)}
+.endpoint-bar-row.is-slow .endpoint-bar-value{color:var(--bad)}
+.endpoint-bar-marker{position:absolute;inset-block:-2px;left:var(--target-position);border-left:1px dashed var(--ink)}
+.chart-dialog{width:min(1000px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding:0;border:1px solid var(--line);
+border-radius:12px;background:var(--card);color:var(--ink)}
+.chart-dialog::backdrop{background:#101b36a0}
+.chart-dialog .endpoint-bar-list{max-height:min(70dvh,735px)}
+.chart-dialog .endpoint-bar-name:not(.timing-name){white-space:normal;overflow-wrap:anywhere}
+.chart-dialog .endpoint-bar-track{height:10px}
+.chart-dialog .endpoint-bar-label{font-size:13px}
 .chart{position:relative;padding:8px 16px 14px}
-.chart svg{display:block;width:100%;height:200px;overflow:visible}
+.chart>svg{display:block;width:100%;height:200px;overflow:visible}
 .chart .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);padding:8px 0 4px;flex-wrap:wrap}
+.chart .legend span{overflow-wrap:anywhere}
 .chart .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.chart .legend .warmup-key{width:8px;height:8px;border-radius:1px;background:var(--orange);opacity:.65}
 .chart text{fill:var(--muted);font:11px var(--font)}
 .chart .tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;
-font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;display:none;z-index:2}
+font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);max-width:calc(100% - 24px);overflow-wrap:anywhere;display:none;z-index:2}
 .chart .tip b{font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
@@ -142,7 +295,7 @@ footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--mut
 <body>
 <header class="top"></header>
 <main id="main"></main>
-<footer class="credit">Load generation powered by <a href="https://locust.io" target="_blank" rel="noopener" style="color:inherit">Locust</a> (MIT licence).</footer>
+<footer class="credit"></footer>
 <div id="toast"></div>
 
 <script>
@@ -158,7 +311,7 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 const svgEl = (tag, attrs = {}) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
 function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : "")}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
-const getJSON = async p => { const r = await fetch(p); return r.json(); };
+const getJSON = async p => { const r = await window.OBGuide.fetch(p); return r.json(); };
 const fmtNum = n => n == null ? "–" : Number(n).toLocaleString();
 const fmtMs = n => n == null ? "–" : fmtNum(Math.round(n)) + " ms";
 const fmtDur = s => { s = Math.max(0, Math.round(s || 0)); return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`; };
@@ -177,7 +330,6 @@ const fixHref = (p, fix) => fix && fix.step === "tenant"
   ? `/ob-tenants?from=run&profile=${encodeURIComponent(p.id)}#${encodeURIComponent(p.tenant)}`
   : `/ob-profiles?from=run&fix=${encodeURIComponent((fix && fix.step) || "review")}#${encodeURIComponent(p.id)}`;
 const modeLabel = p => p.mode === "Integration" ? "Integration" : "E2E · UK OB v" + p.version;
-const totalRps = p => { const u = parseFloat(p.users) || 0, r = parseFloat(p.user_tps) || 0; return r > 0 ? `~${Math.round(u * r * 10) / 10} req/s total` : "users pause 1–3 s"; };
 
 async function showStart(status) {
   view = "start";
@@ -185,38 +337,96 @@ async function showStart(status) {
   PROFILES = pj.profiles || [];
   const runs = rj.runs || [];
   const m = $("#main"); m.innerHTML = "";
-  m.append(UI.pageHead({title: "Run a test", sub: "Choose a test profile and start it. Load, APIs and test data come from the test profile."}));
+  m.append(UI.pageHead({title: "Run a test", sub: "Choose a profile and review its target and test scope before starting."}));
   if (status && status.error && !ACTIVE.includes(status.state) && sawActive) m.append(el("div", {class: "banner bad"}, "The run could not start: " + status.error));
   if (!PROFILES.length) {
     m.append(el("div", {class: "empty"}, el("p", {style: "margin:0 0 14px;font-size:15px"}, "No test profiles yet."),
       el("a", {class: "btn primary", href: "/ob-profiles#new"}, "Create a test profile")));
-    return;
+  } else {
+    m.append(runSetup());
   }
-  const ready = PROFILES.filter(p => p.ready), blocked = PROFILES.filter(p => !p.ready);
-  const want = location.hash.slice(1);
-  if (!chosen || !ready.some(p => p.id === chosen)) {
-    const last = runs.map(r => ready.find(p => p.id === r.profile_id)).find(Boolean);
-    chosen = ((ready.find(p => p.id === want)) || last || ready[0] || {}).id || null;
-  }
-  const groups = {};
-  ready.forEach(p => (groups[p.tenant_name] = groups[p.tenant_name] || []).push(p));
-  const pick = el("section", {class: "card pickcard"}, el("h2", {}, "Test profile"),
-    el("div", {class: "pick", role: "radiogroup", "aria-label": "Test profile"},
-      !ready.length ? el("p", {class: "d", style: "margin:4px 0"}, "No test profile is ready to run yet.") : "",
-      Object.entries(groups).map(([tn, ps]) => [Object.keys(groups).length > 1 ? el("div", {class: "tg"}, tn) : "", ps.map(p => pickRow(p, Object.keys(groups).length > 1))])),
-    blocked.length ? blockedList(blocked, want) : "");
-  const side = el("section", {class: "card", id: "summary"});
-  m.append(el("div", {class: "start"}, pick, side));
+  renderSummary();
   const latest = status && status.record && sawActive ? {id: status.run_id, ...status.record} : runs[0];
   if (latest) m.append(latestRow(latest, !!(status && status.record && sawActive)));
-  if (runs.length) m.append(el("section", {class: "card", style: "margin-top:18px"}, el("h2", {}, "Recent runs", el("small", {}, "all test profiles")),
-    UI.runTable(runs, {withProfile: true})));
-  renderSummary();
+  m.append(runHistory(runs));
+  OBGuide.show("run", "setup");
+}
+function filters(id, rows, profileKey, profileLabel, onChange, initialProfile = "") {
+  const tenant = el("select", {id: id + "Tenant"}, el("option", {value: ""}, "All"),
+    [...new Set(rows.map(r => r.tenant_name).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+      .map(name => el("option", {value: name}, name)));
+  const profile = el("select", {id: id + "Profile"});
+  const byTenant = () => rows.filter(r => !tenant.value || r.tenant_name === tenant.value);
+  const update = () => {
+    const previous = profile.value;
+    const options = new Map(byTenant().map(r => [profileKey(r), r[profileLabel] || "Unknown profile"]));
+    profile.replaceChildren(el("option", {value: ""}, "All"),
+      ...[...options].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => el("option", {value: id}, name)));
+    if (options.has(previous)) profile.value = previous;
+  };
+  const apply = () => onChange(byTenant().filter(r => !profile.value || profileKey(r) === profile.value), profile.value);
+  tenant.addEventListener("change", () => { update(); apply(); });
+  profile.addEventListener("change", apply);
+  update();
+  profile.value = initialProfile;
+  return el("div", {class: "filters"},
+    UI.filterField("Tenant", tenant), UI.filterField("Profile", profile, "Test profile"));
+}
+function runSetup() {
+  const want = PROFILES.find(p => location.hash === "#" + encodeURIComponent(p.id))?.id;
+  chosen = null;
+  const list = el("div");
+  const update = (profiles, profileId) => {
+    const ready = profiles.filter(p => p.ready), blocked = profiles.filter(p => !p.ready);
+    if (profileId || !ready.some(p => p.id === chosen)) chosen = ready.find(p => p.id === profileId)?.id || null;
+    const groups = new Map();
+    for (const p of ready) {
+      if (!groups.has(p.tenant_name)) groups.set(p.tenant_name, []);
+      groups.get(p.tenant_name).push(p);
+    }
+    list.replaceChildren(
+      ready.length ? el("div", {class: "pick", role: "radiogroup", "aria-label": "Available test profiles"},
+        [...groups].map(([tn, ps]) => [groups.size > 1 ? el("div", {class: "tg"}, tn) : "", ps.map(p => pickRow(p, groups.size > 1))]))
+        : el("p", {class: "filter-empty"}, "No matching profiles are ready to run."),
+      blocked.length ? blockedList(blocked, profileId || want) : "");
+    renderSummary();
+  };
+  update(want ? PROFILES.filter(p => p.id === want) : PROFILES);
+  const picker = el("section", {class: "card pickcard"}, el("h2", {}, "Test profile"),
+    filters("pickerFilter", PROFILES, p => p.id, "name", update, want), list);
+  const preview = el("section", {class: "card", id: "summary", "aria-labelledby": "previewTitle"});
+  return el("section", {class: "card", "aria-labelledby": "runSetupTitle"},
+    el("h2", {id: "runSetupTitle"}, "Run setup"), el("div", {class: "start"}, picker, preview));
+}
+function runHistory(runs) {
+  const results = el("div");
+  const count = el("small", {role: "status"});
+  const picks = {selected: new Set()};
+  const cmp = UI.compareButton(picks.selected, runs);
+  picks.onChange = cmp.update;
+  let profiles = runs;
+  let matchesRun = () => true;
+  const update = () => {
+    const matches = profiles.filter(matchesRun);
+    count.textContent = `${matches.length} of ${runs.length} runs`;
+    results.replaceChildren(matches.length ? UI.runTable(matches, {withProfile: true, onDelete: r => deleteSavedRun(r.id), compare: picks})
+      : el("p", {class: "filter-empty"}, runs.length ? "No recent runs match these filters." : "No runs have been saved yet."));
+  };
+  update();
+  let toolbar = "";
+  if (runs.length) {
+    const [tenant, profile] = filters("historyFilter", runs, r => r.profile_id || r.profile_name || "(unknown)", "profile_name",
+      matches => { profiles = matches; update(); }).children;
+    const [dates, status] = UI.runFilters(runs, match => { matchesRun = match; update(); }).children;
+    toolbar = el("div", {class: "history-tools"}, dates, tenant, profile, status);
+  }
+  return el("section", {class: "card", id: "runHistory", "aria-labelledby": "runHistoryTitle", style: "margin-top:18px"},
+    el("h2", {id: "runHistoryTitle"}, "Recent runs", count, runs.length > 1 ? el("span", {class: "h2-action"}, cmp.node) : ""), toolbar, results);
 }
 function pickRow(p, grouped) {
   return el("label", {class: p.id === chosen ? "on" : ""},
     el("input", {type: "radio", name: "profile", value: p.id, checked: p.id === chosen,
-      onchange: () => { chosen = p.id; history.replaceState(null, "", "#" + p.id);
+      onchange: () => { chosen = p.id;
         document.querySelectorAll(".pick label").forEach(l => l.classList.toggle("on", l.querySelector("input").checked)); renderSummary(); }}),
     el("span", {style: "min-width:0"}, el("span", {class: "t"}, p.name), el("span", {class: "d"}, grouped ? modeLabel(p) : `${p.tenant_name} · ${modeLabel(p)}`)));
 }
@@ -235,40 +445,66 @@ function renderSummary() {
   const box = $("#summary"); if (!box) return;
   const p = PROFILES.find(x => x.id === chosen && x.ready);
   box.innerHTML = "";
-  if (!p) { box.append(el("h2", {}, "Nothing ready to run"), el("div", {class: "pad", style: "color:var(--muted)"}, "Fix a test profile so it’s ready, then come back.")); return; }
+  box.append(el("h2", {id: "previewTitle"}, "Run preview"));
+  if (!p) {
+    box.append(el("div", {class: "pad preview-empty"},
+      el("p", {id: "previewPrompt"}, "Select a test profile to preview and start the run."),
+      el("button", {class: "big", disabled: true, "aria-describedby": "previewPrompt"}, "Run")));
+    return;
+  }
   const u = parseFloat(p.users) || 0, r = parseFloat(p.user_tps) || 0, peak = parseFloat(p.peak_rps) || 0, f = parseFloat(p.stress_factor) || 2;
-  const go = el("button", {class: "primary big", onclick: () => start(p, go)}, "Start test");
-  const setup = [["Tenant", p.tenant_name], ["Scope", p.mode === "Integration" ? "Integration · the bank’s Ozone Connect" : "E2E · UK OB v" + p.version],
-    ["APIs", p.areas.map(a => `${a}: ${p.tests[a]} endpoint${p.tests[a] === 1 ? "" : "s"}`).join(" · ")],
-    ["Ramp up", `${p.spawn_rate} user${p.spawn_rate == 1 ? "" : "s"} per second`],
-    ["Per user", r > 0 ? `${r} requests per second` : "pauses 1–3 s between requests"]];
-  if (peak > 0) setup.push(["Throughput target", `${Math.round(peak * f * 10) / 10} req/s (peak ${peak} × ${f})`]);
-  if (p.pis_submits > 0) setup.push(["Payments", `${p.pis_submits} submission${p.pis_submits === 1 ? "" : "s"}, ${p.pis_submit_mode.toLowerCase()}`]);
-  setup.push([p.mode === "Integration" ? "Ozone Connect" : "Target URL", p.rs_host || "–"]);
+  const functional = p.suites.includes("Functional conformance");
+  const load = p.suites.some(s => s === "Performance" || s === "Schema conformance");
+  const payments = [];
+  if (functional && p.areas.includes("PIS")) payments.push("Functional checks can create test payments.");
+  if (load && p.pis_submits > 0) payments.push(`Load phase: ${p.pis_submits} payment submission${p.pis_submits === 1 ? "" : "s"}, ${p.pis_submit_mode.toLowerCase()}.`);
+  const last = (p.runs || [])[0];
+  const go = el("button", {class: "primary big", onclick: () => start(p, go)}, "Run");
+  const areas = p.areas.map(a => `${a} · ${p.tests[a]} endpoint${p.tests[a] === 1 ? "" : "s"}`).join(" / ");
+  const facts = [["Suites", p.suites.join(" · ")], ["API areas", areas]];
+  if (functional && Number(p.functional_delay_s) > 0)
+    facts.push(["Functional timing", `Starts after ${fmtDur(Number(p.functional_delay_s))}`]);
+  if (load) {
+    const main = `${u} user${u === 1 ? "" : "s"} · ${humanTime(p.run_time)}`;
+    const rate = r > 0 ? `~${Math.round(u * r * 10) / 10} req/s total · ${r} req/s per user` : "Users pause 1–3 s between requests";
+    facts.push(["Load", [main,
+      el("span", {class: "preview-detail"}, rate),
+      el("span", {class: "preview-detail"}, `Ramp-up: ${p.spawn_rate} user${Number(p.spawn_rate) === 1 ? "" : "s"}/s`),
+      Number(p.load_warmup_s) > 0 ? el("span", {class: "preview-detail"}, `${fmtDur(Number(p.load_warmup_s))} warm-up before recording`) : "",
+      p.suites.includes("Performance") && p.benchmark_avg_ms != null ? el("span", {class: "preview-detail"},
+        `Benchmarks · Avg ≤ ${formatLimit(p.benchmark_avg_ms)} ms per endpoint · 5xx ≤ ${formatBenchmarkRate(p.benchmark_5xx_pct)}`) : "",
+      p.suites.includes("Performance") && peak > 0 ? el("span", {class: "preview-detail"}, `Throughput target: ${Math.round(peak * f * 10) / 10} req/s (peak ${peak} × ${f})`) : ""]]);
+  }
+  if (p.areas.includes("PIS")) facts.push(["Payments", payments.join(" ") || "No payment submissions configured.", payments.length ? "note" : ""]);
   box.append(el("div", {class: "pad"},
     el("div", {class: "sname"}, p.name),
-    el("div", {class: "sline"}, `${p.suites.join(" + ")} · ${p.areas.join(" + ")}`),
-    el("div", {class: "sline strong"}, `${u} user${u === 1 ? "" : "s"} · ${humanTime(p.run_time)} · ${totalRps(p)}`),
+    el("div", {class: "preview-target"}, el("strong", {}, p.tenant_name),
+      el("span", {}, modeLabel(p)), el("code", {}, p.rs_host || "Target URL unavailable")),
+    el("dl", {class: "preview-facts"}, facts.map(([label, value, cls]) =>
+      el("div", {}, el("dt", {}, label), el("dd", {class: cls}, value)))),
     el("div", {class: "row", style: "margin-top:14px;gap:16px"}, go,
-      el("button", {class: "link", "aria-expanded": "false", onclick: e => { const d = $("#setupDl"); d.hidden = !d.hidden; e.target.setAttribute("aria-expanded", String(!d.hidden)); e.target.textContent = d.hidden ? "View setup ›" : "Hide setup"; }}, "View setup ›")),
-    el("div", {id: "setupDl", hidden: true, style: "margin-top:14px"}, el("dl", {class: "sum"}, setup.map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
-      el("a", {class: "link", href: "/ob-profiles#" + p.id, style: "display:inline-block;margin-top:10px"}, "Edit test profile"))));
+      el("a", {class: "link", href: "/ob-profiles#" + encodeURIComponent(p.id)}, "Edit test profile")),
+    el("p", {class: "preview-last"}, last ? el("a", {href: "/ob-run/" + encodeURIComponent(last.id)},
+      `Last run for this profile · ${last.summary?.verdict || "Saved"} · ${UI.when(last.summary?.started)}`) : "This profile has no saved runs.")));
 }
-async function start(p, btn, label = "Start test") {
+async function start(p, btn) {
+  const label = btn.textContent;
   btn.disabled = true; btn.textContent = "Starting…";
   try {
-    const r = await fetch("/swarm", {method: "POST", body: new URLSearchParams({ob_profile: p.id})});
-    const j = await r.json();
-    if (!j.success) throw new Error(j.message || "Locust did not start the run");
-    series = []; lastTs = 0; sawActive = true; startedAt = Date.now() / 1000; liveId = null; view = null;
-    await poll();
+    followStart(await UI.startProfile(p.id));
   } catch (e) { toast("Could not start: " + e.message, true); btn.disabled = false; btn.textContent = label; }
+}
+function followStart(since) {
+  series = []; lastTs = 0; sawActive = true; startedAt = since; liveId = null;
+  view = "starting";
+  $("#main").replaceChildren(el("h1", {}, "Starting test…"), el("p", {class: "lede", role: "status"}, "Opening the run dashboard."));
+  poll();
 }
 function latestRow(r, justNow) {
   const s = r.summary || {};
   const passed = s.verdict === "Passed";
   return el("section", {class: "latest" + (justNow ? " fresh" : ""), "aria-live": justNow ? "polite" : null},
-    el("span", {class: "lk"}, justNow ? "Run finished" : "Latest run"),
+    el("span", {class: "lk"}, justNow ? "Run finished" : "Latest across all profiles"),
     el("span", {class: "lv " + (s.verdict ? (passed ? "ok" : "bad") : ""), title: s.verdict_text || ""}, s.verdict || "Saved"),
     el("span", {class: "lt"}, `${r.profile_name || ""} · ${UI.when(s.started)}` + (s.requests != null ? ` · ${UI.num(s.requests)} requests · ${s.error_pct}% failed` : "")),
     el("span", {class: "la"}, el("a", {class: "btn", href: `/ob-run/${r.id}`}, "Open dashboard")));
@@ -276,45 +512,443 @@ function latestRow(r, justNow) {
 
 // -------------------------------------------------------------- dashboard ----
 // One dashboard per run: live while it runs, then it stays with the final numbers (also for past runs: /ob-run/<run id>).
+const RESULT_TABS = {load: "Load", schema: "Schema conformance", functional: "Functional conformance", fapi: "FAPI security"};
+let resultTab = null, resultRunId = null, chartHover = null;
+function selectResultTab(key, focus = false) {
+  resultTab = key;
+  const tabs = [...$("#resultTabs").querySelectorAll("button")];
+  for (const tab of tabs) {
+    const selected = tab.id === "tab-" + key;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    $("#" + tab.getAttribute("aria-controls")).hidden = !selected;
+    if (selected && focus) tab.focus();
+  }
+  if (focus && key === "load" && S) renderLoadCharts(S);
+}
+function renderResultTabs(st) {
+  const suites = st.profile?.suites || [];
+  const schema = suites.includes("schema") || !!st.schema;
+  const functional = suites.includes("functional") || !!st.functional;
+  const fapi = suites.includes("fapi") || !!st.fapi;
+  const keys = Object.keys(RESULT_TABS).filter(key => ({
+    load: suites.includes("performance") || schema || !(functional || fapi),
+    schema, functional, fapi,
+  })[key]);
+  if (resultRunId !== st.run_id) {
+    resultRunId = st.run_id;
+    resultTab = null;
+    chartHover = null;
+    FN_VIEW = {status: "problems", kind: "all"};
+    FAPI_VIEW = {status: "problems", kind: "all"};
+  }
+  const bar = $("#resultTabs");
+  if (bar.dataset.keys !== keys.join(",")) {
+    bar.dataset.keys = keys.join(",");
+    bar.replaceChildren(...keys.map((key, i) => el("button", {id: "tab-" + key, type: "button", role: "tab",
+      "aria-controls": "result-" + key, onclick: () => selectResultTab(key, true), onkeydown: event => {
+        const next = {ArrowLeft: (i + keys.length - 1) % keys.length, ArrowRight: (i + 1) % keys.length,
+          Home: 0, End: keys.length - 1}[event.key];
+        if (next == null) return;
+        event.preventDefault();
+        selectResultTab(keys[next], true);
+      }}, el("span", {class: "result-tab-title", id: `tab-title-${key}`}, RESULT_TABS[key]),
+      el("span", {class: "result-tab-badge"}), el("span", {class: "result-tab-summary"}),
+      el("span", {class: "result-tab-issues"}))));
+    for (const key of Object.keys(RESULT_TABS)) $("#result-" + key).hidden = true;
+    selectResultTab(keys.includes(resultTab) ? resultTab : keys[0]);
+  }
+  const statuses = resultTabStatuses(st);
+  for (const key of keys) {
+    const tab = $("#tab-" + key), status = statuses[key];
+    const badge = tab.querySelector(".result-tab-badge");
+    badge.id = `tab-status-${key}`;
+    badge.className = "result-tab-badge " + status.tone;
+    badge.textContent = status.label;
+    const summary = tab.querySelector(".result-tab-summary");
+    summary.id = `tab-summary-${key}`;
+    summary.textContent = status.summary;
+    const issues = tab.querySelector(".result-tab-issues");
+    issues.id = `tab-issues-${key}`;
+    issues.textContent = status.issues.join(" · ");
+    tab.setAttribute("aria-labelledby", `tab-title-${key}`);
+    tab.setAttribute("aria-describedby", `${badge.id} ${status.issues.length ? issues.id : summary.id}`);
+  }
+}
+
+function loadPreparation(st) {
+  if (st.state === "finished") return "";
+  if (st.phase === "warmup") return "Warming up";
+  if (st.state === "spawning" || (st.target_users > 0 && st.users < st.target_users && st.state === "running"))
+    return "Ramping up";
+  if (st.functional?.running || (st.phase_deadline != null && st.phase !== "load")) return "Waiting for load";
+  return "";
+}
+
+function loadKpis(st) {
+  const b = st.benchmarks, t = st.traffic;
+  const rows = st.endpoints.filter(e => e.http_4xx != null);
+  const errorRate = rate(t.http_5xx, t.requests);
+  const preparation = loadPreparation(st);
+  return {rows, errorRate, preparation, overErrors: b.error_pct != null && errorRate > b.error_pct,
+    belowTarget: !preparation && b.rps != null && st.benchmark_rps != null &&
+      st.benchmark_rps < b.rps * (b.rps_tolerance ?? 1),
+    slow: b.avg_ms == null ? null : rows.filter(e => e.requests > 0 && e.avg_ms > b.avg_ms).length};
+}
+
+function resultTabStatuses(st) {
+  const {errorRate, overErrors, belowTarget, slow, preparation} = loadKpis(st);
+  const b = st.benchmarks, traffic = st.traffic, finished = st.state === "finished";
+  const status = (assessed, issues, summary, pending = !finished) =>
+    issues.length ? {tone: "bad", label: "NOT OK", issues, summary: ""} :
+    pending ? {tone: "", label: "In progress", issues, summary} :
+    assessed ? {tone: "ok", label: "OK", issues, summary} :
+    {tone: "", label: "Not assessed", issues, summary};
+  const loadIssues = [
+    belowTarget ? `RPS ${formatRps(st.benchmark_rps)} < ${formatRps(b.rps)}` : "",
+    overErrors ? `5xx ${formatBenchmarkRate(errorRate)} > ${formatBenchmarkRate(b.error_pct)}` : "",
+    slow > 0 ? `${fmtNum(slow)} slow endpoint${slow === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
+  const loadSummary = traffic.requests ? [
+    `${formatRps(finished && b.rps != null ? st.benchmark_rps ?? st.total.rps : st.live_rps ?? st.total.rps)} RPS`,
+    `${formatRate(errorRate)} 5xx`, slow != null ? `${fmtNum(slow)} slow` : "",
+  ].filter(Boolean).join(" · ") : "No API requests recorded";
+  const schema = st.schema, schemaIssues = [];
+  if (schema?.failed) {
+    const endpoints = schema.endpoints.filter(e => e.failed > 0).length;
+    schemaIssues.push(`${fmtNum(schema.failed)} failed responses`, `${fmtNum(endpoints)} endpoint${endpoints === 1 ? "" : "s"}`);
+  }
+  if (schema?.errors?.length) schemaIssues.push(`${fmtNum(schema.errors.length)} validation errors`);
+  const fn = st.functional, fc = fn?.counts || {};
+  const failed = (fc.failed || 0) + (fc.error || 0);
+  const fa = st.fapi, fac = fa?.counts || {};
+  const faFailed = (fac.failed || 0) + (fac.error || 0);
+  return {
+    load: preparation ? status(false, [], preparation) : status(b.avg_ms != null && traffic.requests > 0, loadIssues, loadSummary),
+    schema: status(schema?.validated > 0, schemaIssues,
+      schema?.validated ? `${fmtNum(schema.validated)} responses validated` : "No responses validated"),
+    functional: status(fn?.results?.length > 0, failed ? [`${fmtNum(failed)} failed test cases`] : [],
+      fn?.done ? `${fmtNum(fc.passed || 0)} of ${fmtNum(fn.total)} cases passed` : "No test cases recorded"),
+    fapi: status(fa?.results?.length > 0, faFailed ? [`${fmtNum(faFailed)} failed FAPI checks`] : [],
+      fa?.done ? `${fmtNum(fac.passed || 0)} of ${fmtNum(fa.total)} checks passed` : "No checks recorded"),
+  };
+}
+
+function openResult(key, section) {
+  selectResultTab(key, true);
+  if (!section) return;
+  const detail = $("#" + section);
+  if (detail) { detail.open = true; detail.scrollIntoView({block: "nearest"}); }
+}
+function resultDisclosure(id, title, countId, tableId) {
+  return el("details", {class: "card result-disclosure", id},
+    el("summary", {}, title, el("small", {id: countId})), el("div", {class: "scroll", id: tableId}));
+}
+const LOAD_CHARTS = {
+  chRps: ["Throughput", "requests/s and concurrent users"],
+  chRt: ["Average response time by endpoint", ""],
+  chPercentiles: ["Response time percentiles", "rolling p50, p95 and p99"],
+  chHttp: ["HTTP error and failure rates", "per second"],
+  chNetwork: ["Network latency over time", "TCP probes and wait for the first byte"],
+  chTiming: ["Where the time goes", "average per request by endpoint"],
+};
+
+function chartIcon(label, path, onclick, opensDialog = false) {
+  const icon = svgEl("svg", {viewBox: "0 0 24 24", width: 17, height: 17, fill: "none",
+    stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true"});
+  icon.append(svgEl("path", {d: path}));
+  return el("button", {class: "chart-icon", type: "button", "aria-label": label, title: label,
+    "aria-haspopup": opensDialog ? "dialog" : null, "aria-controls": opensDialog ? "loadChartDialog" : null,
+    autofocus: !opensDialog, onclick}, icon);
+}
+
+function loadChartCard(id, title, note) {
+  const expand = chartIcon("Expand " + title, "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5", () => openLoadChart(id), true);
+  expand.hidden = id === "chRt";
+  return el("section", {class: "card"},
+    el("div", {class: "load-chart-head"}, el("h2", {}, title, note ? el("small", {}, note) : ""), expand),
+    el("div", {class: id === "chRt" ? "endpoint-bars" : "chart", id}));
+}
+
+function openLoadChart(id) {
+  const dialog = $("#loadChartDialog"), box = $("#loadChartLarge");
+  const [title, note] = LOAD_CHARTS[id];
+  dialog.dataset.chart = id;
+  $("#loadChartDialogTitle").replaceChildren(title, note ? el("small", {}, note) : "");
+  box.className = id === "chRt" ? "endpoint-bars" : "chart";
+  delete box.dataset.key;
+  box._setCursor = null;
+  box._lineGeometry = null;
+  updateChartHover(null);
+  dialog.showModal();
+  renderLoadChart(id, box, S);
+}
+
 function showDash() {
   view = "dash";
   const m = $("#main"); m.innerHTML = "";
   m.append(el("a", {class: "back", href: "/ob-run"}, "‹ Run a test"),
     el("div", {class: "live-head"},
-      el("div", {style: "min-width:0"}, el("h1", {id: "lvTitle"}, "Running"), el("div", {class: "row", id: "lvMeta"})),
-      el("div", {class: "lv-side"}, el("div", {class: "row", style: "justify-content:space-between;gap:14px"}, el("span", {class: "state", id: "lvState"}, el("span", {class: "dot"}), el("span", {}, "Running")),
-          el("div", {class: "row", id: "lvActs"})),
-        el("div", {class: "progress", id: "lvProg"}, el("i", {id: "lvBar", style: "width:0"})),
-        el("div", {id: "lvTime", style: "font-size:12.5px;color:var(--muted);margin-top:4px"}))),
+      el("h1", {id: "lvTitle"}, "Running"),
+      el("div", {class: "row", id: "lvActs"})),
     el("div", {id: "lvBanner"}),
-    el("div", {class: "tiles", id: "lvTiles"}),
-    el("section", {class: "card hidden", id: "fnSec"}),
-    el("div", {class: "charts", id: "perfSec"},
-      el("section", {class: "card"}, el("h2", {}, "Throughput", el("small", {}, "requests per second")), el("div", {class: "chart", id: "chRps"})),
-      el("section", {class: "card"}, el("h2", {}, "Response time", el("small", {}, "milliseconds, rolling")), el("div", {class: "chart", id: "chRt"}))),
-    el("section", {class: "card", style: "margin-top:18px", id: "epSec"}, el("h2", {}, "Endpoints", el("small", {}, "whole run")), el("div", {class: "scroll", id: "lvTable"})),
-    el("section", {class: "card hidden", id: "lvErrSec"}, el("h2", {}, "Failures", el("small", {}, "most frequent first")), el("div", {class: "scroll", id: "lvErrors"})));
+    el("div", {class: "run-overview"},
+      el("div", {id: "lvFailureOverview"}),
+      el("section", {class: "card run-status", "aria-labelledby": "lvStatusTitle"},
+        el("h2", {id: "lvStatusTitle"}, "Run status"),
+        el("div", {class: "pad"},
+          el("span", {class: "state", id: "lvState"}, el("span", {class: "dot"}), el("span", {}, "Running")),
+          el("div", {class: "run-progress", id: "lvProg"},
+            el("div", {class: "progress", role: "progressbar", "aria-label": "Run progress"},
+              el("i", {id: "lvBar"}), el("div", {id: "lvPhaseSegments", "aria-hidden": "true"})),
+            el("span", {class: "run-progress-value", "aria-hidden": "true"})),
+          el("div", {id: "lvPhaseKey", class: "run-phase-key"}),
+          el("div", {id: "lvTime"}),
+          el("dl", {class: "run-facts run-context", id: "lvMeta"})))),
+    el("div", {id: "lvTrend"}),
+    el("div", {class: "result-tabs", id: "resultTabs", role: "tablist", "aria-label": "Test scope"}),
+    el("div", {id: "result-load", role: "tabpanel", "aria-labelledby": "tab-load", tabindex: 0, hidden: true},
+      el("div", {class: "tiles", id: "lvTiles"}),
+      el("div", {class: "charts"}, Object.entries(LOAD_CHARTS).map(([id, [title, note]]) => loadChartCard(id, title, note))),
+      resultDisclosure("epSec", "Endpoints", "endpointCount", "lvTable"),
+      resultDisclosure("lvErrSec", "Request errors and failures", "failureCount", "lvErrors")),
+    el("section", {class: "card", id: "result-schema", role: "tabpanel", "aria-labelledby": "tab-schema", tabindex: 0, hidden: true}),
+    el("div", {id: "result-functional", role: "tabpanel", "aria-labelledby": "tab-functional", tabindex: 0, hidden: true},
+      el("section", {class: "card", id: "fnSec"})),
+    el("div", {id: "result-fapi", role: "tabpanel", "aria-labelledby": "tab-fapi", tabindex: 0, hidden: true},
+      el("section", {class: "card", id: "fapiSec"})),
+    el("dialog", {class: "stop-dialog", id: "stopDialog", "aria-labelledby": "stopDialogTitle",
+      "aria-describedby": "stopDialogNote"},
+      el("form", {method: "dialog", onsubmit: event => {
+        if (event.submitter?.value !== "stop") return;
+        event.preventDefault();
+        $("#stopDialog").close();
+        stop();
+      }},
+        el("h2", {id: "stopDialogTitle"}, "Stop this run?"),
+        el("p", {id: "stopDialogNote"}, "The dashboard and report will include the results recorded so far."),
+        el("div", {class: "row"},
+          el("button", {type: "submit", value: "cancel", autofocus: true}, "Keep running"),
+          el("button", {type: "submit", class: "stop", value: "stop"}, "Stop run")))),
+    el("dialog", {class: "chart-dialog", id: "loadChartDialog", "aria-labelledby": "loadChartDialogTitle", onclose: () => updateChartHover(null)},
+      el("div", {class: "load-chart-head"}, el("h2", {id: "loadChartDialogTitle"}),
+        chartIcon("Close expanded chart", "m6 6 12 12M18 6 6 18", () => $("#loadChartDialog").close())),
+      el("div", {id: "loadChartLarge"})));
 }
 function dashActions(st, finished, stopping) {
   const box = $("#lvActs"), key = finished ? "done:" + st.run_id : "live:" + stopping;
   if (box.dataset.key === key) return;
   box.dataset.key = key; box.innerHTML = "";
-  if (!finished) { box.append(el("button", {class: "stop", id: "lvStop", onclick: stop, disabled: stopping}, "Stop")); return; }
+  if (OBGuide.demo && finished) return;
+  if (!finished) {
+    if (stopping) $("#stopDialog").close();
+    box.append(el("button", {class: "stop", id: "lvStop", "aria-haspopup": "dialog", "aria-controls": "stopDialog",
+      onclick: () => $("#stopDialog").showModal(), disabled: stopping}, "Stop"));
+    return;
+  }
+  $("#stopDialog").close();
   const id = st.run_id, pid = st.profile && st.profile.id, p = PROFILES.find(x => x.id === pid);
   box.append(
-    el("a", {class: "btn primary", href: `/ob-runs/${id}/report`, target: "_blank", rel: "noopener"}, "Generate report"),
-    UI.menu([{label: "Report as PDF", href: `/ob-runs/${id}/report-pdf`}, {label: "Summary (Markdown)", href: `/ob-runs/${id}/summary`},
-             {label: "Data (CSV)", href: `/ob-runs/${id}/csv`}], {label: "Export ▾", name: "Export this run"}),
-    pid ? el("button", {disabled: p && !p.ready, title: p && !p.ready ? "The test profile needs attention" : "", onclick: e => { chosen = pid; start({id: pid}, e.currentTarget, "Run again"); }}, "Run again") : "");
+    UI.menu(UI.runExports(id), {label: "Export ▾", name: "Export this run"}),
+    p?.ready ? el("button", {type: "button", onclick: event => start(p, event.currentTarget)}, "Rerun") :
+    p ? el("a", {class: "btn", href: fixHref(p, p.fixes?.[0])}, "Fix profile to rerun") : "",
+    el("button", {class: "delete-run", type: "button", onclick: () => deleteSavedRun(id)}, "Delete run"));
 }
+async function deleteSavedRun(id) {
+  try {
+    if (!await UI.deleteRun(id)) return;
+    if (view === "dash") {
+      history.replaceState(null, "", "/ob-run");
+      S = null;
+    }
+    sawActive = false;
+    await showStart(null);
+    toast("Run deleted.");
+  } catch (e) { toast(e.message, true); }
+}
+function benchmarkOverview(st) {
+  const b = st.benchmarks;
+  if (b.avg_ms == null && b.error_pct == null && b.rps == null) return "";
+  const {rows, slow, errorRate, overErrors, belowTarget} = loadKpis(st);
+  const measured = rows.filter(e => e.requests > 0 && e.avg_ms != null);
+  const worst = measured.reduce((current, endpoint) => !current || endpoint.avg_ms > current.avg_ms ? endpoint : current, null);
+  const traffic = st.traffic;
+  const throughput = st.benchmark_rps;
+  const tolerance = b.rps_tolerance ?? 1;
+  const checks = [
+    ["Sustained throughput", throughput == null ? "No samples" : `${formatRps(throughput)} req/s`,
+      b.rps == null ? "Not set" : `≥ ${formatRps(b.rps)} req/s`,
+      b.rps != null && throughput != null ? !belowTarget : null,
+      b.rps != null && tolerance < 1 ? `Passes from ${formatRps(b.rps * tolerance)} req/s with tolerance` : ""],
+    ["Average per endpoint", worst ? `${formatLimit(worst.avg_ms)} ms (slowest)` : "No samples",
+      b.avg_ms == null ? "Not set" : `≤ ${formatLimit(b.avg_ms)} ms each`, worst && b.avg_ms != null ? slow === 0 : null,
+      worst ? [worst.name, slow > 0 ? `${fmtNum(slow)} of ${fmtNum(measured.length)} over the limit` : ""].filter(Boolean).join(" · ") : ""],
+    ["5xx error rate", errorRate == null ? "No requests" : formatBenchmarkRate(errorRate),
+      b.error_pct == null ? "Not set" : `≤ ${formatBenchmarkRate(b.error_pct)}`, b.error_pct != null && errorRate != null ? !overErrors : null,
+      errorRate == null ? "" : `${fmtNum(traffic.http_5xx)} of ${fmtNum(traffic.requests)} API requests`],
+  ];
+  return el("div", {class: "benchmark-wrap"}, el("table", {class: "benchmark-table", "aria-label": "Benchmark results"},
+    el("thead", {}, el("tr", {}, ["Benchmark", "Measured", "Target", "Result"].map(name => el("th", {scope: "col"}, name)))),
+    el("tbody", {}, checks.map(([name, value, target, ok, note]) => el("tr", {},
+      el("th", {scope: "row"}, name),
+      el("td", {}, value, note ? el("small", {class: "benchmark-note"}, note) : ""),
+      el("td", {}, target),
+      el("td", {}, el("span", {class: `fchip ${ok == null ? "" : ok ? "ok" : "bad"}`},
+        ok == null ? "Not assessed" : ok ? "Met" : "Missed")))))));
+}
+
+function renderRunOverview(st, summary) {
+  if (st.state !== "finished" || !["Passed", "Failed"].includes(summary.verdict)) return;
+  const box = $("#lvFailureOverview");
+  if (box.firstElementChild) return;
+  const passed = summary.verdict === "Passed";
+  const verdictText = summary.verdict_text?.split(" See the attestation summary")[0];
+  const counts = new Map();
+  for (const error of st.errors) {
+    const http = error.status;
+    const code = error.error.match(/"(?:Code|ErrorCode)"\s*:\s*"([^"]+)"/)?.[1];
+    const category = [http && "HTTP " + http, code].filter(Boolean).join(" · ") || "Other request errors";
+    counts.set(category, (counts.get(category) || 0) + error.count);
+  }
+  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const functional = st.functional?.counts;
+  const functionalProblems = (functional?.failed || 0) + (functional?.error || 0) + (functional?.warning || 0);
+  const fapiCounts = st.fapi?.counts;
+  const fapiProblems = (fapiCounts?.failed || 0) + (fapiCounts?.error || 0) + (fapiCounts?.warning || 0);
+  const profile = PROFILES.find(p => p.id === st.profile?.id);
+  const fix = profile && !profile.ready ? profile.fixes?.[0] : null;
+  box.append(el("section", {class: "card failure-overview"},
+    el("h2", {}, passed ? "Why this run passed" : "Why this run failed"),
+    el("div", {class: "pad"},
+      el("div", {}, verdictText || (passed ? "The run met the attestation criteria." : "The run did not meet the attestation criteria.")),
+      benchmarkOverview(st),
+      !passed && top.length ? el("div", {}, el("strong", {}, "Most common request failures"),
+        el("ul", {}, top.map(([category, count]) =>
+          el("li", {}, category + " · " + fmtNum(count) + " recorded")))) : "",
+      !passed && fix ? el("div", {}, el("strong", {}, "Current profile blocker. "), fix.text) : "",
+      !passed ? el("div", {class: "row"},
+        top.length ? el("button", {class: "btn", onclick: () => openResult("load", "lvErrSec")}, "Inspect request failures") : "",
+        functionalProblems ? el("button", {class: "btn", onclick: () => openResult("functional")}, "Inspect functional checks") : "",
+        fapiProblems ? el("button", {class: "btn", onclick: () => openResult("fapi")}, "Inspect FAPI checks") : "",
+        st.schema?.failed ? el("button", {class: "btn", onclick: () => openResult("schema")}, "Inspect schema findings") : "") : "")));
+}
+const LIVE_POLL_MS = 1000;
+const CHART_TRANSITION_MS = 480;
+const LIVE_CLOCK_LIMIT_S = 3;
+let polling = false;
+let progressFrame = 0;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function contentChanged(node, data) {
+  const key = JSON.stringify(data);
+  if (node.dataset.key === key) return false;
+  node.dataset.key = key;
+  return true;
+}
+
+function runPhaseTimeline(st, duration) {
+  const timing = st.phase_timing;
+  if (!timing || !st.started) return [];
+  const phases = [];
+  const add = (key, label, from, to) => { if (to > from) phases.push({key, label, from, to}); };
+  if (timing.functional_wait_s > 0) add("functional", "Functional wait", st.started, st.started + timing.functional_wait_s);
+  if (st.phase === "functional") return st.phase_deadline != null ? phases : [];
+  if (!["warmup", "load"].includes(st.phase)) return [];
+  const warmup = timing.warmup_started;
+  const measured = st.load_started || (warmup && warmup + timing.warmup_s);
+  if (!measured || (!duration && st.phase === "load")) return [];
+  if (warmup) add("warmup", "Warm-up", warmup, measured);
+  if (duration) add("measured", "Measured test", measured, measured + duration);
+  return phases;
+}
+
+function drawPhaseTimeline(phases, duration, track, legend) {
+  if (contentChanged(track, phases)) track.replaceChildren(...phases.map(({key, from, to}) =>
+    el("span", {class: "run-phase-segment", "data-phase": key, style: `width:${100 * (to - from) / duration}%`}, el("i"))));
+  const labels = phases.map(({key, label, from, to}) => [key, label + " · " + fmtDur(to - from)]);
+  if (contentChanged(legend, labels)) legend.replaceChildren(...labels.map(([key, label]) =>
+    el("span", {"data-phase": key}, label)));
+}
+
+function renderLiveProgress(st, stopping) {
+  const time = $("#lvTime"), bar = $("#lvBar"), progress = $("#lvProg");
+  const track = bar.parentElement, value = progress.lastElementChild;
+  const received = performance.now();
+  const functional = st.functional?.running ? st.functional : st.fapi?.running ? st.fapi : null;
+  const deadline = stopping ? null : st.phase_deadline;
+  const started = st.load_started || st.started;
+  const duration = Number(st.run_time) || 0;
+  const segments = $("#lvPhaseSegments"), legend = $("#lvPhaseKey");
+  const phases = functional ? [] : runPhaseTimeline(st, duration);
+  const segmented = phases.length > 0;
+  const phaseDuration = phases.reduce((sum, {from, to}) => sum + to - from, 0);
+  drawPhaseTimeline(phases, phaseDuration, segments, legend);
+  progress.toggleAttribute("data-segmented", segmented);
+  const ticking = !stopping && !functional && (deadline != null || !!started);
+  const indeterminate = !segmented && !stopping && (functional ? !functional.total : deadline != null || !duration || !started);
+  progress.toggleAttribute("data-indeterminate", indeterminate);
+  if (indeterminate) {
+    track.removeAttribute("aria-valuenow");
+    setText(value, "");
+  }
+  const tick = frameTime => {
+    if (view !== "dash" || S !== st) return;
+    const age = Math.max(0, (frameTime - received) / 1000);
+    const now = st.now + (ticking ? Math.min(age, LIVE_CLOCK_LIMIT_S) : 0);
+    const elapsed = started ? Math.max(0, now - started) : 0;
+    let fraction = 0;
+    if (functional) {
+      const f = functional;
+      setText(time, `${f === st.fapi ? "FAPI check" : "Test case"} ${Math.min(f.done + 1, f.total)} of ${f.total}` +
+        (f.current ? ": " + f.current : "") + ((st.profile?.suites || []).length > 1 ? " · the load starts after" : ""));
+      fraction = f.done / Math.max(1, f.total);
+    } else if (deadline != null) {
+      setText(time, `${st.phase === "warmup" ? "Recording" : "Functional checks"} start in ${fmtDur(Math.ceil(deadline - now))}`);
+    } else {
+      setText(time, duration ? `${fmtDur(Math.min(elapsed, duration))} of ${fmtDur(duration)} · ends by itself` :
+        `${fmtDur(elapsed)} · runs until you press Stop`);
+      fraction = duration ? (reducedMotion.matches ? Math.floor(elapsed) : elapsed) / duration : Number(stopping);
+    }
+    const clock = reducedMotion.matches ? Math.floor(now - st.started) + st.started : now;
+    if (segmented) {
+      let clocked = 0;
+      phases.forEach(({from, to}, i) => {
+        const spent = Math.min(to - from, Math.max(0, clock - from));
+        segments.children[i].firstElementChild.style.transform = `scaleX(${spent / (to - from)})`;
+        clocked += spent;
+      });
+      fraction = clocked / phaseDuration;
+    }
+    if (!indeterminate) {
+      const clamped = Math.min(1, Math.max(0, fraction));
+      const percent = String(clamped === 1 ? 100 : Math.floor(100 * clamped));
+      const transform = `scaleX(${clamped})`;
+      if (bar.style.transform !== transform) bar.style.transform = transform;
+      if (track.getAttribute("aria-valuenow") !== percent) track.setAttribute("aria-valuenow", percent);
+      setText(value, percent + "%");
+    }
+    if (ticking && age < LIVE_CLOCK_LIMIT_S) progressFrame = requestAnimationFrame(tick);
+  };
+  tick(received);
+}
+
 function renderDash(st) {
+  cancelAnimationFrame(progressFrame);
   const finished = st.state === "finished";
   const p = st.profile || {};
-  $("#lvTitle").textContent = p.name || "Running";
-  const meta = $("#lvMeta"); meta.innerHTML = "";
-  meta.append(el("span", {class: "chip"}, p.tenant || ""), el("span", {class: "chip"}, p.mode === "Integration" ? "Integration · Ozone Connect" : "E2E"),
-    ...(p.suites || []).map(s => el("span", {class: "chip"}, {schema: "Schema conformance", functional: "Functional conformance"}[s] || "Performance")),
-    el("span", {class: "chip"}, (p.areas || []).join(" + ")));
+  setText($("#lvTitle"), p.name || "Running");
+  const meta = $("#lvMeta");
+  const suites = (p.suites || []).map(s => ({
+    performance: "Performance", schema: "Schema conformance", functional: "Functional conformance", fapi: "FAPI security",
+  }[s] || s));
+  const facts = [["Tenant profile", p.tenant], ["Testing mode", p.mode && (p.mode === "Integration" ? "Ozone Connect" : "End-to-end")],
+    ["API scope", (p.areas || []).join(" · ")], ["Test suites", suites.join(" · ")], ["Standard", p.standard]];
+  if (contentChanged(meta, facts)) meta.replaceChildren(...facts.filter(([, value]) => value).map(([label, value]) =>
+    el("div", {}, el("dt", {}, label), el("dd", {}, value))));
   const stopping = !finished && (st.state === "stopping" || st.state === "cleanup" || (st.state === "stopped" && !st.record));
   const stEl = $("#lvState"), s = (st.record || {}).summary || {};
   if (finished) {
@@ -323,96 +957,394 @@ function renderDash(st) {
     stEl.title = s.verdict_text || "";
   } else {
     stEl.className = "state" + (stopping || st.state === "spawning" ? " wait" : ""); stEl.title = "";
-    stEl.replaceChildren(el("span", {class: "dot"}), el("span", {}, st.state === "spawning" ? "Ramping up" : stopping ? "Finishing: building the report" : "Running"));
+    setText(stEl.lastElementChild, st.functional?.running ? "Functional conformance" : st.fapi?.running ? "FAPI security" :
+      !stopping && st.phase_deadline != null ? (st.phase === "warmup" ? "Warming up" : "Waiting for functional checks") :
+      stopping ? "Finishing: building the report" : st.state === "spawning" ? "Ramping up" : "Running");
   }
   dashActions(st, finished, stopping);
   $("#lvProg").classList.toggle("hidden", finished);
-  if (finished) $("#lvTime").textContent = `${UI.when(st.started)} · ran ${fmtDur(st.duration_s)}` + (s.verdict_text ? " · " + s.verdict_text : "");
-  else {
-    const fnRun = st.functional && st.functional.running;
-    if (fnRun) {
-      const f = st.functional;
-      stEl.lastChild.textContent = "Functional conformance";
-      $("#lvTime").textContent = `Test case ${Math.min(f.done + 1, f.total)} of ${f.total}` + (f.current ? ": " + f.current : "") + ((p.suites || []).length > 1 ? " · the load starts after" : "");
-      $("#lvBar").style.width = Math.min(100, 100 * f.done / Math.max(1, f.total)) + "%";
-    } else {
-      const from = st.load_started || st.started, el_ = from ? st.now - from : 0;
-      $("#lvTime").textContent = st.run_time ? `${fmtDur(el_)} of ${fmtDur(st.run_time)} · ends by itself` : `${fmtDur(el_)} · runs until you press Stop`;
-      $("#lvBar").style.width = st.run_time ? Math.min(100, 100 * el_ / st.run_time) + "%" : (stopping ? "100%" : "0");
-    }
+  $("#lvPhaseKey").classList.toggle("hidden", finished);
+  if (finished) {
+    const record = st.record || {};
+    const timestamp = seconds => {
+      if (!Number.isFinite(seconds)) return "–";
+      const date = new Date(seconds * 1000);
+      const label = date.toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit",
+        minute: "2-digit", second: "2-digit", hour12: false,
+        year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric"});
+      return el("time", {datetime: date.toISOString(), title: date.toLocaleString()}, label);
+    };
+    $("#lvTime").replaceChildren(el("dl", {class: "run-facts run-timing"},
+      [["Started", timestamp(record.started_at ?? st.started)],
+       ["Finished", timestamp(record.finished_at ?? st.ended)],
+       ["Duration", (record.started_at != null ? record.elapsed_s : st.duration_s)]]
+        .map(([label, value]) => el("div", {}, el("dt", {}, label),
+          el("dd", {}, label === "Duration" ? (value == null ? "–" : fmtDur(value)) : value)))));
   }
-  const b = $("#lvBanner"); b.innerHTML = "";
-  if (st.error) b.append(el("div", {class: "banner bad"}, "Settings problem, no requests are being sent: " + st.error));
-  (st.notices || []).forEach(n => b.append(el("div", {class: "banner"}, n)));
-  const t = st.total, failPct = t.requests ? (100 * t.failures / t.requests) : 0;
-  const rps = v => (v ?? 0).toLocaleString("en-GB", {maximumFractionDigits: 1});
-  const tiles = [["Users", fmtNum(st.users), finished ? "at the peak" : st.target_users ? `of ${st.target_users}` : ""],
-    ["Requests per second", rps(t.rps), finished ? `average · peak ${rps(t.peak_rps)}` : st.user_tps ? `${st.user_tps} per user` : "now"],
-    ["Requests", fmtNum(t.requests), finished ? "in total" : "so far"],
-    ["Failed requests", (Math.round(failPct * 100) / 100) + "%", fmtNum(t.failures) + " failed", t.failures > 0],
-    ["Response time p95", fmtMs(t.p95_ms), "average " + fmtMs(t.avg_ms)]];
-  if (st.schema) tiles.push(["Schema conformance", st.schema.validated ? `${fmtNum(st.schema.passed)} / ${fmtNum(st.schema.validated)}` : "–",
-    st.schema.failing ? `${st.schema.failing} of ${st.schema.endpoints} endpoints failing` : `${st.schema.endpoints} endpoints, all conform`, st.schema.failing > 0]);
-  const fn = st.functional, load = (p.suites || []).some(x => x === "performance" || x === "schema");
-  if (fn) {
-    const c = fn.counts || {}, bad = (c.failed || 0) + (c.error || 0);
-    tiles.unshift(["Functional conformance", fn.running ? `${fn.done} / ${fn.total}` : bad ? `${bad} failed` : `${c.passed || 0} passed`,
-      fn.running ? "test cases run" : `${bad ? (c.passed || 0) + " passed · " : ""}${c.warning || 0} warnings · of ${fn.total}`, !fn.running && bad > 0]);
-  }
-  if (fn && !load) tiles.splice(1);   // functional only: no load figures
-  $("#perfSec").classList.toggle("hidden", !!fn && !load);
-  $("#epSec").classList.toggle("hidden", !!fn && !load);
-  renderFunctional(fn, finished);
-  const tl = $("#lvTiles"); tl.innerHTML = "";
-  tiles.forEach(([k, v, sub, bad]) => tl.append(el("div", {class: "tile" + (bad ? " bad" : "")}, el("div", {class: "k"}, k), el("div", {class: "v"}, v), el("div", {class: "s"}, sub))));
-  const t0 = series.length ? series[0][0] : 0;
-  lineChart($("#chRps"), series, [{i: 2, name: "Requests/s", color: "var(--s1)"}, {i: 3, name: "Failures/s", color: "var(--bad)"}], t0, v => v.toFixed(1));
-  lineChart($("#chRt"), series, [{i: 4, name: "Median (p50)", color: "var(--s1)"}, {i: 5, name: "p95", color: "var(--s2)"}], t0, v => Math.round(v) + " ms");
-  const rows = st.endpoints;
-  $("#lvTable").replaceChildren(rows.length ? el("table", {},
-    el("tr", {}, ["", "Endpoint", "Requests", "Failures", "Average", "p95", finished ? "Req/s average" : "Req/s now"].map(h => el("th", {}, h))),
+  renderResultTabs(st);
+  renderRunOverview(st, s);
+  if (!finished) renderLiveProgress(st, stopping);
+  const b = $("#lvBanner");
+  if (contentChanged(b, [st.error, st.notices])) b.replaceChildren(
+    st.error ? el("div", {class: "banner bad"}, "Settings problem, no requests are being sent: " + st.error) : "",
+    (st.notices || []).map(n => el("div", {class: "banner"}, n)));
+  if ($("#tab-schema")) renderSchema(st.schema, finished);
+  if ($("#tab-functional")) renderFunctional(st.functional, finished);
+  if ($("#tab-fapi")) renderFunctional(st.fapi, finished, FAPI_SUITE);
+  if ($("#tab-load")) renderLoad(st, finished);
+  OBGuide.show("run", "dashboard");
+}
+
+const formatRps = v => v == null ? "–" : v.toLocaleString("en-GB", {maximumFractionDigits: 2});
+const rate = (count, total) => total ? 100 * count / total : null;
+const formatLimit = v => v.toLocaleString("en-GB", {maximumFractionDigits: 4});
+const formatRate = v => v == null ? "–" : formatRps(v) + "%";
+const formatBenchmarkRate = v => v == null ? "–" : formatLimit(v) + "%";
+
+function renderLoad(st, finished) {
+  const t = st.total, traffic = st.traffic, b = st.benchmarks;
+  const {rows, errorRate, overErrors, belowTarget, slow, preparation} = loadKpis(st);
+  const shownRps = finished && b.rps != null && st.benchmark_rps != null ? st.benchmark_rps : finished ? t.rps : st.live_rps ?? t.rps;
+  const rpsNote = preparation || (b.rps != null ? `${finished ? "Steady-state · " : ""}target ${formatRps(b.rps)} req/s` :
+    finished ? `Average · peak ${formatRps(t.peak_rps)}` : st.user_tps ? `${st.user_tps} per user` : "Current");
+  const tiles = [
+    ["Users", fmtNum(st.users), finished ? "Peak concurrency" : st.target_users ? `of ${st.target_users}` : ""],
+    ["Requests per second", formatRps(shownRps), rpsNote, belowTarget],
+    ["API requests", fmtNum(traffic.requests), finished ? "In total" : "So far"],
+    ["Failed requests · 4xx", formatRate(rate(traffic.http_4xx, traffic.requests)), `${fmtNum(traffic.http_4xx)} requests`],
+    ["Error rate · 5xx", formatRate(errorRate), `${fmtNum(traffic.http_5xx)} requests${b.error_pct != null ? ` · max ${formatBenchmarkRate(b.error_pct)}` : ""}`, !preparation && overErrors],
+    ["Slow endpoints", fmtNum(slow), b.avg_ms == null ? "No latency benchmark" : `Average over ${fmtMs(b.avg_ms)}`, !preparation && slow > 0],
+  ];
+  const tileBox = $("#lvTiles");
+  if (!tileBox.firstElementChild) tileBox.append(...tiles.map(([label]) =>
+    el("div", {class: "tile"}, el("div", {class: "k"}, label), el("div", {class: "v"}), el("div", {class: "s"}))));
+  tiles.forEach(([, value, note, bad], i) => {
+    const tile = tileBox.children[i];
+    tile.classList.toggle("bad", Boolean(bad));
+    setText(tile.children[1], value);
+    setText(tile.children[2], note);
+  });
+  if (resultTab === "load") renderLoadCharts(st);
+  $("#endpointCount").textContent = fmtNum(rows.length);
+  const endpointTable = $("#lvTable");
+  if (contentChanged(endpointTable, [finished, b.error_pct, b.avg_ms, rows])) endpointTable.replaceChildren(rows.length ? el("table", {},
+    el("tr", {}, ["Method", "Endpoint", "Requests", "5xx errors", "4xx failures", "Average", "p95", finished ? "Avg req/s" : "Current req/s"].map(h => el("th", {}, h))),
     rows.map(e => el("tr", {}, el("td", {}, el("span", {class: "m " + e.method}, e.method)), el("td", {class: "mono"}, e.name),
-      el("td", {class: "n"}, fmtNum(e.requests)), el("td", {class: "n", style: e.failures ? "color:var(--bad)" : ""}, fmtNum(e.failures)),
-      el("td", {class: "n"}, fmtMs(e.avg_ms)), el("td", {class: "n"}, fmtMs(e.p95_ms)), el("td", {class: "n"}, (e.rps ?? 0).toFixed(1)))),
-    el("tr", {class: "agg"}, el("td", {}), el("td", {}, "All endpoints"), el("td", {class: "n"}, fmtNum(t.requests)), el("td", {class: "n"}, fmtNum(t.failures)),
-      el("td", {class: "n"}, fmtMs(t.avg_ms)), el("td", {class: "n"}, fmtMs(t.p95_ms)), el("td", {class: "n"}, rps(t.rps))))
-    : el("div", {class: "pad", style: "color:var(--muted)"}, finished ? "No requests were recorded." : "Waiting for the first responses…"));
-  $("#lvErrSec").classList.toggle("hidden", !st.errors.length);
-  $("#lvErrors").replaceChildren(el("table", {}, el("tr", {}, el("th", {}, "Endpoint"), el("th", {}, "Failure"), el("th", {}, "Count")),
-    st.errors.map(e => el("tr", {}, el("td", {class: "mono"}, e.method + " " + e.name), el("td", {class: "mono"}, e.error), el("td", {class: "n"}, fmtNum(e.count))))));
+      el("td", {class: "n"}, fmtNum(e.requests)),
+      el("td", {class: "n", style: b.error_pct != null && rate(e.http_5xx, e.requests) > b.error_pct ? "color:var(--bad)" : ""}, fmtNum(e.http_5xx)),
+      el("td", {class: "n"}, fmtNum(e.http_4xx)),
+      el("td", {class: "n", style: b.avg_ms != null && e.avg_ms > b.avg_ms ? "color:var(--bad)" : ""}, fmtMs(e.avg_ms)),
+      el("td", {class: "n"}, fmtMs(e.p95_ms)), el("td", {class: "n"}, formatRps(e.rps)))))
+    : el("div", {class: "pad"}, finished ? "No API requests were recorded." : "Waiting for the first responses…"));
+  const errors = st.errors;
+  $("#failureCount").textContent = errors.length === 15 ? "Top 15 groups" : `${errors.length} ${errors.length === 1 ? "group" : "groups"}`;
+  const errorTable = $("#lvErrors");
+  if (contentChanged(errorTable, errors)) errorTable.replaceChildren(errors.length ? el("table", {},
+    el("tr", {}, ["Category", "Endpoint", "Details", "Count"].map(h => el("th", {}, h))),
+    errors.map(e => el("tr", {},
+      el("td", {}, e.status?.startsWith("5") ? "5xx error" : e.status?.startsWith("4") ? "4xx failed request" : "Other"),
+      el("td", {class: "mono"}, e.method + " " + e.name), el("td", {class: "mono"}, e.error),
+      el("td", {class: "n"}, fmtNum(e.count)))))
+    : el("div", {class: "pad"}, "No request failures recorded."));
+}
+
+function endpointBarViewport(box, list, ...children) {
+  const arrow = svgEl("svg", {width: 15, height: 15, viewBox: "0 0 16 16", "aria-hidden": "true"});
+  arrow.append(svgEl("path", {d: "m4 6 4 4 4-4", fill: "none", stroke: "currentColor", "stroke-width": 1.5,
+    "stroke-linecap": "round", "stroke-linejoin": "round"}));
+  const cue = el("button", {class: "endpoint-scroll-cue", type: "button", "aria-label": "Scroll to more endpoints",
+    title: "More endpoints below", hidden: true, onclick: () => list.scrollBy({top: list.clientHeight * 0.8,
+      behavior: reducedMotion.matches ? "instant" : "smooth"})}, arrow);
+  const updateCue = () => {
+    const atBottom = list.children.length < 2 || list.scrollHeight - list.clientHeight - list.scrollTop <= 1;
+    if (atBottom && document.activeElement === cue) list.focus({preventScroll: true});
+    cue.hidden = atBottom;
+  };
+  box._updateEndpointCue = updateCue;
+  list.addEventListener("scroll", updateCue, {passive: true});
+  return el("div", {class: "endpoint-bar-viewport"}, list, cue, children);
+}
+
+function renderEndpointChart(box, st) {
+  const target = st.benchmarks.avg_ms;
+  const endpoints = st.endpoints.filter(e => e.http_4xx != null && e.requests > 0 && e.avg_ms != null)
+    .sort((a, b) => b.avg_ms - a.avg_ms || a.name.localeCompare(b.name) || a.method.localeCompare(b.method));
+  if (box.id === "chRt") box.previousElementSibling.querySelector(".chart-icon").hidden = endpoints.length < 2;
+  const key = JSON.stringify([target, st.state === "finished", endpoints.map(e => [e.name, e.method, e.avg_ms, e.requests])]);
+  if (box.dataset.key === key) {
+    box._updateEndpointCue?.();
+    return;
+  }
+  box.dataset.key = key;
+  if (!endpoints.length) {
+    box._updateEndpointCue = null;
+    box.textContent = st.state === "finished" ? "No endpoint response times were recorded." : "Waiting for endpoint response times…";
+    return;
+  }
+  const max = Math.max(1, endpoints[0].avg_ms, target ?? 0);
+  const scale = () => el("div", {class: "endpoint-bar-scale"},
+    el("span", {}, `${fmtNum(endpoints.length)} endpoint${endpoints.length === 1 ? "" : "s"}`),
+    target != null ? el("span", {class: "endpoint-bar-target"}, `Benchmark ${fmtMs(target)}`) : "",
+    el("span", {}, `0–${fmtMs(Math.ceil(max))}`));
+  const previous = box.querySelector(".endpoint-bar-list");
+  const scroll = previous?.scrollTop || 0;
+  const animate = st.state !== "finished" && !reducedMotion.matches && previous?.clientWidth > 0;
+  const oldBars = new Map(animate ? [...previous.children].map(row => {
+    const fill = row.querySelector(".endpoint-bar-fill");
+    const ratio = fill.offsetWidth / Math.max(1, fill.parentElement.clientWidth);
+    return [row.dataset.endpoint, {width: 100 * ratio, top: row.offsetTop}];
+  }) : []);
+  const restoreFocus = previous === document.activeElement;
+  const list = el("ol", {class: "endpoint-bar-list", tabindex: 0, "aria-label": "Endpoints ranked from slowest to fastest"},
+    endpoints.map(e => {
+      const label = e.name.startsWith(e.method + " ") ? e.name : `${e.method} ${e.name}`;
+      return el("li", {class: "endpoint-bar-row" + (target != null && e.avg_ms > target ? " is-slow" : ""),
+        "data-endpoint": e.method + " " + e.name, title: `${label} · ${fmtNum(e.requests)} request${e.requests === 1 ? "" : "s"}`},
+        el("div", {class: "endpoint-bar-label"}, el("span", {class: "endpoint-bar-name"}, label),
+          el("span", {class: "endpoint-bar-value"}, fmtMs(e.avg_ms))),
+        el("div", {class: "endpoint-bar-track", "aria-hidden": "true", style: `--bar-width:${100 * e.avg_ms / max}%;`},
+          el("i", {class: "endpoint-bar-fill"}), target != null
+            ? el("i", {class: "endpoint-bar-marker", style: `--target-position:${100 * target / max}%`}) : ""));
+    }));
+  box.replaceChildren(scale(), endpointBarViewport(box, list));
+  list.scrollTop = scroll;
+  if (restoreFocus) list.focus({preventScroll: true});
+  for (const row of list.children) {
+    const before = oldBars.get(row.dataset.endpoint);
+    if (!before) continue;
+    const fill = row.querySelector(".endpoint-bar-fill");
+    const width = fill.parentElement.style.getPropertyValue("--bar-width");
+    const timing = {duration: CHART_TRANSITION_MS, easing: "ease-out"};
+    if (Math.abs(before.width - parseFloat(width)) > 0.5) fill.animate([{width: before.width + "%"}, {width}], timing);
+    const shift = before.top - row.offsetTop + list.scrollTop - scroll;
+    if (shift && Math.abs(shift) < list.clientHeight) row.animate(
+      [{transform: `translateY(${shift}px)`}, {transform: "translateY(0)"}], timing);
+  }
+  box._updateEndpointCue();
+}
+
+const ENDPOINT_TIMING_PARTS = [
+  ["setup", "Connection setup (TCP + TLS)", "var(--s2)"], ["network", "Network", "var(--s1)"],
+  ["server", "Server (estimated)", "#8a62c6"], ["download", "Download", "var(--ok)"],
+];
+
+function renderTimingSplit(box, st) {
+  const entries = Object.entries(st.timing?.split || {}).sort((a, b) => b[1].total - a[1].total);
+  if (!contentChanged(box, [st.state === "finished", entries])) {
+    box._updateEndpointCue?.();
+    return;
+  }
+  if (!entries.length) {
+    box._updateEndpointCue = null;
+    box.replaceChildren(el("p", {}, st.state === "finished" ?
+      "This run has no request timing breakdown." : "Waiting for timed responses…"));
+    return;
+  }
+  const max = Math.max(1, ...entries.map(([, p]) => ENDPOINT_TIMING_PARTS.reduce((sum, [key]) => sum + p[key], 0)));
+  const scroll = box.querySelector(".endpoint-bar-list")?.scrollTop || 0;
+  const focused = box.contains(document.activeElement) ? document.activeElement.closest(".timing-row")?.dataset.endpoint : null;
+  const list = el("ol", {class: "endpoint-bar-list", tabindex: -1, "aria-label": "Request timing by endpoint"},
+    entries.map(([name, p]) => {
+      const facts = ENDPOINT_TIMING_PARTS.map(([key, label]) => [label, formatRps(p[key]) + " ms"]);
+      return el("li", {class: "endpoint-bar-row timing-row", "data-endpoint": name},
+        el("div", {class: "endpoint-bar-label"},
+          el("span", {class: "endpoint-bar-name timing-name", tabindex: 0,
+            "aria-label": `${name}, average ${fmtMs(p.total)}. ${facts.map(([label, value]) => label + " " + value).join(", ")}`}, name),
+          el("div", {class: "timing-values", "aria-hidden": "true"},
+            ENDPOINT_TIMING_PARTS.map(([key,, color]) => el("span", {style: `color:${color}`}, formatRps(p[key]) + " ms")),
+            el("span", {class: "timing-total"}, fmtMs(p.total) + " total"))),
+        el("div", {class: "endpoint-bar-track timing-stack", "aria-hidden": "true"},
+          ENDPOINT_TIMING_PARTS.map(([key,, color]) => el("i", {style: `width:${100 * p[key] / max}%;background:${color}`}))));
+    }));
+  box.replaceChildren(el("div", {class: "legend"}, ENDPOINT_TIMING_PARTS.map(([, label, color]) =>
+    el("span", {}, el("i", {style: `background:${color}`}), label))), endpointBarViewport(box, list));
+  list.scrollTop = scroll;
+  box._updateEndpointCue();
+  if (focused) [...list.children].find(row => row.dataset.endpoint === focused)?.querySelector(".timing-name")?.focus({preventScroll: true});
+}
+
+function measuredThroughput(st, history) {
+  const start = st.warmup.end;
+  const end = st.record?.finished_at ?? st.ended ?? st.now;
+  const counts = new Map(st.traffic.history.filter(row => row[5]).map(row =>
+    [row[0], Object.values(row[5]).reduce((sum, endpoint) => sum + endpoint[0], 0)]));
+  const users = new Map(history.map(row => [row[0], row[1]]));
+  return [...new Set([...counts.keys(), ...users.keys()])].sort((a, b) => a - b).flatMap(second => {
+    const from = Math.max(start, second), to = Math.min(end ?? second + 1, second + 1);
+    if (to <= from) return [];
+    const count = counts.get(second);
+    const rate = to - from >= 0.25 && (count != null || to === second + 1) ? (count ?? 0) / (to - from) : null;
+    return [[from, users.get(second) ?? null, rate]];
+  });
+}
+
+function renderLoadChart(id, box, st) {
+  if (id === "chRt") {
+    renderEndpointChart(box, st);
+    return;
+  }
+  if (id === "chTiming") {
+    renderTimingSplit(box, st);
+    return;
+  }
+  const warmup = st.warmup;
+  const withWarmup = (warm, measured) => warmup
+    ? [...(warm || []), ...measured.map(row => row[0] < warmup.end ? [warmup.end, ...row.slice(1)] : row)] : measured;
+  const requests = withWarmup(warmup?.requests, series);
+  const network = withWarmup(warmup?.network, st.timing?.history || []);
+  const rows = withWarmup(warmup?.http, st.traffic.history), b = st.benchmarks;
+  const t0 = Math.min(requests[0]?.[0] ?? Infinity, rows[0]?.[0] ?? Infinity,
+    network[0]?.[0] ?? Infinity, warmup?.start ?? Infinity);
+  const start = Number.isFinite(t0) ? t0 : 0;
+  const end = Math.max(requests.at(-1)?.[0] ?? start, rows.at(-1)?.[0] ?? start,
+    network.at(-1)?.[0] ?? start, warmup?.end ?? start);
+  const time = {start, end: end === start && !requests.length && !rows.length && !network.length && !warmup ? start + 60 : end,
+    warmup: warmup && [warmup.start, warmup.end]};
+  if (id === "chRps") {
+    const throughput = warmup ? [...(warmup.requests || []), ...measuredThroughput(st, series)] : requests;
+    lineChart(box, throughput, [{i: 2, name: "Requests/s", color: "var(--s1)"},
+      {i: 1, name: "Users", color: "var(--s2)", right: true}], time, formatRps,
+      {value: b.rps, label: "Throughput target"});
+  } else if (id === "chPercentiles") {
+    lineChart(box, requests, [{i: 4, name: "Median (p50)", color: "var(--s1)"},
+      {i: 5, name: "p95", color: "var(--s2)"}, {i: 6, name: "p99", color: "#8a62c6"}], time, fmtMs);
+  } else if (id === "chNetwork") {
+    if (network.length || st.state !== "finished") {
+      lineChart(box, network, [{i: 1, name: "Network round trip (TCP connect)", color: "var(--s1)"},
+        {i: 2, name: "Wait for first byte (10 s avg)", color: "var(--s2)"}], time, v => formatRps(v) + " ms");
+    } else if (contentChanged(box, ["no-network"])) {
+      box._setCursor = null;
+      box.replaceChildren(el("p", {}, "This run has no network timing samples."));
+    }
+  } else if (rows.length || st.state !== "finished") {
+    lineChart(box, rows, [{i: 3, name: "5xx error rate", color: "var(--s1)"},
+      {i: 4, name: "4xx failure rate", color: "var(--s2)"}], time, formatBenchmarkRate,
+      {value: b.error_pct, label: "5xx error rate benchmark"});
+  } else {
+    box._setCursor = null;
+    box.replaceChildren(el("p", {}, "This run has no per-second HTTP status data."));
+  }
+}
+
+function renderLoadCharts(st) {
+  for (const id of Object.keys(LOAD_CHARTS)) renderLoadChart(id, $("#" + id), st);
+  const dialog = $("#loadChartDialog");
+  if (dialog.open) renderLoadChart(dialog.dataset.chart, $("#loadChartLarge"), st);
+}
+
+function resultCounts(label, total, passed, failed, extra = []) {
+  const counts = [[label, total], ["Passed", passed, "ok"], ["Failed", failed, "bad"], ...extra];
+  return el("div", {},
+    el("dl", {class: "result-counts"}, counts.map(([name, count, cls]) =>
+      el("div", {class: cls || ""}, el("dt", {}, name), el("dd", {}, fmtNum(count))))),
+    total > 0 ? el("div", {class: "result-bar", "aria-hidden": "true"},
+      el("span", {class: "ok", style: `width:${100 * passed / total}%`}),
+      el("span", {class: "bad", style: `width:${100 * failed / total}%`})) : "");
+}
+
+function schemaSample(sample) {
+  const meta = [sample.recorded ? new Date(sample.recorded * 1000).toLocaleTimeString() : "",
+    sample.elapsed_ms != null ? fmtMs(sample.elapsed_ms) : "",
+    ...Object.entries(sample.headers || {}).map(([name, value]) => `${name}: ${value}`)].filter(Boolean);
+  return el("div", {class: "schema-sample nested-card"},
+    el("h4", {class: sample.result === "Failed" ? "schema-fail" : ""}, `HTTP ${sample.status} · ${sample.result}`),
+    meta.length ? el("div", {class: "schema-meta"}, meta.map(value => el("span", {}, value))) : "",
+    sample.interaction_id ? el("div", {class: "schema-meta"}, "Interaction ID", el("code", {}, sample.interaction_id)) : "",
+    sample.findings?.length ? el("div", {class: "schema-meta"}, sample.findings.join(" · ")) : "",
+    sample.body_preview != null ? el("div", {}, el("small", {}, "Redacted response preview"), el("pre", {}, sample.body_preview)) :
+      el("p", {class: "schema-meta"}, sample.body_note || "No response body recorded"));
+}
+
+function schemaEndpoint(e, open) {
+  const endpoint = e.method + " " + e.path;
+  const statuses = Object.entries(e.statuses || {}).map(([code, count]) => `HTTP ${code} × ${fmtNum(count)}`);
+  const samples = [...(e.samples || [])].sort((a, b) => Number(b.result === "Failed") - Number(a.result === "Failed"));
+  return el("details", {class: `schema-endpoint${e.failed > 0 ? " is-failed" : ""}`, "data-endpoint": endpoint, open},
+    el("summary", {}, el("span", {class: "schema-endpoint-label"}, endpoint),
+      el("span", {class: "schema-endpoint-stats"},
+        el("span", {}, `${fmtNum(e.validated)} validated`), el("span", {}, `${fmtNum(e.passed)} passed`),
+        el("span", {class: e.failed > 0 ? "schema-fail" : ""}, `${fmtNum(e.failed)} failed`))),
+    el("div", {class: "schema-detail"},
+      el("div", {class: "schema-meta"}, [e.area, e.in_spec === false ? "Outside the API specification" : "", ...statuses]
+        .filter(Boolean).map(value => el("span", {}, value))),
+      el("div", {}, el("h3", {}, "Response samples"),
+        samples.length ? el("div", {class: "schema-samples"}, samples.map(schemaSample)) :
+          el("p", {class: "schema-meta"}, "No response previews recorded for this run. Any saved examples appear under Findings.")),
+      el("div", {}, el("h3", {}, "Findings"),
+        e.issues?.length ? el("ul", {class: "schema-findings"}, e.issues.map(issue =>
+          el("li", {},
+            el("strong", {class: issue.severity === "fail" ? "schema-fail" : ""}, `${issue.title} · ${fmtNum(issue.count)}`),
+            el("div", {}, issue.message),
+            el("div", {class: "schema-meta"}, [issue.where, issue.spec].filter(Boolean).map(text => el("span", {}, text))),
+            (issue.examples || []).map(example => el("div", {class: "schema-meta"},
+              [example.status ? `HTTP ${example.status}` : "", example.path,
+                example.interaction_id ? `Interaction ID ${example.interaction_id}` : "",
+                example.value == null ? "" : `Received ${typeof example.value === "object" ? JSON.stringify(example.value) : example.value}`]
+                .filter(Boolean).map(text => el("span", {}, text)))))))
+          : el("p", {class: "schema-meta"}, "No findings recorded."))));
+}
+
+function renderSchema(schema, finished) {
+  const sec = $("#result-schema");
+  const endpoints = schema?.endpoints || [];
+  const key = JSON.stringify([finished, schema?.validated, schema?.failed, schema?.errors,
+    endpoints.map(e => [e.path, e.method, e.validated, e.failed, (e.issues || []).map(i => i.count)])]);
+  if (sec.dataset.key === key) return;
+  sec.dataset.key = key;
+  const open = new Set([...sec.querySelectorAll("details[open]")].map(d => d.dataset.endpoint));
+  const focused = document.activeElement.closest(".schema-endpoint")?.dataset.endpoint;
+  sec.replaceChildren(el("h2", {}, "Schema conformance", schema?.standard ? el("small", {}, schema.standard) : ""),
+    el("div", {class: "pad"},
+      resultCounts("Responses validated", schema?.validated || 0, (schema?.validated || 0) - (schema?.failed || 0), schema?.failed || 0),
+      (schema?.errors || []).map(error => el("p", {}, error))),
+    endpoints.length ? el("div", {class: "schema-list"}, endpoints.map(e => schemaEndpoint(e, open.has(e.method + " " + e.path))))
+      : el("div", {class: "pad"}, finished ? "No responses were validated." : "Waiting for responses to validate…"));
+  if (focused) [...sec.querySelectorAll(".schema-endpoint")].find(row => row.dataset.endpoint === focused)
+    ?.querySelector("summary").focus({preventScroll: true});
 }
 // ---------------------------------------------------- functional conformance ----
 const FN_KIND = {positive: "Positive", negative: "Negative", business: "Business logic", version: "OBIE version"};
 const FN_STATUS = {failed: ["Failed", "bad"], error: ["Error", "bad"], warning: ["Warning", "warn"], passed: ["Passed", "ok"], info: ["Info", ""], skipped: ["Skipped", ""]};
-let FN_VIEW = {status: "problems", kind: "all"};
-function renderFunctional(fn, finished) {
-  const sec = $("#fnSec");
-  if (!fn) { sec.classList.add("hidden"); return; }
-  sec.classList.remove("hidden");
+let FN_VIEW = {status: "problems", kind: "all"}, FAPI_VIEW = {status: "problems", kind: "all"};
+// The FAPI suite uses the same results view: its own section, filters and heading; groups shown on each row.
+const FAPI_SUITE = {sec: "fapiSec", title: "FAPI security", view: () => FAPI_VIEW, groups: true,
+  sub: fn => "FAPI 1.0 Advanced · UK Open Banking profile" + (fn.headless === false ? " · without Ozone headless" : ""),
+  note: "These checks show how closely the financial institution follows FAPI; OpenID FAPI certification requires the OpenID Foundation’s own conformance suite."};
+const FN_SUITE = {sec: "fnSec", title: "Functional conformance", view: () => FN_VIEW, groups: false,
+  sub: fn => fn.scope === "E2E" ? `E2E · UK Open Banking v${fn.version || "3.1"}` : `Integration · Ozone Connect · UK OBIE v${fn.version || "3.1"}`};
+function renderFunctional(fn, finished, suite = FN_SUITE) {
+  const sec = $("#" + suite.sec), FN_VIEW = suite.view();
+  if (!fn) {
+    if (!contentChanged(sec, [finished])) return;
+    sec.replaceChildren(el("h2", {}, suite.title),
+      el("div", {class: "pad"}, finished ? "No test results were recorded." : "Waiting for test results…"));
+    return;
+  }
   const key = JSON.stringify([fn.done, fn.running, finished, FN_VIEW]);
   if (sec.dataset.key === key) return;
   sec.dataset.key = key;
   const c = fn.counts || {}, res = fn.results || [];
-  const chip = (st, n) => n ? el("span", {class: "fchip " + FN_STATUS[st][1]}, `${n} ${FN_STATUS[st][0].toLowerCase()}`) : "";
   const pick = (k, v, label) => el("button", {class: "fpick" + (FN_VIEW[k] === v ? " on" : ""), "aria-pressed": String(FN_VIEW[k] === v),
-    onclick: () => { FN_VIEW[k] = v; sec.dataset.key = ""; renderFunctional(fn, finished); }}, label);
+    onclick: () => { FN_VIEW[k] = v; sec.dataset.key = ""; renderFunctional(fn, finished, suite); }}, label);
   const rows = res.filter(r => (FN_VIEW.status === "all" || (FN_VIEW.status === "problems" ? ["failed", "error", "warning"].includes(r.status) : r.status === FN_VIEW.status))
     && (FN_VIEW.kind === "all" || r.kind === FN_VIEW.kind));
   const kinds = [...new Set(res.map(r => r.kind))];
   sec.replaceChildren(
-    el("h2", {}, "Functional conformance", el("small", {}, (fn.scope === "E2E" ? `E2E · UK Open Banking v${fn.version || "3.1"}` : `Integration · Ozone Connect · UK OBIE v${fn.version || "3.1"}`) + ` · ${fn.total} test cases` + (fn.running ? ` · running ${fn.done} / ${fn.total}` : ""))),
+    el("h2", {}, suite.title, el("small", {}, suite.sub(fn) + (fn.running ? ` · ${fn.done} of ${fn.total} complete` : ""))),
+    suite.note ? el("p", {class: "pad", style: "margin:0;padding-bottom:0;color:var(--muted);font-size:12.5px"}, suite.note) : "",
     el("div", {class: "pad", style: "padding-bottom:8px"},
-      el("div", {class: "row", style: "gap:6px;margin-bottom:10px"}, ...["failed", "error", "warning", "passed", "info", "skipped"].map(st => chip(st, c[st]))),
+      resultCounts("Test cases", fn.total, c.passed || 0, (c.failed || 0) + (c.error || 0),
+        [["Warnings", c.warning || 0], ["Skipped", c.skipped || 0], ["Info", c.info || 0]]),
       el("div", {class: "row", style: "gap:14px;justify-content:space-between"},
         el("div", {class: "row fgroup", role: "group", "aria-label": "Show"}, pick("status", "problems", "Problems"), pick("status", "all", "All"), pick("status", "passed", "Passed"), pick("status", "info", "Info"), pick("status", "skipped", "Skipped")),
         el("div", {class: "row fgroup", role: "group", "aria-label": "Kind"}, pick("kind", "all", "All kinds"), ...kinds.map(k => pick("kind", k, FN_KIND[k] || k))))),
     rows.length ? el("div", {class: "scroll"}, el("table", {class: "ftable"},
       el("tr", {}, ["Result", "Test case", "Kind", "Expected", "Got"].map(h => el("th", {}, h))),
-      rows.map(r => fnRow(r, finished))))
+      rows.map(r => fnRow(r, finished, suite.groups))))
       : el("div", {class: "pad", style: "color:var(--muted)"}, fn.running && !res.length ? "Starting…" :
           FN_VIEW.status === "problems" ? (fn.running ? "No problems so far." : "No problems: every required test case passed.") : "No test cases match."));
 }
-function fnRow(r, finished) {
+function fnRow(r, finished, groups = false) {
   const [label, cls] = FN_STATUS[r.status] || [r.status, ""];
   const ev = r.evidence && r.evidence.length;
   const detail = el("tr", {class: "fdetail", hidden: true}, el("td", {colspan: 5}, r.why ? el("p", {class: "fwhy"}, r.why) : "",
@@ -422,100 +1354,236 @@ function fnRow(r, finished) {
         el("pre", {}, Object.entries(e.request.headers || {}).map(([k, v]) => `${k}: ${v}`).join("\n") + (e.request.body ? "\n\n" + e.request.body : ""))),
       el("div", {class: "mono", style: "margin-top:6px"}, el("b", {}, "→ "), e.response.status != null ? `HTTP ${e.response.status}` + (e.response.ms != null ? ` · ${e.response.ms} ms` : "") : (e.response.error || "")),
       e.response.body ? el("pre", {}, e.response.body) : ""))));
-  const tog = el("button", {class: "rowtog", type: "button", "aria-expanded": "false", disabled: !(ev || r.why) || null,
+  const tog = el("button", {class: "rowtog", type: "button", "aria-expanded": "false", "aria-label": "Evidence for " + r.title, disabled: !(ev || r.why) || null,
     onclick: () => { detail.hidden = !detail.hidden; tog.setAttribute("aria-expanded", String(!detail.hidden)); }}, "");
   return [el("tr", {class: "f-" + r.status},
     el("td", {}, el("span", {class: "fchip " + cls}, label)),
     el("td", {}, el("div", {class: "row", style: "gap:6px;flex-wrap:nowrap;align-items:flex-start"}, (ev || r.why) ? tog : "",
-      el("div", {}, el("div", {}, r.title), el("div", {class: "fmeta"}, r.endpoint, (r.requirements || []).map(q => el("span", {class: "freq", title: "Ozone Connect specification requirement"}, q)),
+      el("div", {}, el("div", {}, r.title), el("div", {class: "fmeta"}, groups && r.area ? el("span", {class: "freq"}, r.area) : "", r.endpoint,
+        (r.requirements || []).map(q => el("span", {class: "freq", title: groups ? "Specification clause" : "Specification requirement"}, q)),
         el("span", {class: "flevel"}, r.level))))),
     el("td", {}, FN_KIND[r.kind] || r.kind), el("td", {class: "fexp"}, r.expected || "–"), el("td", {class: "fgot"}, r.actual || "–")), detail];
 }
 
 async function openStored(id) {
-  const r = await fetch(`/ob-runs/${encodeURIComponent(id)}/dashboard`);
+  const r = await window.OBGuide.fetch(`/ob-runs/${encodeURIComponent(id)}/dashboard`);
   if (!r.ok) { toast("That run no longer exists.", true); history.replaceState(null, "", "/ob-run"); return showStart(null); }
   const d = await r.json();
   if (!PROFILES.length) PROFILES = (await getJSON("/ob-profiles/api/profiles")).profiles || [];
   history.replaceState(null, "", "/ob-run/" + id);
-  series = d.history; S = d; showDash(); renderDash(d);
+  series = d.history; S = d;
+  if (view !== "dash" || resultRunId !== d.run_id) showDash();
+  renderDash(d);
+  // A saved run: how it compares with the profile's earlier runs.
+  const pid = d.record?.profile_id, trend = $("#lvTrend");
+  if (pid && trend && trend.dataset.run !== d.run_id) { trend.dataset.run = d.run_id; trend.replaceChildren(UI.trendBar({profile: pid, run: d.run_id})); }
 }
 
-// line chart: one y-axis, thin lines, crosshair tooltip
-function lineChart(box, rows, defs, t0, fmt) {
-  const W = Math.max(280, box.clientWidth - 32), H = 200, L = 44, R = 8, T = 8, B = 22;
-  let max = 0; rows.forEach(r => defs.forEach(d => { if (r[d.i] != null) max = Math.max(max, r[d.i]); }));
+function updateChartHover(hover) {
+  chartHover = hover;
+  for (const id of ["chRps", "chPercentiles", "chHttp", "chNetwork", "loadChartLarge"]) {
+    const chart = $("#" + id);
+    chart?._setCursor?.(chartHover);
+  }
+}
+
+function lineChart(box, rows, defs, {start: t0, end, warmup}, fmt, benchmark) {
+  const hasRight = defs.some(d => d.right);
+  const W = Math.max(280, box.clientWidth - 32);
+  const H = box.closest(".chart-dialog") ? Math.max(200, Math.min(540, innerHeight - 155)) : 200;
+  const L = 44, R = hasRight ? 40 : 8, T = 8, B = 22;
+  const target = benchmark?.value;
+  if (!contentChanged(box, [W, H, t0, end, warmup, target, rows])) return;
+  let max = target ?? 0, maxRight = 0;
+  for (const row of rows) {
+    for (const d of defs) {
+      if (d.right) maxRight = Math.max(maxRight, row[d.i] ?? 0);
+      else max = Math.max(max, row[d.i] ?? 0);
+    }
+  }
   const nice = v => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(x => x >= v); };
-  const top = nice(max * 1.1), tMax = rows.length ? Math.max(rows[rows.length - 1][0] - t0, 10) : 60;
-  const x = t => L + (W - L - R) * (t - t0) / tMax, y = v => T + (H - T - B) * (1 - v / top);
-  const svg = svgEl("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": defs.map(d => d.name).join(" and ") + " over time"});
+  const top = nice(max * 1.1), rightTop = Math.max(4, Math.ceil(nice(maxRight * 1.1) / 4) * 4);
+  const tMax = Math.max(end - t0, 10);
+  const x = t => L + (W - L - R) * (t - t0) / tMax, y = (v, right = false) => T + (H - T - B) * (1 - v / (right ? rightTop : top));
+  const svg = svgEl("svg", {viewBox: `0 0 ${W} ${H}`, style: `height:${H}px`, role: "img", "aria-label": defs.length
+    ? defs.map(d => d.name).join(" and ") + " over time" : "Waiting for endpoint response times"});
+  if (warmup && warmup[1] > warmup[0]) svg.append(svgEl("rect", {
+    x: x(warmup[0]), y: T, width: x(warmup[1]) - x(warmup[0]), height: H - T - B,
+    fill: "var(--orange)", "fill-opacity": 0.18, "data-warmup-band": "", "pointer-events": "none",
+  }));
   for (let k = 0; k <= 4; k++) {
     const v = top * k / 4, yy = y(v);
     svg.append(svgEl("line", {x1: L, x2: W - R, y1: yy, y2: yy, stroke: "var(--grid)", "stroke-width": 1}));
     const tx = svgEl("text", {x: L - 6, y: yy + 3.5, "text-anchor": "end"}); tx.textContent = fmt(v).replace(" ms", ""); svg.append(tx);
+    if (hasRight) {
+      const label = svgEl("text", {x: W - R + 6, y: yy + 3.5, style: "fill:var(--s2)"});
+      label.textContent = formatRps(rightTop * k / 4);
+      svg.append(label);
+    }
   }
   for (let k = 0; k <= 4; k++) {
     const s = tMax * k / 4, tx = svgEl("text", {x: x(t0 + s), y: H - 5, "text-anchor": k === 0 ? "start" : k === 4 ? "end" : "middle"});
     tx.textContent = fmtDur(s).replace(" 00 s", ""); svg.append(tx);
   }
-  defs.forEach(d => {
-    const pts = rows.filter(r => r[d.i] != null).map(r => `${x(r[0]).toFixed(1)},${y(r[d.i]).toFixed(1)}`);
-    if (pts.length > 1) svg.append(svgEl("polyline", {points: pts.join(" "), fill: "none", stroke: d.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
+  if (target != null) svg.append(svgEl("line", {x1: warmup ? x(warmup[1]) : L, x2: W - R, y1: y(target), y2: y(target),
+    stroke: "var(--muted)", "stroke-width": 1.5, "stroke-dasharray": "2 4", "data-benchmark": target}));
+  cancelAnimationFrame(box._lineFrame);
+  const previous = box._lineGeometry;
+  const layout = `${W}:${H}:${defs.map(d => d.name).join(",")}`;
+  const animate = previous?.layout === layout && S?.state !== "finished" && !reducedMotion.matches && !chartHover;
+  const geometry = {layout, lines: new Map()};
+  box._lineGeometry = geometry;
+  const lines = defs.flatMap(d => {
+    const points = rows.filter(r => r[d.i] != null).map(r => ({time: r[0], x: x(r[0]), y: y(r[d.i], d.right)}));
+    if (!points.length) return [];
+    const attrs = {"data-series": d.name};
+    const node = points.length === 1 ? svgEl("circle", {...attrs, r: 3, fill: d.color}) :
+      svgEl("polyline", {...attrs, fill: "none", stroke: d.color, "stroke-width": 2,
+        "stroke-linejoin": "round", "stroke-linecap": "round"});
+    svg.append(node);
+    const old = animate ? previous.lines.get(d.name) : null;
+    const byTime = new Map(old?.map(point => [point.time, point]));
+    const last = old?.at(-1);
+    const from = points.map(point => byTime.get(point.time) || (last && point.time > last.time ? last : point));
+    const visible = points.map(point => ({...point}));
+    geometry.lines.set(d.name, visible);
+    return [{node, points, from, visible}];
   });
-  const cross = svgEl("line", {y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden"});
+  const draw = fraction => {
+    for (const {node, points, from, visible} of lines) {
+      points.forEach((point, i) => {
+        visible[i].x = from[i].x + fraction * (point.x - from[i].x);
+        visible[i].y = from[i].y + fraction * (point.y - from[i].y);
+      });
+      if (visible.length === 1) {
+        node.setAttribute("cx", visible[0].x);
+        node.setAttribute("cy", visible[0].y);
+      } else node.setAttribute("points", visible.map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" "));
+    }
+  };
+  if (animate && lines.some(({points, from}) => points.some((point, i) => point.x !== from[i].x || point.y !== from[i].y))) {
+    const start = performance.now();
+    const frame = now => {
+      if (!svg.isConnected) return;
+      const progress = chartHover || reducedMotion.matches ? 1 : Math.min(1, (now - start) / CHART_TRANSITION_MS);
+      draw(1 - (1 - progress) ** 2);
+      if (progress < 1) box._lineFrame = requestAnimationFrame(frame);
+    };
+    draw(0);
+    box._lineFrame = requestAnimationFrame(frame);
+  } else draw(1);
+  const cross = svgEl("line", {y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "3 3",
+    visibility: "hidden", "data-crosshair": "", "aria-hidden": "true"});
   const dots = defs.map(d => svgEl("circle", {r: 4, fill: d.color, stroke: "var(--card)", "stroke-width": 2, visibility: "hidden"}));
   svg.append(cross, ...dots);
   const hit = svgEl("rect", {x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent"}); svg.append(hit);
   const tip = el("div", {class: "tip"});
-  const show = mx => {
+  const samples = new Map(rows.map(row => [row[0], row]));
+  box._setCursor = hover => {
+    const visible = hover != null && hover.time >= t0 && hover.time <= t0 + tMax;
+    cross.setAttribute("visibility", visible ? "visible" : "hidden");
+    tip.style.display = "none";
+    if (!visible) {
+      dots.forEach(dot => dot.setAttribute("visibility", "hidden"));
+      return;
+    }
+    const row = samples.get(hover.time), xx = x(hover.time);
+    cross.setAttribute("x1", xx);
+    cross.setAttribute("x2", xx);
+    cross.setAttribute("data-time", hover.time);
+    dots.forEach((dot, k) => {
+      const d = defs[k], value = row?.[d.i];
+      dot.setAttribute("visibility", value == null ? "hidden" : "visible");
+      if (value == null) return;
+      dot.setAttribute("cx", xx);
+      dot.setAttribute("cy", y(value, d.right));
+    });
+    if (hover.source !== box.id || !row) return;
+    tip.replaceChildren(el("div", {style: "color:var(--muted)"}, fmtDur(hover.time - t0)),
+      ...defs.filter(d => row[d.i] != null).map(d => el("div", {},
+        el("i", {style: `display:inline-block;width:10px;height:3px;background:${d.color};vertical-align:middle;margin-right:6px`}),
+        d.name + ": ", el("b", {}, d.right ? fmtNum(row[d.i]) : fmt(row[d.i])))));
+    tip.style.display = "block";
+    const rect = svg.getBoundingClientRect();
+    const px = xx * rect.width / W + 16;
+    tip.style.left = Math.max(12, Math.min(px + 10, rect.width - tip.offsetWidth + 16)) + "px";
+    tip.style.top = "36px";
+  };
+  hit.addEventListener("mousemove", event => {
     if (!rows.length) return;
     const rect = svg.getBoundingClientRect();
-    const t = t0 + (mx - L) / (W - L - R) * tMax;
-    const r = rows.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);
-    const xx = x(r[0]); cross.setAttribute("x1", xx); cross.setAttribute("x2", xx); cross.setAttribute("visibility", "visible");
-    defs.forEach((d, k) => { if (r[d.i] == null) return dots[k].setAttribute("visibility", "hidden"); dots[k].setAttribute("cx", xx); dots[k].setAttribute("cy", y(r[d.i])); dots[k].setAttribute("visibility", "visible"); });
-    tip.replaceChildren(el("div", {style: "color:var(--muted)"}, fmtDur(r[0] - t0) + " · " + r[1] + " users"),
-      ...defs.map(d => el("div", {}, el("i", {style: `display:inline-block;width:10px;height:3px;background:${d.color};vertical-align:middle;margin-right:6px`}), d.name + ": ", el("b", {}, r[d.i] == null ? "–" : fmt(r[d.i])))));
-    tip.style.display = "block";
-    const px = xx * rect.width / W + 16; tip.style.left = Math.min(px + 10, rect.width - tip.offsetWidth + 16) + "px"; tip.style.top = "36px";
-  };
-  hit.addEventListener("mousemove", ev => { const rect = svg.getBoundingClientRect(); box._hover = (ev.clientX - rect.left) * W / rect.width; show(box._hover); });
-  hit.addEventListener("mouseleave", () => { box._hover = null; tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); });
-  box.replaceChildren(el("div", {class: "legend"}, defs.map(d => el("span", {}, el("i", {style: `background:${d.color}`}), d.name))), svg, tip);
-  if (box._hover != null) show(box._hover);   // keep the tooltip through the 2-second refresh
+    const mx = (event.clientX - rect.left) * W / rect.width;
+    const time = t0 + (mx - L) / (W - L - R) * tMax;
+    const row = rows.reduce((a, b) => Math.abs(b[0] - time) < Math.abs(a[0] - time) ? b : a);
+    updateChartHover({source: box.id, time: row[0]});
+  });
+  hit.addEventListener("mouseleave", () => updateChartHover(null));
+  box.replaceChildren(el("div", {class: "legend"}, defs.map(d => el("span", {},
+      el("i", {style: `background:${d.color}`}),
+      d.name + (d.right ? " (right axis)" : ""))),
+    warmup ? el("span", {}, el("i", {class: "warmup-key"}), "Warm-up · excluded from results") : "",
+    target != null ? el("span", {}, el("i", {style: "height:0;border-top:2px dotted var(--muted)"}),
+      `${benchmark.label} · ${fmt(target)}`) : ""), svg, tip);
+  box._setCursor(chartHover);
 }
+
+window.addEventListener("resize", () => {
+  if (view === "dash" && resultTab === "load" && S) renderLoadCharts(S);
+});
 
 // ------------------------------------------------------------- actions ----
 async function stop() {
-  if (!confirm("Stop the run now? The dashboard and report cover what ran so far.")) return;
   const b = $("#lvStop"); if (b) b.disabled = true;
-  try { await fetch("/stop", {method: "POST"}); } catch (e) { toast("Could not stop: " + e.message, true); }
+  try {
+    const response = await window.OBGuide.fetch("/stop", {method: "POST"});
+    if (!response.ok) throw new Error("The runner rejected the stop request.");
+  } catch (e) {
+    toast("Could not stop: " + e.message, true);
+    if (b) b.disabled = false;
+  }
   poll();
 }
 async function poll() {
+  if (polling) return;
+  polling = true;
   clearTimeout(timer);
   try {
     const st = await getJSON("/ob-run/api/status?since=" + lastTs);
     if (lastTs === 0 || (st.history.length && st.started && series.length && series[0][0] < st.started - 2)) series = [];
     if (st.started) st.history = st.history.filter(r => r[0] >= Math.floor(st.started));
-    const fresh = !startedAt || (st.started && st.started >= startedAt - 1);
+    const fresh = !startedAt || (st.started && st.started >= startedAt);
     const active = fresh && (ACTIVE.includes(st.state) || (st.state === "stopped" && !st.record && !st.error && st.run_id));
     if (active) {
       series.push(...st.history); if (series.length) lastTs = series[series.length - 1][0];
       startedAt = null; S = st; liveId = st.run_id;
       if (location.pathname !== "/ob-run/" + st.run_id) history.replaceState(null, "", "/ob-run/" + st.run_id);
-      if (view !== "dash") showDash(); renderDash(st); timer = setTimeout(poll, 2000);
-    } else if (startedAt && Date.now() / 1000 - startedAt < 15) timer = setTimeout(poll, 500);   // Locust is still starting
-    else if (liveId && st.record && st.run_id === liveId) { liveId = null; await openStored(st.run_id); }   // finished: the dashboard stays
-    else { startedAt = null; if (liveId && st.error) { liveId = null; sawActive = true; return showStart(st); } if (view !== "start") await showStart(st); }
+      if (view !== "dash" || resultRunId !== st.run_id) showDash();
+      renderDash(st);
+      timer = setTimeout(poll, LIVE_POLL_MS);
+    } else if (st.record && st.run_id && ((startedAt && fresh) || st.run_id === liveId)) {
+      startedAt = null; liveId = null; await openStored(st.run_id);
+    } else if (startedAt && fresh && st.error) {
+      startedAt = null; await showStart(st);
+    } else if (startedAt && st.now - startedAt < 15) {
+      timer = setTimeout(poll, 500);
+    } else if (startedAt) {
+      startedAt = null; await showStart({error: "The runner did not report a new run in time."});
+    } else if (liveId && st.error) {
+      liveId = null; await showStart(st);
+    } else if (view !== "start") await showStart(st);
   } catch (e) { timer = setTimeout(poll, 4000); }
+  finally { polling = false; }
 }
-window.addEventListener("resize", () => { if (view === "dash" && S) renderDash(S); });
-
 // -------------------------------------------------------------------- boot ----
 UI.header("run");
 (async () => {
   const want = (location.pathname.match(/^\/ob-run\/([^/]+)$/) || [])[1];
+  const since = Number(new URLSearchParams(location.search).get("starting"));
+  if (!want && Number.isFinite(since) && since > 0) {
+    history.replaceState(null, "", "/ob-run");
+    followStart(since);
+    return;
+  }
   const st = await getJSON("/ob-run/api/status").catch(() => null);
   const live = st && (ACTIVE.includes(st.state) || (st.state === "stopped" && !st.record && st.run_id && !st.error));
   if (live && (!want || want === st.run_id)) { sawActive = true; liveId = st.run_id; poll(); }

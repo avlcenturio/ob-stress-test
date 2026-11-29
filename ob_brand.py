@@ -342,7 +342,9 @@ def register(app):
             if "</head>" in html and "/ob-brand/locust.css" not in html:
                 b = load()
                 html = re.sub(r"<title>.*?</title>", f"<title>{b['name']} – {b['product']}</title>", html, count=1)
-                html = html.replace("</head>", '<link rel="stylesheet" href="/ob-brand/locust.css"></head>', 1)
+                html = re.sub(r"<link\b[^>]*\brel=[\"'](?:shortcut )?icon[\"'][^>]*>", "", html, flags=re.I)
+                html = html.replace("</head>", '<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">'
+                                    '<link rel="stylesheet" href="/ob-brand/locust.css"></head>', 1)
                 info = json.dumps({"name": b["name"], "logo": bool(logo_path(b)),
                                    "nameWithLogo": bool(b.get("show_name_with_logo", True))})
                 resp.set_data(html.replace("</body>", f"<script>window.OB_BRAND={info};{LOCUST_JS}</script></body>", 1))

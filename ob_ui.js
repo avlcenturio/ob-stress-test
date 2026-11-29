@@ -18,10 +18,37 @@
       h("img", {class: "mark", src: "/ob-brand/mark", alt: "", width: 28, height: 28}), h("span", {class: "name"}, "Ozone Attestation"));
     const cfg = h("nav", {class: "cfgnav", "aria-label": "Set-up"},
       h("a", {href: "/ob-profiles", class: active === "profiles" ? "on" : "", "aria-current": active === "profiles" ? "page" : null}, "Test profiles"),
-      h("a", {href: "/ob-tenants", class: active === "tenants" ? "on" : "", "aria-current": active === "tenants" ? "page" : null}, "Tenant profiles"));
+      h("a", {href: "/ob-tenants", class: active === "tenants" ? "on" : "", "aria-current": active === "tenants" ? "page" : null}, "Tenant profiles"),
+      h("a", {href: "/ob-compare", class: active === "compare" ? "on" : "", "aria-current": active === "compare" ? "page" : null}, "Compare"),
+      h("a", {href: "/ob-agents", class: active === "agents" ? "on" : "", "aria-current": active === "agents" ? "page" : null}, "Agents"),
+      h("a", {href: "/ob-logs", class: active === "logs" ? "on" : "", "aria-current": active === "logs" ? "page" : null}, "Logs"));
     const run = h("a", {class: "runbtn" + (active === "run" ? " on" : ""), href: "/ob-run", "aria-current": active === "run" ? "page" : null},
-      h("span", {class: "play", "aria-hidden": "true"}, "▶"), "Run a test");
-    box.replaceChildren(h("div", {class: "bar"}, brand, h("div", {class: "hright"}, cfg, run)));
+      "Run a test");
+    const guide = h("button", {class: "guide-launch", type: "button", onclick: () => window.OBGuide.open()}, window.OBGuide.demo ? "Guide · Practice" : "Guide");
+    const signOut = h("form", {class: "sign-out", method: "post", action: "/ob-logout", onsubmit: () => {
+      try { sessionStorage.removeItem("ozone-attestation-guide"); } catch {}
+    }}, h("button", {type: "submit"}, "Sign out"));
+    const who = h("span", {class: "who", hidden: true});
+    box.replaceChildren(h("div", {class: "bar"}, h("div", {class: "header-start"}, brand, guide), h("div", {class: "hright"}, cfg, run, who, signOut)));
+    // Who is signed in; admins also get the Users page.
+    fetch("/ob-api/me", {headers: {Accept: "application/json"}}).then(r => r.ok ? r.json() : null).then(j => {
+      const u = j?.user;
+      if (!u) return;
+      window.OB_ME = u;
+      who.textContent = u.email || u.name || "";
+      who.title = (u.role === "admin" ? "Admin" : "User") + (u.valid_until ? " · access until " + new Date(u.valid_until * 1000).toLocaleString() : "");
+      who.hidden = !who.textContent;
+      if (u.role === "admin") cfg.append(h("a", {href: "/ob-users", class: active === "users" ? "on" : "",
+        "aria-current": active === "users" ? "page" : null}, "Users"));
+    }).catch(() => {});
+    const credit = document.querySelector("footer.credit");
+    if (credit) credit.replaceChildren(
+      "Load generation by ", h("a", {href: "https://locust.io", target: "_blank", rel: "noopener"}, "Locust"),
+      " (MIT licence) · Functional conformance by Ozone Attestation · Schema validation by ",
+      h("a", {href: "https://schemathesis.readthedocs.io", target: "_blank", rel: "noopener"}, "Schemathesis"),
+      " (MIT licence) · FAPI security checks follow the OpenID Foundation’s ",
+      h("a", {href: "https://openid.net/specs/openid-financial-api-part-2-1_0.html", target: "_blank", rel: "noopener"}, "FAPI 1.0 Advanced"),
+      " specification (not an OpenID certification)");
   }
 
   /* Page header: optional back link, title, optional subtitle, actions on the right. */
@@ -44,10 +71,27 @@
       : h("button", {role: "menuitem", type: "button", class: it.danger ? "danger" : "",
                      onclick: e => { d.removeAttribute("open"); it.onclick(e); }}, it.label)));
     d.append(s, list);
-    d.addEventListener("toggle", () => { if (d.open) document.querySelectorAll("details.menu[open]").forEach(o => o !== d && o.removeAttribute("open")); });
+    d.addEventListener("toggle", () => {
+      if (!d.open) return;
+      document.querySelectorAll("details.menu[open]").forEach(o => o !== d && o.removeAttribute("open"));
+      if (d.classList.contains("floating-menu")) positionMenu(d);
+    });
     return d;
   }
-  document.addEventListener("click", e => document.querySelectorAll("details.menu[open]").forEach(d => { if (!d.contains(e.target)) d.removeAttribute("open"); }));
+  function positionMenu(menu) {
+    const anchor = menu.querySelector("summary").getBoundingClientRect();
+    const pop = menu.querySelector(".pop");
+    const height = pop.offsetHeight;
+    const below = window.innerHeight - anchor.bottom;
+    const top = height + 4 > below && anchor.top > below ? anchor.top - height - 4 : anchor.bottom + 4;
+    pop.style.top = Math.max(8, Math.min(top, window.innerHeight - height - 8)) + "px";
+    pop.style.left = Math.max(8, Math.min(anchor.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + "px";
+  }
+  const repositionMenus = () => document.querySelectorAll(".floating-menu[open]").forEach(positionMenu);
+  document.addEventListener("scroll", repositionMenus, true);
+  window.addEventListener("resize", repositionMenus);
+  document.addEventListener("click", e => document.querySelectorAll("details.menu[open], details.date-range[open]")
+    .forEach(d => { if (!d.contains(e.target)) d.removeAttribute("open"); }));
   document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll("details.menu[open]").forEach(d => { d.removeAttribute("open"); d.querySelector("summary").focus(); }); });
 
   /* One date format everywhere: 22 Nov, 20:18 (year added when it isn't this year). */
@@ -62,44 +106,282 @@
   const verdict = s => s && s.verdict
     ? h("span", {class: "vd " + (s.verdict === "Passed" ? "ok" : "bad"), title: s.verdict_text || ""}, s.verdict)
     : h("span", {class: "vd"}, "No verdict");
-  const FAILED_HELP = "Share of requests that failed for any reason: HTTP errors (4xx and 5xx), timeouts and connection failures. " +
-    "The report's 5xx rate counts server errors only.";
+  function tenantSummary(tenant) {
+    const connections = [["Integration", "OC"], ["E2E", "E2E"]]
+      .filter(([scope]) => tenant.scopes.includes(scope)).map(([, label]) => label);
+    return [tenant.standard_label || "No OB standard", tenant.areas.join(" + ") || "No API areas",
+      connections.length ? `Connections ${connections.join(" + ")}` : "No connections"].join(" · ");
+  }
+
+  function runStartDate(run) {
+    const started = run.summary?.started;
+    const date = new Date(started * 1000);
+    if (!started || Number.isNaN(date.getTime())) return (run.id || "").slice(0, 10);
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+      .map(part => String(part).padStart(2, "0")).join("-");
+  }
+
+  function filterField(label, control, accessibleName = label) {
+    control.classList.add("filter-control");
+    control.setAttribute("aria-label", accessibleName);
+    return h("div", {class: "compact-filter"}, h("label", {for: control.id}, label),
+      control.tagName === "SELECT" ? h("div", {class: "filter-select"}, control) : control);
+  }
+
+  function runFilters(runs, onChange) {
+    const statusOf = run => run.summary?.verdict || "No verdict";
+    const statuses = [...new Set(["Passed", "Failed", "No verdict", ...runs.map(statusOf)])];
+    const from = h("input", {id: "runFilterFrom", type: "date", oninput: update});
+    const to = h("input", {id: "runFilterTo", type: "date", oninput: update});
+    const status = h("select", {id: "runFilterStatus", onchange: update}, h("option", {value: ""}, "All"),
+      statuses.map(label => h("option", {value: label}, label)));
+    const error = h("p", {class: "history-filter-error", role: "status", hidden: true},
+      "Start date must be on or before end date.");
+    const rangeLabel = h("span", {}, "Any date");
+    const trigger = h("summary", {class: "date-range-trigger"}, h("span", {}, "Dates"), rangeLabel);
+    const localISO = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+      .map(part => String(part).padStart(2, "0")).join("-");
+    const prettyDate = date => new Date(date + "T00:00:00").toLocaleDateString("en-GB",
+      {day: "numeric", month: "short", year: "numeric"});
+    const choose = days => {
+      const now = new Date(), start = new Date(now);
+      if (days) start.setDate(now.getDate() - days + 1);
+      from.value = days ? localISO(start) : "";
+      to.value = days ? localISO(now) : "";
+      update();
+      range.open = false;
+      trigger.focus();
+    };
+    const range = h("details", {class: "date-range"}, trigger,
+      h("div", {class: "date-range-picker"},
+        h("div", {class: "date-range-presets"}, [[1,"Today"],[7,"Last 7 days"],[30,"Last 30 days"],[0,"Any date"]]
+          .map(([days, label]) => h("button", {type: "button", onclick: () => choose(days)}, label))),
+        h("div", {class: "date-range-inputs"}, filterField("From", from, "Start date from"), filterField("To", to, "Start date to")),
+        error, h("button", {type: "button", onclick: () => { range.open = false; trigger.focus(); }}, "Done")));
+    range.addEventListener("keydown", event => {
+      if (event.key === "Escape" && range.open) { range.open = false; trigger.focus(); }
+    });
+    function update() {
+      const first = from.value, last = to.value, verdict = status.value;
+      rangeLabel.textContent = first && last ? (first === last ? prettyDate(first) : prettyDate(first) + " – " + prettyDate(last))
+        : first ? "From " + prettyDate(first) : last ? "To " + prettyDate(last) : "Any date";
+      const invalid = Boolean(first && last && first > last);
+      error.hidden = !invalid;
+      onChange(run => {
+        if (invalid || (verdict && statusOf(run) !== verdict)) return false;
+        if (!first && !last) return true;
+        const day = runStartDate(run);
+        return Boolean(day && (!first || day >= first) && (!last || day <= last));
+      });
+    }
+    return h("div", {class: "history-filters"},
+      range, filterField("Status", status, "Run status"));
+  }
+
+  function runExports(id) {
+    const path = "/ob-runs/" + encodeURIComponent(id);
+    return [{label: "View report", href: path + "/report", target: "_blank"}, {label: "Data (CSV)", href: path + "/csv"},
+      {label: "Request log", href: "/ob-logs?tab=requests&run_id=" + encodeURIComponent(id)}];
+  }
 
   /* Run history: the same columns on Run a test and on a profile's Runs page. */
-  function runTable(runs, {withProfile = false, onDelete = null} = {}) {
-    const head = ["Started", withProfile ? "Test profile" : null, "Verdict", "Requests", "Failed requests", "p95", "Duration", ""].filter(x => x !== null);
-    const table = h("table", {class: "runs"}, h("thead", {}, h("tr", {}, head.map(t => t === "Failed requests"
-      ? h("th", {class: "n", title: FAILED_HELP}, "Failed requests ", h("span", {class: "help", "aria-label": FAILED_HELP}, "?"))
-      : h("th", {}, t)))));
+  function runTable(runs, {withProfile = false, onDelete = null, compare = null} = {}) {
+    const head = [compare ? "" : null, "Started", withProfile ? "Test profile" : null, "Verdict", "Duration", "RPS", "5xx rate", "Slow", "Conformance results", ""]
+      .filter(x => x !== null);
+    const descriptions = {RPS: "Requests per second. Uses steady-state throughput when a target is configured.",
+      "5xx rate": "Share of API requests that returned an HTTP 5xx response.",
+      Slow: "Endpoints whose average response time exceeded the benchmark."};
+    const table = h("table", {class: "runs"}, h("thead", {}, h("tr", {},
+      head.map(t => h("th", {scope: "col", title: descriptions[t] ?? null}, t)))));
     const body = h("tbody");
     runs.forEach(r => {
-      const s = r.summary || {};
-      const detail = h("tr", {class: "rdetail", hidden: true}, h("td", {colspan: head.length},
-        [`${num(s.peak_users)} users`, `${dur(s.duration_s)}`, `${s.rps ?? "–"} req/s average`, `${s.peak_rps ?? "–"} req/s peak`,
-         `average ${s.avg_ms != null ? num(s.avg_ms) + " ms" : "–"}`, `started ${r.started_by === "headless" ? "from the command line" : "from the web"}`].join(" · ")));
-      const tog = h("button", {class: "rowtog", type: "button", "aria-expanded": "false", title: "Show details",
-        onclick: () => { detail.hidden = !detail.hidden; tog.setAttribute("aria-expanded", String(!detail.hidden)); }}, when(s.started));
+      const s = r.summary || {}, k = r.kpis || {};
+      const results = [["schema", "Schema", "responses"], ["functional", "Functional", "cases"], ["fapi", "FAPI", "checks"]].flatMap(([key, label, unit]) => {
+        const result = k.conformance?.[key];
+        if (!result) return [];
+        return [h("div", {class: "run-suite-result", title: `${num(result.passed)} of ${num(result.total)} ${unit} passed, ${num(result.failed)} failed`},
+          h("span", {}, label),
+          h("span", {class: result.failed > 0 ? "badtxt" : ""}, result.total > 0 ? `${num(result.passed)}/${num(result.total)} passed` : "No results"))];
+      });
       const name = r.profile_name || r.profile_id || "";
-      body.append(h("tr", {},
-        h("td", {}, tog),
+      body.append(h("tr", {class: compare?.selected.has(r.id) ? "picked" : ""},
+        compare ? h("td", {class: "pick"}, h("input", {type: "checkbox", checked: compare.selected.has(r.id),
+          "aria-label": `Select the run on ${when(s.started)} to compare`,
+          onchange: e => { e.target.checked ? compare.selected.add(r.id) : compare.selected.delete(r.id);
+            e.target.closest("tr").classList.toggle("picked", e.target.checked); compare.onChange?.(); }})) : null,
+        h("td", {}, when(s.started), r.started_by && !["web", "headless"].includes(r.started_by)
+          ? h("div", {class: "sub", style: "color:var(--muted);font-size:12px"}, r.started_by) : ""),
         withProfile ? h("td", {class: "pcol"}, h("div", {class: "pn"}, name), h("div", {class: "sub"}, r.tenant_name || "")) : null,
         h("td", {}, verdict(s)),
-        h("td", {class: "n"}, num(s.requests)),
-        h("td", {class: "n" + (s.error_pct > 0 ? " badtxt" : "")}, s.error_pct != null ? s.error_pct + "%" : "–"),
-        h("td", {class: "n"}, s.p95_ms != null ? num(s.p95_ms) + " ms" : "–"),
-        h("td", {class: "n"}, dur(s.duration_s)),
+        h("td", {class: "n"}, dur(r.elapsed_s ?? s.duration_s)),
+        h("td", {class: "n" + (k.rps_below_target ? " badtxt" : "")}, num(k.rps)),
+        h("td", {class: "n" + (k.error_rate_above_target ? " badtxt" : "")},
+          k.error_rate == null ? "–" : num(Number(k.error_rate.toFixed(2))) + "%"),
+        h("td", {class: "n" + (k.slow_endpoints > 0 ? " badtxt" : "")}, num(k.slow_endpoints)),
+        h("td", {}, results.length ? results : "–"),
         h("td", {class: "acts"}, h("div", {class: "actsin"}, h("a", {class: "link", href: `/ob-run/${r.id}`,
             "aria-label": `Open the dashboard of the run on ${when(s.started)}`}, "Dashboard"),
-          menu([{label: "Generate report", href: `/ob-runs/${r.id}/report`, target: "_blank"},
-                {label: "Report as PDF", href: `/ob-runs/${r.id}/report-pdf`},
-                {label: "Summary (Markdown)", href: `/ob-runs/${r.id}/summary`},
-                {label: "Data (CSV)", href: `/ob-runs/${r.id}/csv`},
+          menu([...runExports(r.id),
+                r.profile_id ? {label: "Compare with earlier runs", href: `/ob-compare?base=${encodeURIComponent("avg:" + r.profile_id + ":5:" + r.id)}&run=${encodeURIComponent(r.id)}`} : null,
                 onDelete ? {label: "Delete run", danger: true, onclick: () => onDelete(r)} : null],
-               {name: `More actions for the run on ${when(s.started)}`})))), detail);
+               {name: `More actions for the run on ${when(s.started)}`, cls: "floating-menu"})))));
     });
     table.append(body);
     return h("div", {class: "scroll"}, table);
   }
 
-  window.UI = {h, header, pageHead, menu, when, dur, num, verdict, runTable, FAILED_HELP};
+  function fieldInfo(id, label, hint) {
+    const tip = h("span", {class: "hint", id: id + "-hint", role: "tooltip"}, hint);
+    const close = () => button.setAttribute("aria-expanded", "false");
+    const wrap = h("span", {class: "field-info", onmouseleave: () => wrap.removeAttribute("data-dismissed")});
+    const button = h("button", {type: "button", "aria-label": "About " + label, "aria-describedby": tip.id, "aria-expanded": "false",
+      onclick: () => {
+        const opening = button.getAttribute("aria-expanded") !== "true";
+        wrap.toggleAttribute("data-dismissed", !opening);
+        button.setAttribute("aria-expanded", String(opening));
+      },
+      onblur: () => { close(); wrap.removeAttribute("data-dismissed"); },
+      onkeydown: event => {
+        if (event.key === "Escape") { close(); wrap.setAttribute("data-dismissed", ""); }
+      }}, "i");
+    wrap.append(button, tip);
+    return wrap;
+  }
+
+  async function startProfile(profileId) {
+    const status = await window.OBGuide.fetch("/ob-run/api/status");
+    if (!status.ok) throw new Error("Could not check the runner status.");
+    const {now} = await status.json();
+    if (!Number.isFinite(now)) throw new Error("The runner status was incomplete.");
+    const response = await window.OBGuide.fetch("/swarm", {method: "POST",
+      body: new URLSearchParams({ob_profile: profileId, ob_start: "1"})});
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success) throw new Error(result.message || "The runner could not start the test.");
+    return now;
+  }
+  /* Compare: tick two runs of the same test profile; the older one is the baseline. */
+  function compareButton(selected, runs) {
+    const b = h("a", {class: "btn compare-btn"});
+    const update = () => {
+      const picked = runs.filter(r => selected.has(r.id))
+        .sort((a, c) => ((a.summary || {}).started || 0) - ((c.summary || {}).started || 0));
+      const sameProfile = new Set(picked.map(r => r.profile_id)).size <= 1;
+      const ok = picked.length === 2 && sameProfile;
+      b.textContent = picked.length < 2 ? "Tick 2 runs to compare" : picked.length > 2 ? "Tick only 2 runs"
+        : !sameProfile ? "Pick runs of the same profile" : "Compare 2 runs";
+      b.classList.toggle("primary", ok);
+      if (ok) {
+        b.href = `/ob-compare?base=run:${encodeURIComponent(picked[0].id)}&run=${encodeURIComponent(picked[1].id)}`;
+        b.removeAttribute("aria-disabled");
+      } else { b.removeAttribute("href"); b.setAttribute("aria-disabled", "true"); }
+    };
+    update();
+    return {node: b, update};
+  }
+
+  /* Small line of values; the last point is marked. */
+  function sparkline(values, {width = 84, height = 22, color = "currentColor"} = {}) {
+    const pts = values.map((v, i) => [i, v]).filter(p => p[1] != null);
+    const box = h("span", {class: "spark", "aria-hidden": "true"});
+    if (pts.length < 2) return box;
+    const ys = pts.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+    const x = i => 2 + (i / Math.max(values.length - 1, 1)) * (width - 4), y = v => height - 3 - ((v - lo) / span) * (height - 6);
+    const d = pts.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1)).join(" ");
+    const last = pts[pts.length - 1];
+    box.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><path d="${d}" fill="none" stroke="${color}" ` +
+      `stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/><circle cx="${x(last[0]).toFixed(1)}" ` +
+      `cy="${y(last[1]).toFixed(1)}" r="2.6" fill="${color}"/></svg>`;
+    return box;
+  }
+
+  const VERDICT_TEXT = {better: "Better", worse: "Worse", same: "Same", mixed: "Mixed", "n/a": "–"};
+  const fmtMetric = (v, unit) => v == null ? "–" : unit === "%" ? `${num(Number(v.toFixed(2)))}%`
+    : `${num(Number(v.toFixed(v >= 100 ? 0 : 1)))} ${unit}`;
+  function changeText(m) {
+    if (m.delta == null) return "–";
+    if (m.unit === "%") return (m.delta > 0 ? "+" : m.delta < 0 ? "−" : "±") + Math.abs(m.delta).toFixed(2) + " pts";
+    if (m.delta_pct == null) return "new";
+    return (m.delta_pct > 0 ? "+" : m.delta_pct < 0 ? "−" : "±") + Math.abs(m.delta_pct).toFixed(1) + "%";
+  }
+  function deltaPill(m) {
+    const arrow = m.delta > 0 ? "▲" : m.delta < 0 ? "▼" : "■";
+    return h("span", {class: "delta " + m.verdict, title: VERDICT_TEXT[m.verdict] || ""}, h("span", {"aria-hidden": "true"}, arrow), " ", changeText(m));
+  }
+
+  /* Trend bar: how the latest run of a profile compares with the runs before it, expandable for details. */
+  function trendBar({profile, run = null, n = 10, window: win = 5}) {
+    const box = h("section", {class: "trend-bar", "aria-label": "Trend"}, h("div", {class: "trend-loading"}, "Loading trend…"));
+    const q = new URLSearchParams({profile, n, window: win});
+    if (run) q.set("run", run);
+    fetch("/ob-compare/api/trend?" + q, {headers: {Accept: "application/json"}}).then(r => r.json()).then(t => {
+      if (!t.ok || t.series.length < 2) {
+        box.replaceChildren(h("div", {class: "trend-row"}, h("span", {class: "trend-verdict same"}, "Trend"),
+          h("span", {class: "trend-note"}, t.series?.length === 1 ? "Run this profile again to see how results change." : "No runs yet.")));
+        return;
+      }
+      const values = key => t.series.map(s => s.metrics[key]);
+      const icon = {better: "↗", worse: "↘", same: "→", mixed: "↕"}[t.verdict];
+      const label = {better: "Trending better", worse: "Trending worse", same: "Holding steady", mixed: "Mixed results"}[t.verdict];
+      const changes = t.changes.filter(m => m.value != null);
+      const chips = changes.map(m => h("span", {class: "trend-chip " + m.verdict, title: `${m.label}: ${fmtMetric(m.value, m.unit)} vs ` +
+          `${fmtMetric(m.base, m.unit)} on average · ${VERDICT_TEXT[m.verdict]}`},
+        h("span", {class: "trend-chip-label"}, m.label), h("b", {}, fmtMetric(m.value, m.unit)), deltaPill(m),
+        sparkline(values(m.key), {color: m.verdict === "worse" ? "var(--bad)" : m.verdict === "better" ? "var(--ok)" : "var(--muted)"})));
+      const open = h("button", {type: "button", class: "trend-toggle", "aria-expanded": "false"}, "Details");
+      const detail = h("div", {class: "trend-detail", hidden: true},
+        h("table", {class: "trend-table"},
+          h("thead", {}, h("tr", {}, ["Metric", `Last ${t.series.length} runs`, "This run", `Average of ${t.window} before`, "Change", ""]
+            .map(x => h("th", {scope: "col"}, x)))),
+          h("tbody", {}, changes.map(m => h("tr", {},
+            h("td", {}, m.label, h("small", {}, m.direction > 0 ? "higher is better" : "lower is better")),
+            h("td", {}, sparkline(values(m.key), {width: 150, height: 30, color: m.verdict === "worse" ? "var(--bad)" : m.verdict === "better" ? "var(--ok)" : "var(--muted)"})),
+            h("td", {class: "n"}, fmtMetric(m.value, m.unit)), h("td", {class: "n"}, fmtMetric(m.base, m.unit)),
+            h("td", {}, deltaPill(m)), h("td", {}, h("span", {class: "vchip " + m.verdict}, VERDICT_TEXT[m.verdict])))))),
+        t.endpoints_worse?.length ? h("div", {class: "trend-list"}, h("h4", {}, "Endpoints getting slower"),
+          h("ul", {}, t.endpoints_worse.map(e => h("li", {}, h("code", {}, e.name), " ",
+            e.p95_pct != null ? h("span", {class: "delta worse"}, `p95 +${e.p95_pct}%`) : "",
+            e.err_delta > 0 ? h("span", {class: "delta worse"}, `errors +${e.err_delta} pts`) : "")))) : "",
+        t.functional?.newly_failing?.length ? h("div", {class: "trend-list"}, h("h4", {}, "Functional tests that started failing"),
+          h("ul", {}, t.functional.newly_failing.map(c => h("li", {}, c.title, c.endpoint ? h("small", {}, " · " + c.endpoint) : "")))) : "",
+        h("div", {class: "trend-foot"}, h("a", {class: "btn", href: `/ob-compare?base=${encodeURIComponent(t.baseline)}&run=${encodeURIComponent(t.latest)}`},
+          "Compare in detail →")));
+      open.addEventListener("click", () => {
+        const show = detail.hidden; detail.hidden = !show; open.setAttribute("aria-expanded", String(show));
+        box.classList.toggle("open", show);
+      });
+      box.replaceChildren(h("div", {class: "trend-row"},
+        h("span", {class: "trend-verdict " + t.verdict}, h("span", {class: "trend-icon", "aria-hidden": "true"}, icon), label),
+        h("span", {class: "trend-note"}, `${run ? "This run" : "Latest run"} vs average of the ${t.window} before · ` +
+          `${t.score.better} better · ${t.score.worse} worse · ${t.score.same} same`),
+        h("div", {class: "trend-chips"}, chips), open), detail);
+    }).catch(() => box.replaceChildren(h("div", {class: "trend-note"}, "Trend unavailable.")));
+    return box;
+  }
+
+  // In-app confirmation dialog, in place of the browser's confirm(). Resolves true when confirmed.
+  function confirmDialog({title, note = "", confirm = "Confirm", cancel = "Cancel", danger = false}) {
+    return new Promise(resolve => {
+      const id = "confirm-" + Math.random().toString(36).slice(2);
+      const dialog = h("dialog", {class: "stop-dialog", "aria-labelledby": id + "-title", "aria-describedby": note ? id + "-note" : null},
+        h("form", {method: "dialog"},
+          h("h2", {id: id + "-title"}, title),
+          note ? h("p", {id: id + "-note"}, note) : "",
+          h("div", {class: "row"},
+            h("button", {type: "submit", value: "cancel", autofocus: true}, cancel),
+            h("button", {type: "submit", value: "ok", class: danger ? "danger-action" : "primary"}, confirm))));
+      dialog.addEventListener("close", () => { resolve(dialog.returnValue === "ok"); dialog.remove(); });
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+  async function deleteRun(id) {
+    if (!await confirmDialog({title: "Delete this run?", note: "Its reports are deleted too. This can’t be undone.",
+      confirm: "Delete run", cancel: "Keep it", danger: true})) return false;
+    const response = await window.OBGuide.fetch("/ob-runs/" + encodeURIComponent(id), {method: "DELETE"});
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw new Error(result.error || "The run could not be deleted.");
+    return true;
+  }
+
+  window.UI = {h, fieldInfo, confirmDialog, trendBar, sparkline, compareButton, deltaPill, fmtMetric, VERDICT_TEXT, header, pageHead, menu, when, dur, num, verdict, tenantSummary, filterField, runFilters, runTable, runExports, startProfile, deleteRun};
 })();

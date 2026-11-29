@@ -14,6 +14,9 @@ import os
 import re
 import threading
 import time
+from functools import lru_cache
+
+import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPECS_DIR = os.path.join(HERE, "specs", "obie")
@@ -49,6 +52,62 @@ def spec_source(version, area):
     rel = spec_release(version)
     return {"release": rel, "file": f"specs/obie/{rel}/{SPEC_FILES[area]}", "title": SPEC_TITLES[area],
             "url": f"https://github.com/OpenBankingUK/read-write-api-specs/blob/v{rel}/dist/openapi/{SPEC_FILES[area]}"}
+
+
+@lru_cache
+def _consent_spec(version, area):
+    with open(os.path.join(SPECS_DIR, spec_release(version), SPEC_FILES[area]), encoding="utf-8") as fh:
+        return yaml.safe_load(fh)
+
+
+def _request_schema(spec, path):
+    return spec["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"]
+
+
+def ais_permissions(version):
+    spec = _consent_spec(version, "AIS")
+    schema = _request_schema(spec, "/account-access-consents")
+    node = spec["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
+    return node["properties"]["Data"]["properties"]["Permissions"]["items"]["enum"]
+
+
+def consent_json_example(version, area, path, defaults):
+    """Expand the vendored request schema with optional leaf values left unset."""
+    spec = _consent_spec(version, area)
+    schemas = spec["components"]["schemas"]
+
+    def expand(node, supplied=None, refs=()):
+        ref = node.get("$ref")
+        if ref:
+            name = ref.rsplit("/", 1)[-1]
+            return supplied if name in refs else expand(schemas[name], supplied, (*refs, name))
+        parts = node.get("allOf", [])
+        variants = node.get("oneOf") or node.get("anyOf") or []
+        if variants:
+            parts = [*parts, variants[0]]
+        if parts:
+            merged = {}
+            for part in parts:
+                value = expand(part, supplied, refs)
+                if isinstance(value, dict):
+                    merged.update(value)
+            if merged:
+                return merged
+        properties = node.get("properties", {})
+        if properties or isinstance(supplied, dict):
+            values = supplied if isinstance(supplied, dict) else {}
+            result = {key: expand(field, values.get(key), refs) for key, field in properties.items()
+                      if not field.get("readOnly")}
+            result.update({key: value for key, value in values.items() if key not in properties})
+            return result if result or supplied is not None else None
+        if node.get("type") == "array" and node.get("items"):
+            if isinstance(supplied, list):
+                return [expand(node["items"], value, refs) for value in supplied]
+            item = expand(node["items"], refs=refs)
+            return [item] if isinstance(item, dict) else None
+        return supplied
+
+    return expand(_request_schema(spec, path), defaults)
 
 
 def _template_regex(template):
@@ -175,11 +234,60 @@ def _describe(f):
             "value": None if value is None or isinstance(value, (dict, list)) else str(value)[:120]}
 
 
+def response_preview(response):
+    """Show the JSON structure without storing customer data or arbitrary response text."""
+    content = getattr(response, "content", b"")
+    if not content:
+        return None, "Empty response body"
+    if len(content) > 128 * 1024:
+        return None, "Body exceeds the preview size limit"
+    try:
+        body = response.json()
+    except ValueError:
+        return None, "Non-JSON body"
+    except RecursionError:
+        return None, "JSON body exceeds the preview depth limit"
+    remaining = 60
+    fields = {"status", "code", "errorcode", "paymentstatus", "consentstatus", "statusreasoncode"}
+
+    def preview(value, field="", depth=0):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0 or depth > 7:
+            return "…"
+        if isinstance(value, dict):
+            return {key: preview(item, key, depth + 1) for key, item in list(value.items())[:12]}
+        if isinstance(value, list):
+            return [preview(item, field, depth + 1) for item in value[:3]]
+        if value is None:
+            return None
+        if field.lower() in fields and isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", value):
+            return value
+        return "[redacted]"
+
+    preview_text = json.dumps(preview(body), ensure_ascii=False, indent=2)
+    return preview_text[:4000] + ("…" if len(preview_text) > 4000 else ""), None
+
+
+def response_sample(response, status, result, issues, elapsed_ms):
+    headers = getattr(response, "headers", {}) or {}
+    request_headers = getattr(getattr(response, "request", None), "headers", {}) or {}
+    preview, body_note = response_preview(response)
+    return {"status": status, "result": result, "recorded": time.time(), "elapsed_ms": elapsed_ms,
+            "interaction_id": headers.get("x-fapi-interaction-id") or request_headers.get("x-fapi-interaction-id"),
+            "headers": {key: headers[key] for key in ("Content-Type", "Content-Length", "Retry-After") if key in headers},
+            "body_preview": preview, "body_note": body_note,
+            "findings": list(dict.fromkeys(i["title"] for i in issues))[:6]}
+
+
 class SchemaRecorder:
     """Collects results per endpoint during a run and writes run_schema.json."""
 
-    def __init__(self, checker, mode="sampled", areas=()):
+    def __init__(self, checker, mode="sampled", areas=(), exclude=()):
         self.checker, self.mode, self.areas = checker, mode, list(areas)
+        ex = set(exclude or ())   # from the test profile: "schema-check:<title>" and "schema-ep:<METHOD> <path>"
+        self.skip_checks = {k[len("schema-check:"):] for k in ex if k.startswith("schema-check:")}
+        self.skip_endpoints = {k[len("schema-ep:"):] for k in ex if k.startswith("schema-ep:")}
         self.seen, self.endpoints = {}, {}
         self.started, self.errors = time.time(), []
 
@@ -188,7 +296,7 @@ class SchemaRecorder:
         self.seen[name] = n
         return self.mode == "every" or n <= FULL_PER_ENDPOINT or n % EVERY_NTH == 0
 
-    def record(self, method, path, response, name=None):
+    def record(self, method, path, response, name=None, elapsed_ms=None):
         key = name or f"{method} {path.split('?')[0]}"
         if not self.wanted(key):
             return
@@ -201,14 +309,22 @@ class SchemaRecorder:
         if not area:
             return
         ep_key = f"{method.upper()} {template or path.split('?')[0]}"
+        if ep_key in self.skip_endpoints:
+            return
+        issues = [i for i in issues if i["title"] not in self.skip_checks]
         ep = self.endpoints.setdefault(ep_key, {"area": area, "method": method.upper(),
                                                 "path": template or path.split("?")[0], "in_spec": template is not None,
-                                                "validated": 0, "passed": 0, "statuses": {}, "issues": {}})
+                                                "validated": 0, "passed": 0, "statuses": {}, "issues": {}, "samples": []})
         ep["validated"] += 1
         status = str(getattr(response, "status_code", ""))
         ep["statuses"][status] = ep["statuses"].get(status, 0) + 1
-        if not any(i["severity"] == "fail" for i in issues):
+        failed = any(i["severity"] == "fail" for i in issues)
+        if not failed:
             ep["passed"] += 1
+        result = "Failed" if failed else "Passed"
+        retained = [sample for sample in ep["samples"] if sample["result"] == result]
+        if len(retained) < MAX_EXAMPLES and (failed or not any(sample["status"] == status for sample in retained)):
+            ep["samples"].append(response_sample(response, status, result, issues, elapsed_ms))
         for i in issues:
             k = "|".join([i["title"], i["where"], i["spec"], re.sub(r'"[^"]*"', '"…"', i["message"])[:200]])
             rec = ep["issues"].setdefault(k, {**{x: i[x] for x in ("title", "severity", "message", "where", "spec")},

@@ -1117,9 +1117,15 @@ class FunctionalRun:
 
     def execute(self):
         self.started = time.time()
+        excluded = set(self.ctx.options.get("exclude") or ())
         for case in self.cases:
             if self.stop_flag.is_set():
                 break
+            if case.id in excluded:   # out of scope for this test profile: listed, not run
+                self.results.append({**case.head(), "status": "skipped", "expected": "",
+                                     "actual": "Excluded from scope in the test profile", "ms": 0, "evidence": [],
+                                     "excluded": True})
+                continue
             self.current = case.title
             t0 = time.time()
             try:

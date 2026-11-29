@@ -64,7 +64,7 @@ class OcAuth:
         self.kind = t.get("oc_auth") or "None"
         self._token, self._lock = None, threading.Lock()
         self.cert = core.oc_client_cert(t)        # the client certificate chosen on the Integration step
-        self.verify = core.oc_verify(t)            # the Ozone Connect server's TLS check (Integration step)
+        self.verify = core.oc_verify(t)            # the Ozone Connect server's TLS check
 
     def _key(self):
         p = core.fpath(self.t.get("oc_jwt_key"))
@@ -168,6 +168,8 @@ class Runtime:
 
     # ------------------------------------------------------------------ calls ----
     def call(self, user, method, area, rel, name, params=None, body=None, expect=(200,), obie_path=None):
+        if method not in ("GET", "HEAD", "OPTIONS"):
+            user.wait_for_measurement()
         headers = self.o3_headers(method, area, obie_path or rel)
         data = None
         if body is not None:
@@ -367,7 +369,7 @@ def test_connection(t):
             out.append((True, f"Ozone Connect reached: GET {url} returned HTTP {r.status_code}"
                               + (" (expected for a test customer that doesn't exist)" if r.status_code in (400, 404) else "")))
     except requests.exceptions.SSLError as e:
-        out.append((False, f"TLS problem reaching Ozone Connect: {str(e)[:200]}. Check Integration → Ozone Connect server certificate."))
+        out.append((False, f"TLS problem reaching Ozone Connect: {str(e)[:200]}. Check TLS certificate verification under Ozone Connect certificates."))
     except requests.RequestException as e:
         out.append((False, f"Ozone Connect not reachable at {url}: {str(e)[:200]}"))
     for line in core.other_urls(t):
