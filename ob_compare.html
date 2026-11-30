@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Compare runs – Ozone Attestation</title>
-<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
-<link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="icon" type="image/svg+xml" href="/ob-brand/design/icon-full-colour.svg">
+<script src="/ob-brand/design/theme.js"></script>
+<link rel="stylesheet" href="/ob-brand/design/tokens.css">
+<link rel="stylesheet" href="/ob-brand/design/attestation.css">
 <link rel="stylesheet" href="/ob-ui/ui.css">
 <script src="/ob-ui/ui.js"></script>
 <script src="/ob-ui/guide.js"></script>
 <style>
-:root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn)}
-@media (prefers-color-scheme:dark){:root{--ok-bg:#12301f}}
+:root{--note-bg:var(--warn-bg);--note:var(--warn)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
 a{color:var(--accent-text)}
@@ -19,29 +20,11 @@ header.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;bo
 .bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0;color:#fff;text-decoration:none}
 .brand img{height:28px;display:block} .brand .name{font-weight:700;font-size:17px}
-button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--ink);
-height:36px;padding:0 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;
-align-items:center;gap:6px;box-sizing:border-box}
-button:hover,.btn:hover{border-color:var(--muted);background:var(--chip)}
-button:disabled{opacity:.55;cursor:default}
-button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-button.primary:hover{filter:brightness(1.06);background:var(--accent)}
 header button,header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
 header button:hover,header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
-h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:75ch}
-section.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px}
-@media (prefers-color-scheme:dark){section.card{border-top-color:var(--accent)}}
-section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 select,input[type=number],input[type=search]{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--card)}
-.seg button{border:0;border-radius:0;height:34px}
-.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
-@media (prefers-color-scheme:dark){.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}}
 /* picker */
+details.picker{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-card);margin:0 0 18px}
 details.picker>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:13px 16px;font-weight:700}
 details.picker>summary::-webkit-details-marker{display:none}
 details.picker>summary .what{font-weight:400;color:var(--muted);font-size:13px}
@@ -49,11 +32,10 @@ details.picker>summary .chg{margin-left:auto;color:var(--accent-text);font-size:
 details.picker[open]>summary{border-bottom:1px solid var(--line)}
 .pick-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:0}
 @media (max-width:900px){.pick-grid{grid-template-columns:1fr}}
-.pick-col{padding:14px 16px;display:grid;gap:12px;align-content:start}
+.pick-col{min-width:0;padding:14px 16px;display:grid;gap:12px;align-content:start}
 .pick-col+.pick-col{border-left:1px solid var(--line)}
 @media (max-width:900px){.pick-col+.pick-col{border-left:0;border-top:1px solid var(--line)}}
 .pick-col h3{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.lbl{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}
 .lbl select,.lbl input{width:100%}
 .pick-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--line)}
 .hint{color:var(--muted);font-size:12.5px}
@@ -64,9 +46,9 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
 .hero.better::before{background:var(--ok)} .hero.worse::before{background:var(--bad)} .hero.mixed::before{background:var(--warn)}
 .hero .big{display:flex;align-items:center;gap:12px;font-size:34px;font-weight:900;letter-spacing:-.02em;line-height:1.1}
 .hero .big .ic{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;font-size:26px;background:var(--chip);color:var(--muted)}
-.hero.better .big{color:var(--ok)} .hero.better .big .ic{background:var(--ok);color:#fff}
-.hero.worse .big{color:var(--bad)} .hero.worse .big .ic{background:var(--bad);color:#fff}
-.hero.mixed .big{color:var(--warn)} .hero.mixed .big .ic{background:var(--warn);color:#fff}
+.hero.better .big{color:var(--ok)} .hero.better .big .ic{background:var(--ok);color:var(--status-on-fill)}
+.hero.worse .big{color:var(--bad)} .hero.worse .big .ic{background:var(--bad);color:var(--status-on-fill)}
+.hero.mixed .big{color:var(--warn)} .hero.mixed .big .ic{background:var(--warn);color:var(--status-on-fill)}
 .hero .vs{color:var(--muted);font-size:12.5px;margin:8px 0 12px}
 .hero .vs b{color:var(--ink);font-weight:600}
 .score{display:flex;gap:8px;flex-wrap:wrap}
@@ -104,10 +86,6 @@ table.ep tr:last-child td{border-bottom:0}
 .fn ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px}
 .fn small{color:var(--muted)}
 .empty{padding:28px 16px;text-align:center;color:var(--muted)}
-#toast{position:fixed;right:20px;bottom:20px;max-width:460px;display:flex;flex-direction:column;gap:8px;z-index:30}
-.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;
-box-shadow:0 4px 16px rgba(0,0,0,.12);white-space:pre-line}
-.msg.bad{border-left-color:var(--bad)}
 footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12px}
 </style>
 </head>
@@ -118,7 +96,7 @@ footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--mut
 <div id="toast"></div>
 <script>
 const el = UI.h, $ = s => document.querySelector(s);
-function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : ""), role: bad ? "alert" : "status"}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
+const toast = UI.toast;
 async function api(path) { const r = await fetch(path); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
   if (!j.ok) throw new Error(j.error || "Request failed"); return j; }
 // One test profile; a baseline (one run, or the average of earlier runs) against one run.
@@ -154,23 +132,24 @@ function picker() {
       onclick: () => { C.mode = k; draw(); }}, label)));
   const before = earlier(C.run);
   const baseInput = C.mode === "run"
-    ? el("label", {class: "lbl"}, "Baseline run", el("select", {onchange: e => { C.baseRun = e.target.value; draw(); }},
+    ? UI.field("Baseline run", el("select", {onchange: e => { C.baseRun = e.target.value; draw(); }},
         el("option", {value: ""}, "Choose a run…"), runs.filter(r => r.id !== C.run).map(r => el("option", {value: r.id, selected: C.baseRun === r.id},
           fmtWhen(r.started) + (kpi(r) ? " · " + kpi(r) : "")))))
-    : el("label", {class: "lbl"}, "Runs to average", before.length
-        ? el("select", {onchange: e => { C.avgN = e.target.value; draw(); }},
-            ["3", "5", "10", "20"].map(n => el("option", {value: n, selected: C.avgN === n},
-              `The ${Math.min(Number(n), before.length)} run${Math.min(Number(n), before.length) === 1 ? "" : "s"} before it` + (Number(n) > before.length ? ` (only ${before.length})` : ""))))
-        : el("span", {class: "hint"}, "No earlier runs of this profile. Choose One run instead."));
-  const tol = el("label", {class: "lbl", style: "max-width:300px"}, "Count as the same when within",
+    : before.length
+        ? UI.field("Runs to average", el("select", {onchange: e => { C.avgN = e.target.value; draw(); }},
+            [...new Set(["3", "5", "10", "20", C.avgN])].sort((a,b) => a-b).map(n => el("option", {value: n, selected: C.avgN === n},
+              `The ${Math.min(Number(n), before.length)} run${Math.min(Number(n), before.length) === 1 ? "" : "s"} before it` + (Number(n) > before.length ? ` (only ${before.length})` : "")))))
+        : el("p", {class: "hint", style: "margin:0"}, "No earlier runs of this profile. Choose One run instead.");
+  const tol = UI.field("Count as the same when within",
     el("select", {onchange: e => { C.tol = e.target.value; }}, [["2", "2%"], ["5", "5%"], ["10", "10%"], ["20", "20%"]]
-      .map(([v, t]) => el("option", {value: v, selected: C.tol === v}, t + " (rates: 0.5 points)"))));
+      .map(([v, t]) => el("option", {value: v, selected: C.tol === v}, t))),
+    "The percentage applies to throughput and latency. Metrics expressed as percentages use a tolerance of 0.5 percentage points.");
   const summaryText = C.result ? `${C.result.profile_name} · ${C.result.result.label} vs ${C.result.base.label.toLowerCase().startsWith("average") ? C.result.base.label.toLowerCase() : C.result.base.label}`
     : "Choose a test profile, a run and its baseline";
-  return el("details", {class: "picker", open: !C.result, style: "background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px"},
+  return el("details", {class: "picker card", open: !C.result},
     el("summary", {}, "What to compare", el("span", {class: "what"}, summaryText), C.result ? el("span", {class: "chg"}, "Change") : ""),
     el("div", {class: "pick-grid"},
-      el("div", {class: "pick-col"}, el("h3", {}, "Run"), el("label", {class: "lbl"}, "Test profile", profileSel), el("label", {class: "lbl"}, "Run", runSel)),
+      el("div", {class: "pick-col"}, el("h3", {}, "Run"), UI.field("Test profile", profileSel), UI.field("Run", runSel)),
       el("div", {class: "pick-col"}, el("h3", {}, "Compared with"), mode, baseInput)),
     el("div", {class: "pick-foot"}, tol, el("button", {class: "primary", disabled: !(C.run && baseSpec()), onclick: run}, "Compare")));
 }

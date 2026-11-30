@@ -288,7 +288,8 @@ def _protect(app, web_ui):
             origin = request.headers.get("Origin")
             if site in ("same-site", "cross-site") or (not site and origin and urlsplit(origin).netloc != request.host):
                 return {"ok": False, "error": "Use Attestation from its own page."}, 403
-        if request.path in ("/ob-health", "/ob-login", "/ob-brand/theme.css", "/ob-brand/mark"):
+        if (request.path in ("/ob-health", "/ob-login", "/ob-brand/theme.css", "/ob-brand/mark")
+                or request.path.startswith("/ob-brand/design/")):
             return None
         if request.path.startswith("/ob-agents/api/agent/"):
             return None   # agents authenticate with their own token in these routes
@@ -1356,6 +1357,7 @@ def add_run_status(environment, **_):
             return None
         keep = ("id", "title", "kind", "area", "endpoint", "requirements", "level", "status", "expected", "actual", "why")
         return {**fr.summary(), "running": fr.ended is None and fr.started is not None,
+                "started": fr.started, "ended": fr.ended,
                 "results": [{k: r[k] for k in keep if k in r} for r in fr.results]}
 
     @app.route("/ob-run/api/runs")

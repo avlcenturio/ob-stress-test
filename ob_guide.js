@@ -189,7 +189,7 @@
   };
   const topics = {
     "run.entry": [
-      ['header.top a[href="/ob-tenants"]', "Open Tenant profiles", "Click Tenant profiles in the top navigation. This is where you set up the financial institution and the APIs it supports. Next tip can open it for you."],
+      ['header.top a[href="/ob-tenants"]', "Open Tenant profiles", "Choose Tenant profiles under Setup. This is where you set up the financial institution and the APIs it supports. Next tip can open it for you."],
     ],
     "tenants.list": [
       [".phead-actions .primary", "Click New tenant profile", "Start a tenant profile for the institution and environment you want to test. The practice form comes with fictional example values."],
@@ -217,7 +217,7 @@
       [".wfoot .primary", "Finish tenant setup", "Save the tenant after checking its settings. In this tour, it stays in this browser session."],
     ],
     "tenants.openProfiles": [
-      ['header.top a[href="/ob-profiles"]', "Open Test profiles", "Click Test profiles in the top navigation to open the list. The next tip will show where to create a profile for the demo tenant."],
+      ['header.top a[href="/ob-profiles"]', "Open Test profiles", "Choose Test profiles under Setup to open the list. The next tip will show where to create a profile for the demo tenant."],
     ],
     "profiles.list": [
       [".phead-actions .primary", "Click New test profile", "Create a reusable configuration for one connection and test scope. The demo tenant is already available to select."],
@@ -269,7 +269,7 @@
       ["#lvErrSec", "Inspect request errors and failures", "Here you can inspect groups of errors and failures. This demo has none."],
       ["#result-schema", "Inspect schema conformance", "Expand an endpoint to see its validation results and any recorded response evidence."],
       ["#result-functional", "Review the functional test cases", "Review test case outcomes. Use All to see the passing cases and open evidence where available."],
-      ["#resultTabs", "Generate a demo report", "Generate the sample report here. On a real run, Export offers a PDF report and the run data as CSV files."],
+      ["#resultTabs", "Generate a demo report", "Generate the sample report here. On a real run, Results offers a PDF report and the run data as CSV files."],
     ],
   };
 
@@ -532,7 +532,7 @@
         a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
       const all = focusTopics.length ? focusTopics : [overview];
       tipIndex = Math.min(tipIndex, all.length - 1);
-      const [anchor, label, text] = all[tipIndex];
+      let [anchor, label, text] = all[tipIndex];
       if (testTabs && anchor) {
         const tab = anchor.dataset.guideSuiteTab || anchor.closest(".suite-config")?.getAttribute("aria-labelledby");
         if (tab) document.getElementById(tab)?.click();
@@ -545,6 +545,15 @@
         if (anchor.id === "result-schema") {
           const endpoint = anchor.querySelector(".schema-endpoint");
           if (endpoint) endpoint.open = true;
+        }
+      }
+      if (anchor?.closest(".workspace-nav")) {
+        const nav = anchor.closest(".workspace-nav");
+        const menu = [...nav.querySelectorAll(".header-menu")].find(item =>
+          item.offsetWidth && item.querySelector('a[href="' + anchor.getAttribute("href") + '"]'));
+        if (menu) {
+          menu.open = true;
+          anchor = menu.querySelector('a[href="' + anchor.getAttribute("href") + '"]');
         }
       }
       highlighted = anchor?.matches("[data-guide-key]") ? anchor.querySelector("input,select,textarea") || anchor : anchor;

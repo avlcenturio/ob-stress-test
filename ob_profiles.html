@@ -1,18 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Test profiles – Ozone Attestation</title>
-<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
-<link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="icon" type="image/svg+xml" href="/ob-brand/design/icon-full-colour.svg">
+<script src="/ob-brand/design/theme.js"></script>
+<link rel="stylesheet" href="/ob-brand/design/tokens.css">
+<link rel="stylesheet" href="/ob-brand/design/attestation.css">
 <link rel="stylesheet" href="/ob-ui/ui.css">
 <script src="/ob-ui/ui.js"></script>
 <script src="/ob-ui/guide.js"></script>
 <style>
-:root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
+:root{--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root{--ok-bg:#12301f}}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
@@ -29,29 +30,12 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .actions{display:flex;gap:8px;align-items:center}
 @media (max-width:760px){.bar{flex-direction:column;align-items:stretch}.actions{min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .actions::-webkit-scrollbar{display:none}.actions>*{flex:none}}
-button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--ink);
-height:36px;padding:0 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;
-align-items:center;gap:6px;transition:background-color .15s,border-color .15s;box-sizing:border-box}
-button:hover,.btn:hover{border-color:var(--muted);background:var(--chip)}
-button:active{transform:translateY(1px)}
-button:disabled{opacity:.55;cursor:default;transform:none}
-button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-button.primary:hover{filter:brightness(1.06);background:var(--accent)}
 button.danger{color:var(--bad)}
 button.link{border:0;background:none;color:var(--accent-text);padding:0 4px;height:auto}
 button.link:hover{text-decoration:underline;background:none}
 header button,header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
 header button:hover,header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
-header button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
-.banner{background:var(--note-bg);color:var(--note);border-radius:8px;padding:10px 14px;margin:0 0 16px}
-h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:70ch}
-section.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px}
-@media (prefers-color-scheme:dark){section.card{border-top-color:var(--accent)}}
-section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
+header button.primary{background:var(--action-fill);border-color:var(--action-fill);color:var(--action-ink)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px 18px;padding:16px}
 .field .l{font-weight:600;font-size:13px}
 .profile-step{scroll-margin-top:125px}
@@ -100,7 +84,6 @@ section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 .consent-json{margin-top:10px}
 .consent-json textarea{min-height:180px}
 .consent-json .json-error{color:var(--bad);font-size:13px;margin:4px 0 0}
-.consent-json .json-note{color:var(--muted);font-size:13px;margin:4px 0 8px}
 .consent-fields{border:0;margin:0;padding:0;min-width:0}
 .consent-fields:disabled{opacity:.55}
 .permission-picker{display:grid;gap:8px;grid-column:1/-1;border:0;margin:0;padding:0;min-width:0}
@@ -198,7 +181,7 @@ background:var(--chip);color:var(--muted)}
 .step.done .n{background:var(--ok-bg);color:var(--ok)}
 .step.on{color:var(--ink);font-weight:600;background:var(--chip)}
 .step.on .n{background:var(--navy);color:#fff}
-@media (prefers-color-scheme:dark){.step.on .n{background:var(--accent);color:var(--accent-ink)}}
+html[data-theme="dark"] .step.on .n{background:var(--accent);color:var(--accent-ink)}
 @media (max-width:900px){.step{width:auto;flex:none}}
 .wfoot{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:6px}
 dl.found{display:grid;grid-template-columns:minmax(150px,max-content) 1fr;gap:6px 18px;margin:0;padding:16px}
@@ -208,11 +191,6 @@ dl.found dt{color:var(--muted);font-size:13px} dl.found dd{margin:0;font:12.5px/
 .scope label:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .scope input,.ep input{accent-color:var(--accent);width:16px;height:16px;margin:2px 0 0}
 .scope b{display:block} .scope span{color:var(--muted);font-size:12.5px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{border:0;border-radius:0;height:34px}
-.seg button+button{border-left:1px solid var(--line)}
-.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
-@media (prefers-color-scheme:dark){.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}}
 .panel{padding:16px;border-bottom:1px solid var(--line)}
 .panel h3{font-size:13px;margin:0}
 .eptools{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px 0}
@@ -224,8 +202,8 @@ dl.found dt{color:var(--muted);font-size:13px} dl.found dd{margin:0;font:12.5px/
 .ep:hover{background:var(--chip)}
 .weight-presets{position:relative;padding:12px 16px 4px}
 .weight-presets .field-heading{position:static;margin:0}
-.m{font:600 11px/1 ui-monospace,Consolas,monospace;border-radius:5px;padding:4px 0;text-align:center;color:#fff}
-.m.GET{background:#167A8A} .m.POST{background:#1B2766} .m.DELETE{background:#9a3412}
+.m{font:600 11px/1 ui-monospace,Consolas,monospace;border-radius:5px;padding:4px 0;text-align:center;color:var(--navy);background:var(--yellow)}
+.m.GET{background:var(--blue)} .m.POST{background:var(--navy-500);color:var(--white)} .m.DELETE{background:var(--orange)}
 .path{font:12.5px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 .path small{display:block;font:12px/1.4 var(--font);color:var(--muted)}
 .path small.need{color:var(--note)}
@@ -239,10 +217,6 @@ th{color:var(--muted);font-weight:500} td.mono{font:12px ui-monospace,Consolas,m
 .review .sec:last-child{border-bottom:0}
 .review b{font-size:14px} .review .vals{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .issues{margin:0;padding:0 0 0 18px} .issues li{margin:3px 0}
-#toast{position:fixed;right:20px;bottom:20px;max-width:460px;display:flex;flex-direction:column;gap:8px;z-index:30}
-.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;
-box-shadow:0 4px 16px rgba(0,0,0,.12);white-space:pre-line}
-.msg.bad{border-left-color:var(--bad)}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(680px,94vw);padding:0}
 dialog::backdrop{background:rgba(5,12,25,.5)}
 dialog .inner{padding:18px} dialog textarea{min-height:240px}
@@ -259,7 +233,7 @@ footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--mut
 .waiting .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.waiting .dot{animation:none}}
-a.btn.primary-link{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+a.btn.primary-link{background:var(--action-fill);border-color:var(--action-fill);color:var(--action-ink)}
 .wt.once{font-size:11px;color:var(--muted);text-align:right}
 textarea.tpl{min-height:180px;font-size:12px}
 .ghead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -313,7 +287,7 @@ const el = (tag, attrs = {}, ...kids) => {
   kids.flat(Infinity).forEach(k => n.append(k instanceof Node ? k : document.createTextNode(k ?? "")));
   return n;
 };
-function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : "")}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
+const toast = UI.toast;
 async function api(path, opts = {}) {
   const r = await window.OBGuide.fetch(path, opts); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
   if (!j.ok) throw new Error(j.error || "Request failed"); return j;
@@ -461,9 +435,6 @@ async function showRuns(p) {
   if (!j.runs.length) { m.append(el("div", {class: "empty"}, el("p", {style: "margin:0"}, "No runs yet. ", p.ready ? el("a", {href: "/ob-run#" + p.id}, "Run this profile →") : ""))); return; }
   const results = el("div");
   const count = el("small", {class: "history-count", role: "status"});
-  const picks = {selected: new Set()};
-  const cmp = UI.compareButton(picks.selected, j.runs);
-  picks.onChange = cmp.update;
   const onDelete = async r => {
     try {
       if (await UI.deleteRun(r.id)) { await showRuns(p); toast("Run deleted."); }
@@ -471,15 +442,15 @@ async function showRuns(p) {
   };
   const update = matches => {
     count.textContent = `${matches.length} of ${j.runs.length} runs`;
-    results.replaceChildren(matches.length ? UI.runTable(matches, {onDelete, compare: picks})
+    results.replaceChildren(matches.length ? UI.runTable(matches, {onDelete})
       : el("p", {class: "history-empty"}, "No runs match these filters."));
   };
   update(j.runs);
   m.append(UI.trendBar({profile: p.id}),
     el("section", {class: "card", "aria-labelledby": "profileHistoryTitle"},
-    el("h2", {id: "profileHistoryTitle"}, "Saved runs", count, j.runs.length > 1 ? el("span", {class: "h2-action"}, cmp.node) : ""),
+    el("h2", {id: "profileHistoryTitle"}, "Saved runs", count),
     el("div", {class: "history-tools"}, UI.runFilters(j.runs, match => update(j.runs.filter(match)))), results),
-    el("p", {style: "color:var(--muted);font-size:12.5px"}, "Click a start time for users, throughput and where the run was started. Reports are created the first time you open them."));
+    el("p", {style: "color:var(--muted);font-size:12.5px"}, "Reports are created the first time you open them."));
 }
 
 // ------------------------------------------------------------------ wizard ----
@@ -1179,9 +1150,9 @@ function consentJsonEditor(area, fields, enabled, paymentTypes) {
       renderWizard();
     }}, types.map(value => el("option", {value, selected: value === type}, META.payment_types[value].short)))) : "";
   return el("div", {class: "consent-json"},
-    el("label", {class: "row"}, toggle, "Use JSON"),
+    el("div", {class: "row"}, el("label", {class: "row"}, toggle, "Use JSON"),
+      UI.fieldInfo(id + "-mode", "Use JSON", "Optional fields set to null are omitted. {{generated}} uses a fresh value when the request is sent.")),
     el("details", {class: "disc", open: enabled}, el("summary", {}, "Consent request JSON"), typePicker,
-      enabled ? el("p", {class: "json-note"}, "Optional fields set to null are omitted. {{generated}} uses a fresh value when the request is sent.") : "",
       editor, feedback));
 }
 

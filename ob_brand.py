@@ -303,6 +303,17 @@ LOCUST_JS = """
 def register(app):
     from flask import Response, request, send_file
 
+    @app.route("/ob-brand/design/<name>")
+    def ob_brand_design(name):
+        assets = {
+            "tokens.css", "attestation.css", "theme.js", "OFL.txt",
+            "Poppins-Regular.woff2", "Poppins-Medium.woff2", "Poppins-SemiBold.woff2", "Poppins-Bold.woff2",
+            "icon-full-colour.svg", "logo-horizontal-full-colour.svg", "logo-horizontal-white.svg",
+        }
+        if name not in assets:
+            return Response("", status=404)
+        return send_file(os.path.join(BRAND_DIR, "design", name))
+
     @app.route("/ob-brand/theme.css")
     def ob_brand_theme():
         return Response(theme_css(), mimetype="text/css")

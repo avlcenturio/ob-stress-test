@@ -1,0 +1,213 @@
+/* Ozone API Design System — generated from tokens.json */
+:root, [data-theme="light"] {
+  --navy: #0b1340; /* Oxford Blue (Pantone 2766C). Primary text colour for headings, body and labels on every light or coloured fill (17.8:1 on white, 16.4:1 on `light`). Dominant brand colour; canvas for covers, hero sections, tables headers and emphasis blocks. */
+  --light: #f5f5fd; /* Ghost White (Pantone 663C). Default page and slide background. Never use as text on `blue` or `yellow`. */
+  --white: #ffffff; /* Cards, containers and alternative page background. Text in white only on `navy` (17.8:1); on `orange`, `blue`, `yellow` only for the logo, section numbers, bold display headlines ≥24px and short bold button labels (below AA, accepted by the brand). */
+  --orange: #fd6435; /* Portland Orange (Pantone 171C). The main accent: highlighted phrase in two-tone headlines, stat figures, numbered lists, CTA fills, Ozone API HUB product colour. As text on light grounds it is 2.75–2.98:1 — display accent only (bold ≥24px), never body, links or small labels. 6.0:1 on `navy`. */
+  --yellow: #fdaa35; /* Yellow Orange (Pantone 1375C). Accent and Ozone API Sandbox product colour; diagram node tiles. Use `navy` text on it (9.3:1). 9.3:1 as text on `navy`. */
+  --blue: #35bfd4; /* Pacific Blue (Pantone 7466C). Accent, solid button fill and Ozone API (core platform) product colour. Use `navy` text on it (8.1:1); white text on it is 2.2:1. 8.1:1 as text on `navy`. */
+  --navy-800: #232b53; /* Navy tint 1. Surfaces on navy sections; ghosted O3 mark on navy covers (10–15% look). */
+  --navy-600: #364381; /* Navy tint 2. Secondary text (captions, meta) on `light` and `white` (8.5:1 / 9.2:1). */
+  --navy-500: #4859ad; /* Navy tint 3. Focus ring on every light surface (5.9:1 on `light`); chart and illustration fills. */
+  --navy-400: #6f7dc3; /* Navy tint 4. Chart series 5; decorative fills. Not for text. */
+  --lav-100: #ddddf8; /* Lavender tint 1. Hairline dividers, table rules, chart gridlines, diagram connector lines. Decorative only (1.3:1 on white) — never the only boundary of a control. */
+  --lav-200: #bbbbf1; /* Lavender tint 2. Background graphics and pattern instances on light. */
+  --lav-300: #9999ea; /* Lavender tint 3. Background graphics. */
+  --lav-400: #7878e3; /* Lavender tint 4. Background graphics. Not for text. */
+  --orange-400: #fd835d; /* Orange tint 1. Pattern and illustration fills on orange. */
+  --orange-200: #fec1ae; /* Orange tint 2. Chart series 6; pattern on orange backgrounds. */
+  --orange-100: #ffe0d7; /* Orange tint 3. Soft background panels; `navy` text on it. */
+  --orange-50: #ffefeb; /* Orange tint 4. Lightest orange panel; `navy` text on it. */
+  --yellow-400: #febb5d; /* Yellow tint 1. Pattern and illustration fills. */
+  --yellow-200: #feddae; /* Yellow tint 2. Soft panels; `navy` text on it. */
+  --yellow-100: #ffedd6; /* Yellow tint 3. Soft panels; `navy` text on it. */
+  --yellow-50: #fff6eb; /* Yellow tint 4. Lightest yellow panel; `navy` text on it. */
+  --blue-400: #57cadb; /* Blue tint 1. Pattern on blue backgrounds; illustration fills. */
+  --blue-200: #cdf0f3; /* Blue tint 2. Chart series 7; soft panels with `navy` text. */
+  --blue-100: #def5f7; /* Blue tint 3. Soft panels; `navy` text on it. */
+  --blue-50: #effafb; /* Blue tint 4. Lightest blue panel; `navy` text on it. */
+  --surface: var(--light); /* Semantic: page background. */
+  --surface-raised: var(--white); /* Semantic: cards, containers, diagram backgrounds on `surface`. */
+  --surface-inverse: var(--navy); /* Semantic: covers, hero blocks, table headers, quote and close slides. */
+  --ink: var(--navy); /* Semantic: all text on `surface`, `surface-raised` and on `orange`, `yellow`, `blue` fills. */
+  --ink-muted: var(--navy-600); /* Semantic: secondary text (captions, sources, meta) on `surface` and `surface-raised`. */
+  --ink-inverse: var(--white); /* Semantic: text on `surface-inverse`. */
+  --accent: var(--orange); /* Semantic: the one accent per view (highlighted headline phrase, stat figures, numbered markers). */
+  --border: var(--lav-100); /* Semantic: hairlines, table rules, gridlines. Decorative only. */
+  --focus: var(--navy-500); /* Semantic: 2px solid focus ring on light surfaces (5.9:1 on `surface`); on `surface-inverse` use `yellow` (9.3:1). */
+  --shadow-card: 0 4px 16px rgba(11, 19, 64, 0.08); /* The one shadow level: cards, diagram containers and nodes. Never on the logo. */
+}
+:root {
+  --space-0-5: 4px; /* Icon-to-label gaps, tight insets. */
+  --space-1: 8px; /* Base unit. Inline gaps. */
+  --space-2: 16px; /* Gaps between related items; button horizontal padding is 24 (space-3). */
+  --space-3: 24px; /* Card padding; button horizontal padding. */
+  --space-4: 32px; /* Gaps between cards and groups. */
+  --space-6: 48px; /* Section padding on small screens; slide outer margin. */
+  --space-8: 64px; /* Section padding on desktop. */
+  --space-12: 96px; /* Hero vertical padding. */
+  --radius-none: 0; /* Default. Sharp corners for every small element: headings with text, labels, tags, icon tiles, icon frames, diagram nodes, brand blocks, table cells and slide panels. Sharp corners are part of the visual identity, like the vibrant colours: bold and confident. */
+  --radius-button: 4px; /* Buttons and inputs: 0–4px, never more. Never pill-shaped or heavily rounded. */
+  --radius-tile: 0; /* Icon tiles and diagram nodes: sharp. Kept so existing references resolve; same as `radius-none`. */
+  --radius-card: 4px; /* Large elements only: tables, cards, containers, diagram background cards and large panels. Very subtle, almost unnoticeable. Never above 4px on screen; about 0.04 in (3 pt) on slides. */
+  --duration-micro: 200ms; /* UI micro-interactions (150–250ms). */
+  --duration-content: 400ms; /* Content transitions (300–500ms). */
+  --duration-build: 750ms; /* Title and scene builds (600–900ms). */
+  --duration-stagger: 80ms; /* Stagger between list items (60–100ms). */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); /* Entrances. */
+  --ease-in: cubic-bezier(0.8, 0.2, 0.8, 0); /* Exits. House value (the source gives only the entrance curve). */
+  --font-sans: Poppins, Arial, sans-serif;
+  --text-h1: 700 40px/48px var(--font-sans); /* Page title. Guideline anchor: Poppins Bold 40pt. */
+  --text-h2: 700 32px/38px var(--font-sans); /* Section heading. */
+  --text-h3: 700 24px/29px var(--font-sans); /* Sub-section heading; smallest size where an orange headline phrase is allowed. */
+  --text-h4: 600 20px/24px var(--font-sans); /* Card and group heading. */
+  --text-body: 400 16px/24px var(--font-sans); /* Body copy. Guideline anchor: Poppins Regular 16pt. */
+  --text-body-small: 400 14px/21px var(--font-sans); /* Dense UI, table cells. */
+  --text-caption: 400 12px/18px var(--font-sans); /* Captions, sources, meta in `ink-muted`. */
+  --text-quote: italic 300 16px/24px var(--font-sans); /* Quotes: Poppins Light Italic 16pt. */
+  --text-link: 600 18px/27px var(--font-sans); /* Links: Poppins SemiBold 18pt, underlined, `ink`. */
+  --text-button: 700 16px/24px var(--font-sans); /* Button labels: Poppins Bold 16pt. */
+  --text-eyebrow: 800 14px/21px var(--font-sans); /* Section numbers (“01”, “02”) in ExtraBold. */
+  --text-slide-headline-1: 700 60px/66px var(--font-sans); /* Title slide and final slide headline. */
+  --text-slide-headline-2: 700 28px/34px var(--font-sans); /* Section divider and slide title. */
+  --text-slide-stat: 700 28px/34px var(--font-sans); /* Big numbers on stat slides, in `orange` (on light) or any accent on `navy`. */
+  --text-slide-subtitle: 600 16px/22px var(--font-sans); /* Subtitle line under a slide title; `orange` beneath titles. */
+  --text-slide-subtitle-2: 600 12px/17px var(--font-sans); /* Secondary subtitle; stat labels in `navy`. */
+  --text-slide-body-big: 400 14px/21px var(--font-sans); /* Body text, big. */
+  --text-slide-body-medium: 400 12px/18px var(--font-sans); /* Body text, medium. */
+  --text-slide-description: 400 8px/12px var(--font-sans); /* Footers, sources, captions (“© Ozone Financial Technology Limited [year]”). */
+}
+.h1 {
+  font-family: var(--font-sans);
+  font-size: 40px;
+  line-height: 48px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.h2 {
+  font-family: var(--font-sans);
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.h3 {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  line-height: 29px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.h4 {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-small {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.quote {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 300;
+  letter-spacing: 0;
+  font-style: italic;
+}
+.link {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 27px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.button {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.slide-headline-1 {
+  font-family: var(--font-sans);
+  font-size: 60px;
+  line-height: 66px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.slide-headline-2 {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.slide-stat {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.slide-subtitle {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.slide-subtitle-2 {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.slide-body-big {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.slide-body-medium {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.slide-description {
+  font-family: var(--font-sans);
+  font-size: 8px;
+  line-height: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}

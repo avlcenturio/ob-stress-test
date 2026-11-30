@@ -15,31 +15,53 @@
   function header(active) {
     const box = document.querySelector("header.top");
     const brand = h("a", {class: "brand", href: "/ob-run", "aria-label": "Ozone Attestation: Run a test"},
-      h("img", {class: "mark", src: "/ob-brand/mark", alt: "", width: 28, height: 28}), h("span", {class: "name"}, "Ozone Attestation"));
-    const cfg = h("nav", {class: "cfgnav", "aria-label": "Set-up"},
-      h("a", {href: "/ob-profiles", class: active === "profiles" ? "on" : "", "aria-current": active === "profiles" ? "page" : null}, "Test profiles"),
-      h("a", {href: "/ob-tenants", class: active === "tenants" ? "on" : "", "aria-current": active === "tenants" ? "page" : null}, "Tenant profiles"),
-      h("a", {href: "/ob-compare", class: active === "compare" ? "on" : "", "aria-current": active === "compare" ? "page" : null}, "Compare"),
-      h("a", {href: "/ob-agents", class: active === "agents" ? "on" : "", "aria-current": active === "agents" ? "page" : null}, "Agents"),
-      h("a", {href: "/ob-logs", class: active === "logs" ? "on" : "", "aria-current": active === "logs" ? "page" : null}, "Logs"));
-    const run = h("a", {class: "runbtn" + (active === "run" ? " on" : ""), href: "/ob-run", "aria-current": active === "run" ? "page" : null},
-      "Run a test");
-    const guide = h("button", {class: "guide-launch", type: "button", onclick: () => window.OBGuide.open()}, window.OBGuide.demo ? "Guide · Practice" : "Guide");
+      h("img", {class: "ozone-logo ozone-logo-light", src: "/ob-brand/design/logo-horizontal-full-colour.svg", alt: ""}),
+      h("img", {class: "ozone-logo ozone-logo-inverse", src: "/ob-brand/design/logo-horizontal-white.svg", alt: ""}),
+      h("span", {class: "name"}, "Attestation"));
+    const link = (key, href, label) => h("a", {href, class: active === key ? "on" : "", "aria-current": active === key ? "page" : null}, label);
+    const dropdown = (label, keys, ...items) => h("details", {class: "header-menu"},
+      h("summary", {class: keys.includes(active) ? "on" : ""}, label), h("div", {class: "header-pop"}, items));
+    const setup = [["tenants", "/ob-tenants", "Tenant profiles"], ["profiles", "/ob-profiles", "Test profiles"], ["agents", "/ob-agents", "Agents"]];
+    const results = [["history", "/ob-run?view=history#runHistory", "Recent runs"], ["compare", "/ob-compare", "Compare runs"], ["logs", "/ob-logs", "Logs"]];
+    const groups = [["Setup", setup], ["Results", results]];
+    const cfg = h("nav", {class: "workspace-nav", "aria-label": "Main navigation"},
+      groups.map(([title, items]) => dropdown(title, items.map(item => item[0]), ...items.map(item => link(...item)))));
+    const mobile = dropdown("Menu", [], ...groups.flatMap(([title, items]) =>
+      [h("strong", {class: "nav-group-title"}, title), ...items.map(item => link(...item))]));
+    mobile.classList.add("mobile-menu");
+    cfg.append(mobile);
+    const run = link("run", "/ob-run", "Run a test");
+    run.classList.add("runbtn");
+    const guide = h("button", {class: "guide-launch", type: "button", onclick: () => {
+      account.open = false;
+      window.OBGuide.open();
+    }}, window.OBGuide.demo ? "Guide · Practice" : "Guide");
     const signOut = h("form", {class: "sign-out", method: "post", action: "/ob-logout", onsubmit: () => {
       try { sessionStorage.removeItem("ozone-attestation-guide"); } catch {}
     }}, h("button", {type: "submit"}, "Sign out"));
-    const who = h("span", {class: "who", hidden: true});
-    box.replaceChildren(h("div", {class: "bar"}, h("div", {class: "header-start"}, brand, guide), h("div", {class: "hright"}, cfg, run, who, signOut)));
+    const initials = h("span", {class: "account-avatar", "aria-hidden": "true"}, "U");
+    const accountName = h("span", {class: "account-name"}, "Account");
+    const accountItems = h("div", {class: "header-pop account-pop"}, accountName,
+      h("div", {class: "appearance-row"}, "Appearance", h("button", {class: "theme-switch", type: "button", "data-theme-switch": true})), guide, signOut);
+    const account = h("details", {class: "header-menu account-menu"},
+      h("summary", {"aria-label": "Account menu"}, initials), accountItems);
+    box.replaceChildren(h("div", {class: "bar"}, h("div", {class: "header-start"}, brand), cfg, run, account));
+    box.addEventListener("toggle", event => {
+      if (event.target.open) box.querySelectorAll("details.header-menu[open]").forEach(menu => { if (menu !== event.target) menu.open = false; });
+    }, true);
+    document.addEventListener("click", event => { if (!box.contains(event.target)) box.querySelectorAll("details.header-menu[open]").forEach(menu => { menu.open = false; }); });
+    box.addEventListener("keydown", event => { if (event.key === "Escape") { const menu = event.target.closest("details.header-menu"); if (menu) { menu.open = false; menu.querySelector("summary").focus(); } } });
+    window.OzoneTheme?.sync();
     // Who is signed in; admins also get the Users page.
     fetch("/ob-api/me", {headers: {Accept: "application/json"}}).then(r => r.ok ? r.json() : null).then(j => {
       const u = j?.user;
       if (!u) return;
       window.OB_ME = u;
-      who.textContent = u.email || u.name || "";
-      who.title = (u.role === "admin" ? "Admin" : "User") + (u.valid_until ? " · access until " + new Date(u.valid_until * 1000).toLocaleString() : "");
-      who.hidden = !who.textContent;
-      if (u.role === "admin") cfg.append(h("a", {href: "/ob-users", class: active === "users" ? "on" : "",
-        "aria-current": active === "users" ? "page" : null}, "Users"));
+      const name = u.name || u.email || "Account";
+      accountName.textContent = u.email || name;
+      initials.textContent = name.includes("@") ? name.slice(0, 2).toUpperCase() : name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
+      account.querySelector("summary").setAttribute("aria-label", "Account menu for " + name);
+      if (u.role === "admin") accountItems.insertBefore(link("users", "/ob-users", "Manage users"), accountItems.children[1]);
     }).catch(() => {});
     const credit = document.querySelector("footer.credit");
     if (credit) credit.replaceChildren(
@@ -180,13 +202,13 @@
 
   function runExports(id) {
     const path = "/ob-runs/" + encodeURIComponent(id);
-    return [{label: "View report", href: path + "/report", target: "_blank"}, {label: "Data (CSV)", href: path + "/csv"},
+    return [{label: "Report", href: path + "/report", target: "_blank"}, {label: "Data (CSV)", href: path + "/csv"},
       {label: "Request log", href: "/ob-logs?tab=requests&run_id=" + encodeURIComponent(id)}];
   }
 
   /* Run history: the same columns on Run a test and on a profile's Runs page. */
-  function runTable(runs, {withProfile = false, onDelete = null, compare = null} = {}) {
-    const head = [compare ? "" : null, "Started", withProfile ? "Test profile" : null, "Verdict", "Duration", "RPS", "5xx rate", "Slow", "Conformance results", ""]
+  function runTable(runs, {withProfile = false, onDelete = null} = {}) {
+    const head = ["Started", withProfile ? "Test profile" : null, "Verdict", "Duration", "RPS", "5xx rate", "Slow", "Conformance results", ""]
       .filter(x => x !== null);
     const descriptions = {RPS: "Requests per second. Uses steady-state throughput when a target is configured.",
       "5xx rate": "Share of API requests that returned an HTTP 5xx response.",
@@ -204,11 +226,7 @@
           h("span", {class: result.failed > 0 ? "badtxt" : ""}, result.total > 0 ? `${num(result.passed)}/${num(result.total)} passed` : "No results"))];
       });
       const name = r.profile_name || r.profile_id || "";
-      body.append(h("tr", {class: compare?.selected.has(r.id) ? "picked" : ""},
-        compare ? h("td", {class: "pick"}, h("input", {type: "checkbox", checked: compare.selected.has(r.id),
-          "aria-label": `Select the run on ${when(s.started)} to compare`,
-          onchange: e => { e.target.checked ? compare.selected.add(r.id) : compare.selected.delete(r.id);
-            e.target.closest("tr").classList.toggle("picked", e.target.checked); compare.onChange?.(); }})) : null,
+      body.append(h("tr", {},
         h("td", {}, when(s.started), r.started_by && !["web", "headless"].includes(r.started_by)
           ? h("div", {class: "sub", style: "color:var(--muted);font-size:12px"}, r.started_by) : ""),
         withProfile ? h("td", {class: "pcol"}, h("div", {class: "pn"}, name), h("div", {class: "sub"}, r.tenant_name || "")) : null,
@@ -222,7 +240,6 @@
         h("td", {class: "acts"}, h("div", {class: "actsin"}, h("a", {class: "link", href: `/ob-run/${r.id}`,
             "aria-label": `Open the dashboard of the run on ${when(s.started)}`}, "Dashboard"),
           menu([...runExports(r.id),
-                r.profile_id ? {label: "Compare with earlier runs", href: `/ob-compare?base=${encodeURIComponent("avg:" + r.profile_id + ":5:" + r.id)}&run=${encodeURIComponent(r.id)}`} : null,
                 onDelete ? {label: "Delete run", danger: true, onclick: () => onDelete(r)} : null],
                {name: `More actions for the run on ${when(s.started)}`, cls: "floating-menu"})))));
     });
@@ -230,19 +247,51 @@
     return h("div", {class: "scroll"}, table);
   }
 
+  function toast(text, bad = false) {
+    const message = h("div", {class: "msg" + (bad ? " bad" : ""), role: bad ? "alert" : "status"}, text);
+    document.querySelector("#toast").append(message);
+    setTimeout(() => message.remove(), bad ? 9000 : 4500);
+  }
+
+  let fieldIndex = 0;
+  function field(label, control, hint) {
+    control.id ||= "ui-field-" + ++fieldIndex;
+    if (hint) {
+      const describedBy = control.getAttribute("aria-describedby");
+      control.setAttribute("aria-describedby", [describedBy, control.id + "-hint"].filter(Boolean).join(" "));
+    }
+    return h("div", {class: "ui-field"},
+      h("div", {class: "field-heading"}, h("label", {for: control.id}, label),
+        hint ? fieldInfo(control.id, label, hint) : ""), control);
+  }
+
   function fieldInfo(id, label, hint) {
     const tip = h("span", {class: "hint", id: id + "-hint", role: "tooltip"}, hint);
     const close = () => button.setAttribute("aria-expanded", "false");
-    const wrap = h("span", {class: "field-info", onmouseleave: () => wrap.removeAttribute("data-dismissed")});
+    const position = () => {
+      const anchor = button.getBoundingClientRect(), width = tip.offsetWidth, height = tip.offsetHeight;
+      if (!height) return;
+      tip.style.left = Math.max(12, Math.min(anchor.left, innerWidth - width - 12)) + "px";
+      tip.style.top = (anchor.bottom + height + 12 < innerHeight ? anchor.bottom : Math.max(8, anchor.top - height)) + "px";
+    };
+    const wrap = h("span", {class: "field-info", onmouseenter: position,
+      onmouseleave: () => wrap.removeAttribute("data-dismissed")});
     const button = h("button", {type: "button", "aria-label": "About " + label, "aria-describedby": tip.id, "aria-expanded": "false",
       onclick: () => {
         const opening = button.getAttribute("aria-expanded") !== "true";
         wrap.toggleAttribute("data-dismissed", !opening);
         button.setAttribute("aria-expanded", String(opening));
+        position();
       },
+      onfocus: position,
       onblur: () => { close(); wrap.removeAttribute("data-dismissed"); },
       onkeydown: event => {
-        if (event.key === "Escape") { close(); wrap.setAttribute("data-dismissed", ""); }
+        if (event.key === "Escape" && tip.offsetHeight) {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+          wrap.setAttribute("data-dismissed", "");
+        }
       }}, "i");
     wrap.append(button, tip);
     return wrap;
@@ -259,26 +308,6 @@
     if (!response.ok || !result.success) throw new Error(result.message || "The runner could not start the test.");
     return now;
   }
-  /* Compare: tick two runs of the same test profile; the older one is the baseline. */
-  function compareButton(selected, runs) {
-    const b = h("a", {class: "btn compare-btn"});
-    const update = () => {
-      const picked = runs.filter(r => selected.has(r.id))
-        .sort((a, c) => ((a.summary || {}).started || 0) - ((c.summary || {}).started || 0));
-      const sameProfile = new Set(picked.map(r => r.profile_id)).size <= 1;
-      const ok = picked.length === 2 && sameProfile;
-      b.textContent = picked.length < 2 ? "Tick 2 runs to compare" : picked.length > 2 ? "Tick only 2 runs"
-        : !sameProfile ? "Pick runs of the same profile" : "Compare 2 runs";
-      b.classList.toggle("primary", ok);
-      if (ok) {
-        b.href = `/ob-compare?base=run:${encodeURIComponent(picked[0].id)}&run=${encodeURIComponent(picked[1].id)}`;
-        b.removeAttribute("aria-disabled");
-      } else { b.removeAttribute("href"); b.setAttribute("aria-disabled", "true"); }
-    };
-    update();
-    return {node: b, update};
-  }
-
   /* Small line of values; the last point is marked. */
   function sparkline(values, {width = 84, height = 22, color = "currentColor"} = {}) {
     const pts = values.map((v, i) => [i, v]).filter(p => p[1] != null);
@@ -308,27 +337,25 @@
     return h("span", {class: "delta " + m.verdict, title: VERDICT_TEXT[m.verdict] || ""}, h("span", {"aria-hidden": "true"}, arrow), " ", changeText(m));
   }
 
-  /* Trend bar: how the latest run of a profile compares with the runs before it, expandable for details. */
-  function trendBar({profile, run = null, n = 10, window: win = 5}) {
-    const box = h("section", {class: "trend-bar", "aria-label": "Trend"}, h("div", {class: "trend-loading"}, "Loading trend…"));
+  /* Trend panel: keep the summary visible and reveal metric trends on demand. */
+  function trendBar({profile, run = null, n = 10, window: win = 4}) {
+    const box = h("section", {class: "trend-bar", "aria-labelledby": "trendTitle"},
+      h("h2", {id: "trendTitle", class: "trend-title"}, "Comparison with previous runs"),
+      h("div", {class: "trend-loading"}, "Loading comparison…"));
     const q = new URLSearchParams({profile, n, window: win});
     if (run) q.set("run", run);
     fetch("/ob-compare/api/trend?" + q, {headers: {Accept: "application/json"}}).then(r => r.json()).then(t => {
       if (!t.ok || t.series.length < 2) {
-        box.replaceChildren(h("div", {class: "trend-row"}, h("span", {class: "trend-verdict same"}, "Trend"),
-          h("span", {class: "trend-note"}, t.series?.length === 1 ? "Run this profile again to see how results change." : "No runs yet.")));
+        box.replaceChildren(h("h2", {id: "trendTitle", class: "trend-title"}, "Comparison with previous runs"),
+          h("div", {class: "trend-note"}, t.series?.length === 1 ? "Run this profile again to see how results change." : "No previous runs to compare."));
         return;
       }
       const values = key => t.series.map(s => s.metrics[key]);
       const icon = {better: "↗", worse: "↘", same: "→", mixed: "↕"}[t.verdict];
-      const label = {better: "Trending better", worse: "Trending worse", same: "Holding steady", mixed: "Mixed results"}[t.verdict];
+      const label = {better: "Better", worse: "Worse", same: "Same", mixed: "Mixed results"}[t.verdict];
       const changes = t.changes.filter(m => m.value != null);
-      const chips = changes.map(m => h("span", {class: "trend-chip " + m.verdict, title: `${m.label}: ${fmtMetric(m.value, m.unit)} vs ` +
-          `${fmtMetric(m.base, m.unit)} on average · ${VERDICT_TEXT[m.verdict]}`},
-        h("span", {class: "trend-chip-label"}, m.label), h("b", {}, fmtMetric(m.value, m.unit)), deltaPill(m),
-        sparkline(values(m.key), {color: m.verdict === "worse" ? "var(--bad)" : m.verdict === "better" ? "var(--ok)" : "var(--muted)"})));
-      const open = h("button", {type: "button", class: "trend-toggle", "aria-expanded": "false"}, "Details");
-      const detail = h("div", {class: "trend-detail", hidden: true},
+      const open = h("button", {type: "button", class: "trend-toggle", "aria-expanded": "false", "aria-controls": "trendDetails"}, "Show results");
+      const detail = h("div", {id: "trendDetails", class: "trend-detail", hidden: true},
         h("table", {class: "trend-table"},
           h("thead", {}, h("tr", {}, ["Metric", `Last ${t.series.length} runs`, "This run", `Average of ${t.window} before`, "Change", ""]
             .map(x => h("th", {scope: "col"}, x)))),
@@ -337,24 +364,22 @@
             h("td", {}, sparkline(values(m.key), {width: 150, height: 30, color: m.verdict === "worse" ? "var(--bad)" : m.verdict === "better" ? "var(--ok)" : "var(--muted)"})),
             h("td", {class: "n"}, fmtMetric(m.value, m.unit)), h("td", {class: "n"}, fmtMetric(m.base, m.unit)),
             h("td", {}, deltaPill(m)), h("td", {}, h("span", {class: "vchip " + m.verdict}, VERDICT_TEXT[m.verdict])))))),
-        t.endpoints_worse?.length ? h("div", {class: "trend-list"}, h("h4", {}, "Endpoints getting slower"),
-          h("ul", {}, t.endpoints_worse.map(e => h("li", {}, h("code", {}, e.name), " ",
-            e.p95_pct != null ? h("span", {class: "delta worse"}, `p95 +${e.p95_pct}%`) : "",
-            e.err_delta > 0 ? h("span", {class: "delta worse"}, `errors +${e.err_delta} pts`) : "")))) : "",
         t.functional?.newly_failing?.length ? h("div", {class: "trend-list"}, h("h4", {}, "Functional tests that started failing"),
           h("ul", {}, t.functional.newly_failing.map(c => h("li", {}, c.title, c.endpoint ? h("small", {}, " · " + c.endpoint) : "")))) : "",
-        h("div", {class: "trend-foot"}, h("a", {class: "btn", href: `/ob-compare?base=${encodeURIComponent(t.baseline)}&run=${encodeURIComponent(t.latest)}`},
-          "Compare in detail →")));
+      );
       open.addEventListener("click", () => {
         const show = detail.hidden; detail.hidden = !show; open.setAttribute("aria-expanded", String(show));
+        open.textContent = show ? "Hide results" : "Show results";
         box.classList.toggle("open", show);
       });
-      box.replaceChildren(h("div", {class: "trend-row"},
-        h("span", {class: "trend-verdict " + t.verdict}, h("span", {class: "trend-icon", "aria-hidden": "true"}, icon), label),
-        h("span", {class: "trend-note"}, `${run ? "This run" : "Latest run"} vs average of the ${t.window} before · ` +
-          `${t.score.better} better · ${t.score.worse} worse · ${t.score.same} same`),
-        h("div", {class: "trend-chips"}, chips), open), detail);
-    }).catch(() => box.replaceChildren(h("div", {class: "trend-note"}, "Trend unavailable.")));
+      box.replaceChildren(h("h2", {id: "trendTitle", class: "trend-title"}, "Comparison with previous runs"),
+        h("div", {class: "trend-summary-row"},
+          h("span", {class: "trend-verdict " + t.verdict}, h("span", {class: "trend-icon", "aria-hidden": "true"}, icon), label),
+          h("span", {class: "trend-note"}, `${run ? "This run" : "Latest run"} vs average of the ${t.window} before · ` +
+            `${t.score.better} better · ${t.score.worse} worse · ${t.score.same} same`), open,
+          h("a", {class: "btn", href: "/ob-compare?" + new URLSearchParams({run: t.latest, base: t.baseline})}, "Details")), detail);
+    }).catch(() => box.replaceChildren(h("h2", {id: "trendTitle", class: "trend-title"}, "Comparison with previous runs"),
+      h("div", {class: "trend-note"}, "Comparison unavailable.")));
     return box;
   }
 
@@ -383,5 +408,5 @@
     return true;
   }
 
-  window.UI = {h, fieldInfo, confirmDialog, trendBar, sparkline, compareButton, deltaPill, fmtMetric, VERDICT_TEXT, header, pageHead, menu, when, dur, num, verdict, tenantSummary, filterField, runFilters, runTable, runExports, startProfile, deleteRun};
+  window.UI = {h, field, fieldInfo, toast, confirmDialog, trendBar, sparkline, deltaPill, fmtMetric, VERDICT_TEXT, header, pageHead, menu, when, dur, num, verdict, tenantSummary, filterField, runFilters, runTable, runExports, startProfile, deleteRun};
 })();

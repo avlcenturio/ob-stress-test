@@ -171,7 +171,7 @@ except Exception:  # noqa: BLE001
 
 INK, GRID = "#7d8893", "#7d889333"
 C_P50, C_P95, C_P99 = BRAND.get("orange", "#9db0d8"), BRAND["accent"], BRAND.get("coral", "#8c6bc2")
-C_RPS, C_USERS, C_BAD = BRAND["accent"], "#9aa4ae", "#c8463d"
+C_RPS, C_USERS, C_BAD = BRAND["accent"], BRAND.get("orange", "#FDAA35"), "#c8463d"
 
 plt.rcParams.update({
     "svg.fonttype": "none", "font.family": "sans-serif", "font.size": 10,

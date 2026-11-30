@@ -1,0 +1,97 @@
+/* Attestation surfaces mapped to the uploaded Ozone API design system. */
+@font-face{font-family:Poppins;src:url(Poppins-Regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Poppins;src:url(Poppins-Medium.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:Poppins;src:url(Poppins-SemiBold.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Poppins;src:url(Poppins-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
+
+html[data-theme]{
+  --font:var(--font-sans);
+  --bg:var(--surface);
+  --card:var(--surface-raised);
+  --header-surface:var(--card);
+  /* Light theme UI accent is navy-500 (buttons, selection, panel edges, links), white text on the fill.
+     Brand orange stays for charts (--s2), notices and the guide. */
+  --accent:var(--navy-500);
+  --panel-edge:var(--accent);
+  --action-fill:var(--accent);
+  --action-ink:var(--white);
+  --selected-bg:color-mix(in srgb,var(--navy-500) 8%,var(--white));
+  --table-heading-surface:var(--card);
+  --muted:var(--ink-muted);
+  --line:var(--border);
+  --field:var(--surface-raised);
+  --chip:color-mix(in srgb,var(--lav-100) 65%,var(--white));
+  --tab-selected:var(--white);
+  --tab-selected-ink:var(--navy);
+  --tab-hover:color-mix(in srgb,var(--lav-100) 35%,var(--white));
+  --accent-ink:var(--white);
+  --accent-text:var(--navy-500);
+  --control-border:var(--navy-500);
+  --button-border:var(--lav-200);
+  --button-surface:var(--white);
+  --button-hover:var(--chip);
+  --button-hover-border:var(--navy-400);
+  --warn-bg:var(--yellow-100);
+  --warn:#8a5a00;
+  --notice-ink:#87340e;
+  --status-on-fill:var(--white);
+  --ok:#087f5b;
+  --bad:#c6283d;
+  --coral:var(--orange);
+  --navy-soft:var(--navy-800);
+  --ok-bg:#e6f4ec;
+  --note:var(--warn);
+  --note-bg:var(--warn-bg);
+  --s1:var(--navy-500);
+  --s2:var(--orange);
+  --s3:var(--blue);
+  --grid:var(--border);
+  color-scheme:light;
+}
+html[data-theme="light"]{--ink-muted:color-mix(in srgb,var(--ink) 65%,var(--card))}
+html[data-theme="dark"]{
+  /* Slate base (preferred by the user over the brand navy surfaces). */
+  --surface:#0a1324;
+  --surface-raised:#111d33;
+  --filter-surface:#0e192c;
+  --table-heading-surface:var(--filter-surface);
+  --ink:#e7ecf4;
+  --ink-muted:#9aa8bd;
+  --border:#22324f;
+  --field:#0c172b;
+  --chip:#1b2a45;
+  --tab-selected:#1b3550;
+  --tab-selected-ink:var(--ink);
+  --tab-hover:var(--chip);
+  --panel-edge:var(--blue);
+  --action-fill:var(--accent);
+  --action-ink:var(--accent-ink);
+  --accent:var(--blue);
+  --accent-ink:var(--navy);
+  --accent-text:var(--blue);
+  --selected-bg:color-mix(in srgb,var(--blue) 12%,transparent);
+  --control-border:var(--border);
+  --button-border:var(--control-border);
+  --button-surface:var(--card);
+  --button-hover:var(--chip);
+  --button-hover-border:var(--muted);
+  --warn-bg:color-mix(in srgb,var(--yellow) 14%,var(--surface));
+  --warn:var(--yellow-200);
+  --notice-ink:var(--orange-400);
+  --status-on-fill:var(--navy);
+  --ok:#5fd09a;
+  --ok-bg:color-mix(in srgb,var(--ok) 14%,var(--surface));
+  --bad:#ff8a80;
+  --focus:var(--yellow);
+  --s1:var(--blue);
+  --s2:var(--yellow);
+  --s3:var(--orange-200);
+  color-scheme:dark;
+}
+.ozone-logo{display:block;width:153px;height:auto;flex:none}
+[data-theme="light"] .ozone-logo-inverse{display:none}
+[data-theme="dark"] .ozone-logo-light{display:none}
+[data-theme="dark"] .ozone-logo-inverse{display:block}
+:where(button,.btn,input,select,textarea,summary,a):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+:where(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea){border-radius:var(--radius-button)}
+:where(input[type=checkbox],input[type=radio]){accent-color:var(--accent)}
