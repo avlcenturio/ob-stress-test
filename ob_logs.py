@@ -4,8 +4,8 @@
 
 Audit log: who did what in the app (sign-ins, tenant and profile changes, consents, runs, users, exports).
 Request log: every HTTP call this tool makes to the financial institution or the platform, with headers and bodies.
-Secrets are masked before anything is stored. During load phases only failures, the first calls of each
-endpoint and a sample of the rest are kept; everything else (set-up calls, consents, functional tests) is kept.
+Secrets are masked before anything is stored. During load phases only failures, calls slower than the profile's
+response-time benchmark, the first calls of each endpoint and a sample of the rest are kept; everything else (set-up calls, consents, functional tests) is kept.
 """
 import json
 import os
@@ -208,6 +208,9 @@ def _keep(entry, ctx):
     """Why this call is stored, or None to drop it."""
     if not entry["ok"]:
         return "failure"
+    slow_ms = ctx.get("slow_ms")
+    if slow_ms and entry.get("duration_ms", 0) > slow_ms:
+        return "slow"
     if ctx.get("phase") not in ("load", "warmup"):
         return "all"
     s = settings()
@@ -234,7 +237,8 @@ def record_request(method, url, status, duration_ms, req_headers, req_body, resp
     except Exception:  # noqa: BLE001
         u = {}
     p = urllib.parse.urlsplit(url)
-    entry = {"method": method, "path": p.path, "ok": bool(status) and status < 400 and not error}
+    entry = {"method": method, "path": p.path, "ok": bool(status) and status < 400 and not error,
+             "duration_ms": duration_ms or 0}
     kept = _keep(entry, ctx if not u else {})
     if not kept:
         return
@@ -243,7 +247,7 @@ def record_request(method, url, status, duration_ms, req_headers, req_body, resp
         if _second[0] != int(now):
             _second[0], _second[1] = int(now), 0
         _second[1] += 1
-        if kept != "failure" and _second[1] > int(float(settings()["max_per_second"])):
+        if kept not in ("failure", "slow") and _second[1] > int(float(settings()["max_per_second"])):
             return
     req_ct = (req_headers or {}).get("Content-Type") or (req_headers or {}).get("content-type") or ""
     resp_ct = (resp_headers or {}).get("Content-Type") or (resp_headers or {}).get("content-type") or ""
@@ -256,7 +260,10 @@ def record_request(method, url, status, duration_ms, req_headers, req_body, resp
            json.dumps(mask_headers(req_headers)), mask_body(req_body, req_ct.lower()),
            json.dumps(mask_headers(resp_headers)), mask_body(resp_body, resp_ct.lower()))
     try:
-        _q.put_nowait(row)
+        if kept in ("failure", "slow"):
+            _q.put(row, timeout=2)   # never drop these: wait for the writer to catch up
+        else:
+            _q.put_nowait(row)
     except queue.Full:
         pass
 

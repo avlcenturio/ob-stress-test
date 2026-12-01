@@ -1649,7 +1649,7 @@ PROFILE_SCHEMA = [
     F("ais_expiration_date", "AIS", "date", "Expiration date", "", "The consent expires at the end of the selected date in UTC."),
     F("consent_days", "AIS", "number", "Consent valid for (days)", ""),
     F("ais_tx_90_days", "AIS", "check", "Retrieve only the last 90 days of transactions", "No",
-      "Adds fromBookingDateTime (90 days ago) to transaction calls."),
+      "Adds fromBookingDateTime to transaction calls: 89 days ago, a day inside the 90-day limit after which banks ask for re-authentication."),
 
     F("pis_tests", "PIS", "tests", "APIs to call", "", area_tests="PIS"),
     F("pis_source", "PIS", "source", "Token source", MANUAL, choices=SOURCES),
@@ -1873,13 +1873,14 @@ LEGACY_AIS_PERMISSIONS = frozenset("""
 
 
 TX_RECENT_DAYS = 90
+TX_RECENT_MARGIN = timedelta(days=1)   # exactly 90 days ago is already past the limit when the bank checks it
 
 
 def ais_tx_params(t):
     """fromBookingDateTime for transaction calls when the profile limits them to the last 90 days, else {}."""
     if (t.get("ais_tx_90_days") or "No") != "Yes":
         return {}
-    since = datetime.now(timezone.utc) - timedelta(days=TX_RECENT_DAYS)
+    since = datetime.now(timezone.utc) - timedelta(days=TX_RECENT_DAYS) + TX_RECENT_MARGIN
     return {"fromBookingDateTime": since.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
@@ -3057,6 +3058,7 @@ def run_dashboard(run_id, *, include_history=True):
                       "peak_rps": s.get("peak_rps"), "avg_ms": s.get("avg_ms"), "p95_ms": s.get("p95_ms"),
                       "fail_per_s": round(num(agg.get("Failures/s")) or 0, 2)},
             "endpoints": sorted(eps, key=lambda x: x["name"]), "errors": errors[:15], "schema": schema,
+            "slow": (tl.get("slow") or [])[:15], "slow_ms": tl.get("slow_ms"),
             "notices": [n[1] for n in tl.get("notices", [])][-10:], "history": hist if include_history else [],
             "has_report": os.path.exists(p("run_report.html"))}
 
