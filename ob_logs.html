@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Logs – Ozone Attestation</title>
-<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
-<link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="icon" type="image/svg+xml" href="/ob-brand/design/icon-full-colour.svg">
+<script src="/ob-brand/design/theme.js"></script>
+<link rel="stylesheet" href="/ob-brand/design/tokens.css">
+<link rel="stylesheet" href="/ob-brand/design/attestation.css">
 <link rel="stylesheet" href="/ob-ui/ui.css">
 <script src="/ob-ui/ui.js"></script>
 <script src="/ob-ui/guide.js"></script>
 <style>
-:root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn)}
-@media (prefers-color-scheme:dark){:root{--ok-bg:#12301f}}
+:root{--note-bg:var(--warn-bg);--note:var(--warn)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
 a{color:var(--accent-text)}
@@ -19,28 +20,10 @@ header.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;bo
 .bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0;color:#fff;text-decoration:none}
 .brand img{height:28px;display:block} .brand .name{font-weight:700;font-size:17px}
-button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--ink);
-height:36px;padding:0 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;
-align-items:center;gap:6px;box-sizing:border-box}
-button:hover,.btn:hover{border-color:var(--muted);background:var(--chip)}
-button:disabled{opacity:.55;cursor:default}
-button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 header button,header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
 header button:hover,header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
-h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:75ch}
-section.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px}
-@media (prefers-color-scheme:dark){section.card{border-top-color:var(--accent)}}
-section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 input[type=text],input[type=search],input[type=number],input[type=datetime-local],select{font:inherit;color:var(--ink);
 background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:34px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--card)}
-.seg button{border:0;border-radius:0;height:34px}
-.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
-@media (prefers-color-scheme:dark){.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}}
 .tabsrow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 14px}
 .stats{color:var(--muted);font-size:12.5px}
 .filters{display:flex;gap:10px 12px;flex-wrap:wrap;align-items:flex-end;padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -88,13 +71,8 @@ tr.detail>td{background:var(--bg);padding:14px 16px}
 .more{display:flex;justify-content:center;padding:14px}
 .empty{padding:28px 16px;text-align:center;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:14px 18px;padding:16px}
-.field{display:grid;gap:4px} .field>span{font-weight:600;font-size:13px} .field small{color:var(--muted);font-size:12px}
-.field input{width:100%}
+.ui-field input{width:100%}
 .foot{padding:0 16px 16px}
-#toast{position:fixed;right:20px;bottom:20px;max-width:460px;display:flex;flex-direction:column;gap:8px;z-index:30}
-.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;
-box-shadow:0 4px 16px rgba(0,0,0,.12);white-space:pre-line}
-.msg.bad{border-left-color:var(--bad)}
 footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12px}
 </style>
 </head>
@@ -105,7 +83,7 @@ footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--mut
 <div id="toast"></div>
 <script>
 const el = UI.h, $ = s => document.querySelector(s);
-function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : ""), role: bad ? "alert" : "status"}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
+const toast = UI.toast;
 async function api(path, opts = {}) {
   const r = await fetch(path, opts); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
   if (!j.ok) throw new Error(j.error || "Request failed"); return j;
@@ -113,7 +91,7 @@ async function api(path, opts = {}) {
 const qs = new URLSearchParams(location.search);
 const L = {tab: qs.get("tab") || "requests", meta: null, rows: [], open: new Set(), details: {}, live: false, done: false,
   filters: {requests: {}, audit: {}}};
-const REQ_KEYS = ["range", "from", "to", "run_id", "status", "method", "host", "source", "kept", "path", "q", "dur_op", "dur", "dur2"];
+const REQ_KEYS = ["range", "from", "to", "run_id", "status", "method", "host", "source", "kept", "path", "endpoint", "q", "dur_op", "dur", "dur2"];
 const AUD_KEYS = ["range", "from", "to", "user_email", "action", "target_type", "outcome", "q"];
 for (const k of REQ_KEYS) if (qs.get(k)) L.filters.requests[k] = qs.get(k);
 for (const k of AUD_KEYS) if (qs.get(k) && L.tab === "audit") L.filters.audit[k] = qs.get(k);
@@ -221,11 +199,11 @@ function filterBar() {
   return el("div", {class: "filters"}, range, ...custom,
     sel("Run", "run_id", runs, 200),
     sel("Status", "status", [["2xx", "2xx success"], ["3xx", "3xx redirect"], ["4xx", "4xx client error"], ["5xx", "5xx server error"],
-      ["error", "No response"], ["failed", "All failures"]]),
+      ["error", "No response"], ["failed", "All failures"], ...(/^\d{3}$/.test(f.status) ? [[f.status, "HTTP " + f.status]] : [])]),
     sel("Method", "method", fc.methods || []), sel("Host", "host", fc.hosts || [], 160),
     sel("From", "source", [["app", "App (set-up)"], ["run", "Test runs"]]),
     sel("Kept as", "kept", Object.entries(KEPT)), duration,
-    text("Path", "path", "/accounts"), text("Search", "q", "URL, body, interaction ID…"), ...common);
+    f.endpoint ? text("Endpoint", "endpoint", "/accounts/[id]") : "", text("Path", "path", "/accounts"), text("Search", "q", "URL, body, interaction ID…"), ...common);
 }
 
 function statusChip(r) {
@@ -325,7 +303,7 @@ function settingsCard() {
   const input = (k, attrs) => el("input", {type: "number", value: s[k], ...attrs});
   const v = {sample_percent: input("sample_percent", {min: 0, max: 100, step: "0.1"}), first_per_endpoint: input("first_per_endpoint", {min: 0, max: 1000}),
     max_per_second: input("max_per_second", {min: 1}), request_days: input("request_days", {min: 1}), audit_days: input("audit_days", {min: 7})};
-  const field = (label, k, hint) => el("label", {class: "field"}, el("span", {}, label), v[k], el("small", {}, hint));
+  const field = (label, k, hint) => UI.field(label, v[k], hint);
   return el("section", {class: "card"}, el("h2", {}, "What’s kept", el("small", {}, "set-up calls, consents and functional tests are always kept in full")),
     el("div", {class: "grid"},
       field("Sample during load (%)", "sample_percent", "Share of successful load-phase calls kept. Failures are always kept."),

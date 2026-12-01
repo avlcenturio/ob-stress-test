@@ -1,113 +1,64 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Compare runs – Ozone Attestation</title>
-<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
-<link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="icon" type="image/svg+xml" href="/ob-brand/design/icon-full-colour.svg">
+<script src="/ob-brand/design/theme.js"></script>
+<link rel="stylesheet" href="/ob-brand/design/tokens.css">
+<link rel="stylesheet" href="/ob-brand/design/attestation.css">
 <link rel="stylesheet" href="/ob-ui/ui.css">
 <script src="/ob-ui/ui.js"></script>
 <script src="/ob-ui/guide.js"></script>
 <style>
-:root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn)}
-@media (prefers-color-scheme:dark){:root{--ok-bg:#12301f}}
+:root{--note-bg:var(--warn-bg);--note:var(--warn)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
 a{color:var(--accent-text)}
-header.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;box-shadow:inset 0 -3px 0 var(--accent)}
-.bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0;color:#fff;text-decoration:none}
-.brand img{height:28px;display:block} .brand .name{font-weight:700;font-size:17px}
-button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--ink);
-height:36px;padding:0 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;
-align-items:center;gap:6px;box-sizing:border-box}
-button:hover,.btn:hover{border-color:var(--muted);background:var(--chip)}
-button:disabled{opacity:.55;cursor:default}
-button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-button.primary:hover{filter:brightness(1.06);background:var(--accent)}
-header button,header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
-header button:hover,header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
-h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:75ch}
-section.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px}
-@media (prefers-color-scheme:dark){section.card{border-top-color:var(--accent)}}
-section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 select,input[type=number],input[type=search]{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--card)}
-.seg button{border:0;border-radius:0;height:34px}
-.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
-@media (prefers-color-scheme:dark){.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}}
 /* picker */
-details.picker>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:13px 16px;font-weight:700}
+details.picker{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-card);margin:0 0 18px}
+details.picker>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:13px 16px;font-weight:700;font-size:15px}
 details.picker>summary::-webkit-details-marker{display:none}
 details.picker>summary .what{font-weight:400;color:var(--muted);font-size:13px}
 details.picker>summary .chg{margin-left:auto;color:var(--accent-text);font-size:13px}
 details.picker[open]>summary{border-bottom:1px solid var(--line)}
 .pick-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:0}
 @media (max-width:900px){.pick-grid{grid-template-columns:1fr}}
-.pick-col{padding:14px 16px;display:grid;gap:12px;align-content:start}
+.pick-col{min-width:0;padding:14px 16px;display:grid;gap:12px;align-content:start}
 .pick-col+.pick-col{border-left:1px solid var(--line)}
 @media (max-width:900px){.pick-col+.pick-col{border-left:0;border-top:1px solid var(--line)}}
-.pick-col h3{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.lbl{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.pick-col h3{margin:0;font-size:13px}
+.pick-col .scope{padding:0}
 .lbl select,.lbl input{width:100%}
 .pick-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--line)}
 .hint{color:var(--muted);font-size:12.5px}
-/* hero */
-.heroes{margin:0 0 18px}
-.hero{position:relative;border-radius:14px;padding:18px 20px 16px;background:var(--card);border:1px solid var(--line);overflow:hidden}
-.hero::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:var(--muted)}
-.hero.better::before{background:var(--ok)} .hero.worse::before{background:var(--bad)} .hero.mixed::before{background:var(--warn)}
-.hero .big{display:flex;align-items:center;gap:12px;font-size:34px;font-weight:900;letter-spacing:-.02em;line-height:1.1}
-.hero .big .ic{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;font-size:26px;background:var(--chip);color:var(--muted)}
-.hero.better .big{color:var(--ok)} .hero.better .big .ic{background:var(--ok);color:#fff}
-.hero.worse .big{color:var(--bad)} .hero.worse .big .ic{background:var(--bad);color:#fff}
-.hero.mixed .big{color:var(--warn)} .hero.mixed .big .ic{background:var(--warn);color:#fff}
-.hero .vs{color:var(--muted);font-size:12.5px;margin:8px 0 12px}
-.hero .vs b{color:var(--ink);font-weight:600}
-.score{display:flex;gap:8px;flex-wrap:wrap}
-.score span{font-size:12.5px;font-weight:700;border-radius:20px;padding:3px 10px;background:var(--chip);color:var(--muted)}
-.score .b{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
-.score .w{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
-.hero .warnline{margin-top:10px;color:var(--bad);font-size:12.5px;font-weight:600}
-/* metric cards */
-.metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px;margin:0 0 18px}
-.mcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.mcard h3{margin:0;font-size:12.5px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;gap:8px}
-.mcard h3 small{font-weight:400}
-.mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;margin-top:10px}
-.mrow .val{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
-.mrow .who{grid-column:1/-1;color:var(--muted);font-size:11.5px}
-.bars{grid-column:1/-1;display:grid;gap:3px;margin-top:4px}
-.bars i{display:block;height:6px;border-radius:4px;background:var(--line)}
-.bars i.cand{background:var(--muted)} .bars i.cand.better{background:var(--ok)} .bars i.cand.worse{background:var(--bad)}
-.mbase{margin-top:10px;font-size:12px;color:var(--muted)}
-.mbase b{color:var(--ink);font-weight:600}
+/* collapsible result panels */
+details.block{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 18px}
+details.block>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:13px 16px}
+details.block>summary::-webkit-details-marker{display:none}
+details.block>summary::before{content:"▸";color:var(--muted);font-size:12px;transition:transform var(--duration-micro)}
+details.block[open]>summary::before{transform:rotate(90deg)}
+details.block[open]>summary{border-bottom:1px solid var(--line)}
+details.block>summary h2{font-size:15px;margin:0}
+details.block>summary small{color:var(--muted);font-size:13px}
+.block-body{padding:14px 16px}
+.block-body .trend-detail{margin-top:12px}
 /* tables */
 .scroll{overflow-x:auto}
 table.ep{width:100%;border-collapse:collapse;font-size:13px}
 table.ep th,table.ep td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
-table.ep th{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+table.ep th{font-size:12.5px;color:var(--muted);font-weight:600;white-space:nowrap}
 table.ep td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 table.ep td code{font-size:12.5px}
 table.ep tr:last-child td{border-bottom:0}
-.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
-.check{display:flex;gap:7px;align-items:center;font-size:13px;font-weight:600}
-.check input{accent-color:var(--accent);width:16px;height:16px}
 .fn{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:0}
 .fn>div{padding:12px 16px}
-.fn h3{margin:0 0 8px;font-size:13.5px}
+.fn h3{margin:0 0 8px;font-size:13px}
 .fn ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px}
 .fn small{color:var(--muted)}
 .empty{padding:28px 16px;text-align:center;color:var(--muted)}
-#toast{position:fixed;right:20px;bottom:20px;max-width:460px;display:flex;flex-direction:column;gap:8px;z-index:30}
-.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;
-box-shadow:0 4px 16px rgba(0,0,0,.12);white-space:pre-line}
-.msg.bad{border-left-color:var(--bad)}
 footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12px}
 </style>
 </head>
@@ -118,12 +69,12 @@ footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--mut
 <div id="toast"></div>
 <script>
 const el = UI.h, $ = s => document.querySelector(s);
-function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : ""), role: bad ? "alert" : "status"}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
+const toast = UI.toast;
 async function api(path) { const r = await fetch(path); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
   if (!j.ok) throw new Error(j.error || "Request failed"); return j; }
 // One test profile; a baseline (one run, or the average of earlier runs) against one run.
 const qs = new URLSearchParams(location.search);
-const C = {runs: [], result: null, onlyChanged: true, profile: "", run: qs.get("run") || "", tol: qs.get("tol") || "5",
+const C = {runs: [], result: null, open: {}, profile: "", run: qs.get("run") || "", tol: qs.get("tol") || "5",
   mode: "avg", baseRun: "", avgN: "5"};
 const base0 = qs.get("base") || "";
 if (base0.startsWith("run:")) Object.assign(C, {mode: "run", baseRun: base0.slice(4)});
@@ -131,8 +82,7 @@ else if (base0.startsWith("avg:")) { const [, p, n] = base0.split(":"); Object.a
 
 const fmtWhen = t => t ? new Date(t * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"}).replace(",", "") : "–";
 const byId = id => C.runs.find(r => r.id === id);
-const ICON = {better: "↑", worse: "↓", same: "=", mixed: "↕"};
-const WORD = {better: "Better", worse: "Worse", same: "The same", mixed: "Mixed"};
+const ICON = {better: "↗", worse: "↘", same: "→", mixed: "↕"};   // as on the dashboard
 const profileRuns = () => C.runs.filter(r => r.profile_id === C.profile);   // newest first
 const earlier = id => { const list = profileRuns(); const i = list.findIndex(r => r.id === id); return i < 0 ? [] : list.slice(i + 1); };
 
@@ -149,29 +99,31 @@ function picker() {
     profiles.map(([id, name]) => el("option", {value: id, selected: C.profile === id}, name)));
   const runSel = el("select", {onchange: e => { C.run = e.target.value; if (C.baseRun === C.run) C.baseRun = ""; draw(); }},
     runs.map(r => el("option", {value: r.id, selected: C.run === r.id}, fmtWhen(r.started) + (kpi(r) ? " · " + kpi(r) : ""))));
-  const mode = el("div", {class: "seg", role: "group", "aria-label": "Baseline"},
-    [["avg", "Average of earlier runs"], ["run", "One run"]].map(([k, label]) => el("button", {type: "button", "aria-pressed": String(C.mode === k),
-      onclick: () => { C.mode = k; draw(); }}, label)));
+  const mode = el("div", {class: "scope compact", role: "radiogroup", "aria-labelledby": "compare-base-label"},
+    [["avg", "Average of earlier runs"], ["run", "One run"]].map(([k, label]) => el("label", {},
+      el("input", {type: "radio", name: "compare-base", id: "compare-base-" + k, value: k, checked: C.mode === k,
+        onchange: () => { C.mode = k; draw(); document.getElementById("compare-base-" + k)?.focus(); }}), el("b", {}, label))));
   const before = earlier(C.run);
   const baseInput = C.mode === "run"
-    ? el("label", {class: "lbl"}, "Baseline run", el("select", {onchange: e => { C.baseRun = e.target.value; draw(); }},
+    ? UI.field("Baseline run", el("select", {onchange: e => { C.baseRun = e.target.value; draw(); }},
         el("option", {value: ""}, "Choose a run…"), runs.filter(r => r.id !== C.run).map(r => el("option", {value: r.id, selected: C.baseRun === r.id},
           fmtWhen(r.started) + (kpi(r) ? " · " + kpi(r) : "")))))
-    : el("label", {class: "lbl"}, "Runs to average", before.length
-        ? el("select", {onchange: e => { C.avgN = e.target.value; draw(); }},
-            ["3", "5", "10", "20"].map(n => el("option", {value: n, selected: C.avgN === n},
-              `The ${Math.min(Number(n), before.length)} run${Math.min(Number(n), before.length) === 1 ? "" : "s"} before it` + (Number(n) > before.length ? ` (only ${before.length})` : ""))))
-        : el("span", {class: "hint"}, "No earlier runs of this profile. Choose One run instead."));
-  const tol = el("label", {class: "lbl", style: "max-width:300px"}, "Count as the same when within",
+    : before.length
+        ? UI.field("Runs to average", el("select", {onchange: e => { C.avgN = e.target.value; draw(); }},
+            [...new Set(["3", "5", "10", "20", C.avgN])].sort((a,b) => a-b).map(n => el("option", {value: n, selected: C.avgN === n},
+              `The ${Math.min(Number(n), before.length)} run${Math.min(Number(n), before.length) === 1 ? "" : "s"} before it` + (Number(n) > before.length ? ` (only ${before.length})` : "")))))
+        : el("p", {class: "hint", style: "margin:0"}, "No earlier runs of this profile. Choose One run instead.");
+  const tol = UI.field("Count as the same when within",
     el("select", {onchange: e => { C.tol = e.target.value; }}, [["2", "2%"], ["5", "5%"], ["10", "10%"], ["20", "20%"]]
-      .map(([v, t]) => el("option", {value: v, selected: C.tol === v}, t + " (rates: 0.5 points)"))));
+      .map(([v, t]) => el("option", {value: v, selected: C.tol === v}, t))),
+    "The percentage applies to throughput and latency. Metrics expressed as percentages use a tolerance of 0.5 percentage points.");
   const summaryText = C.result ? `${C.result.profile_name} · ${C.result.result.label} vs ${C.result.base.label.toLowerCase().startsWith("average") ? C.result.base.label.toLowerCase() : C.result.base.label}`
     : "Choose a test profile, a run and its baseline";
-  return el("details", {class: "picker", open: !C.result, style: "background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px"},
+  return el("details", {class: "picker card", open: !C.result},
     el("summary", {}, "What to compare", el("span", {class: "what"}, summaryText), C.result ? el("span", {class: "chg"}, "Change") : ""),
     el("div", {class: "pick-grid"},
-      el("div", {class: "pick-col"}, el("h3", {}, "Run"), el("label", {class: "lbl"}, "Test profile", profileSel), el("label", {class: "lbl"}, "Run", runSel)),
-      el("div", {class: "pick-col"}, el("h3", {}, "Compared with"), mode, baseInput)),
+      el("div", {class: "pick-col"}, el("h3", {}, "Run"), UI.field("Test profile", profileSel), UI.field("Run", runSel)),
+      el("div", {class: "pick-col"}, el("h3", {id: "compare-base-label"}, "Compared with"), mode, baseInput)),
     el("div", {class: "pick-foot"}, tol, el("button", {class: "primary", disabled: !(C.run && baseSpec()), onclick: run}, "Compare")));
 }
 
@@ -180,43 +132,47 @@ async function run() {
   if (!base || !C.run) return;
   const p = new URLSearchParams({base, run: C.run, tol: C.tol});
   history.replaceState(null, "", "/ob-compare?" + p);
-  try { C.result = await api("/ob-compare/api/compare?" + p); draw(); window.scrollTo({top: 0, behavior: "smooth"}); }
+  try {
+    const [result, trend] = await Promise.all([api("/ob-compare/api/compare?" + p),
+      api("/ob-compare/api/trend?" + new URLSearchParams({profile: C.profile, run: C.run, n: 10})).catch(() => null)]);
+    C.result = result; C.series = trend?.series || []; draw(); window.scrollTo({top: 0, behavior: "smooth"}); }
   catch (e) { toast(e.message, true); }
 }
 
-function hero(r) {
+// Same layout as the dashboard's "Comparison with previous runs": verdict, score, then one row per metric.
+function summary(r) {
   const c = r.result;
-  return el("div", {class: "heroes"}, el("div", {class: "hero " + c.verdict},
-    el("div", {class: "big"}, el("span", {class: "ic", "aria-hidden": "true"}, ICON[c.verdict]), WORD[c.verdict]),
-    el("div", {class: "vs"}, el("b", {}, c.label), " vs ", el("b", {}, r.base.label), " · ", r.profile_name),
-    el("div", {class: "score"}, el("span", {class: "b"}, `▲ ${c.score.better} better`), el("span", {class: "w"}, `▼ ${c.score.worse} worse`),
-      el("span", {}, `■ ${c.score.same} same`)),
-    c.functional.newly_failing.length ? el("div", {class: "warnline"}, `${c.functional.newly_failing.length} functional test${c.functional.newly_failing.length === 1 ? "" : "s"} started failing`) : "",
-    el("div", {class: "row", style: "margin-top:12px"}, el("a", {class: "btn", href: "/ob-run/" + encodeURIComponent(c.id)}, "Open run"),
-      el("a", {class: "btn", href: "/ob-logs?tab=requests&run_id=" + encodeURIComponent(c.id)}, "Request log"))));
-}
-
-function metricCards(r) {
-  return el("div", {class: "metrics"}, r.result.metrics.map(m => {
-    const top = Math.max(m.base ?? 0, m.value ?? 0) || 1;
-    const w = v => v == null ? "0%" : Math.max(2, (v / top) * 100).toFixed(1) + "%";
-    return el("div", {class: "mcard"},
-      el("h3", {}, m.label, el("small", {}, m.direction > 0 ? "higher is better" : "lower is better")),
-      el("div", {class: "mrow"}, el("span", {class: "val"}, UI.fmtMetric(m.value, m.unit)), UI.deltaPill(m),
-        (m.base || m.value) ? el("div", {class: "bars", "aria-hidden": "true"}, el("i", {style: `width:${w(m.base)}`}),
-          el("i", {class: "cand " + m.verdict, style: `width:${w(m.value)}`})) : ""),
-      el("div", {class: "mbase"}, "Baseline ", el("b", {}, UI.fmtMetric(m.base, m.unit))));
-  }));
+  const label = {better: "Better", worse: "Worse", same: "Same", mixed: "Mixed results"}[c.verdict] || UI.VERDICT_TEXT[c.verdict];
+  const series = C.series || [];
+  const line = m => series.length > 1 ? UI.sparkline(series.map(s => s.metrics[m.key]), {width: 150, height: 30,
+    color: m.verdict === "worse" ? "var(--bad)" : m.verdict === "better" ? "var(--ok)" : "var(--muted)"}) : "–";
+  const nf = SUITES.reduce((n, [key]) => n + (c[key]?.newly_failing.length || 0), 0);
+  const score = `${c.score.better} better · ${c.score.worse} worse · ${c.score.same} same`;
+  return block("overview", "Overview", `${label} · ${score}`, el("div", {class: "block-body"},
+    el("div", {class: "trend-summary-row"},
+      el("span", {class: "trend-verdict " + c.verdict}, el("span", {class: "trend-icon", "aria-hidden": "true"}, ICON[c.verdict]), label),
+      el("span", {class: "trend-note"}, `${c.label} vs ${r.base.label} · ${score}` +
+        (nf ? ` · ${nf} check${nf === 1 ? "" : "s"} started failing` : "")),
+      el("span", {class: "row", style: "margin-left:auto"},
+        el("a", {class: "btn", href: "/ob-run/" + encodeURIComponent(c.id)}, "Open run"),
+        el("a", {class: "btn", href: "/ob-logs?tab=requests&run_id=" + encodeURIComponent(c.id)}, "Request log"))),
+    el("div", {class: "trend-detail"}, el("table", {class: "trend-table"},
+      el("thead", {}, el("tr", {}, ["Metric", series.length > 1 ? `Last ${series.length} runs` : "Trend", "This run", "Baseline", "Change", ""]
+        .map(x => el("th", {scope: "col"}, x)))),
+      el("tbody", {}, c.metrics.filter(m => m.value != null || m.base != null).map(m => el("tr", {},
+        el("td", {}, m.label, el("small", {}, m.direction > 0 ? "higher is better" : "lower is better")),
+        el("td", {}, line(m)),
+        el("td", {class: "n"}, UI.fmtMetric(m.value, m.unit)), el("td", {class: "n"}, UI.fmtMetric(m.base, m.unit)),
+        el("td", {}, UI.deltaPill(m)), el("td", {}, el("span", {class: "vchip " + m.verdict}, UI.VERDICT_TEXT[m.verdict])))))))));
 }
 
 function endpointTable(r) {
   const all = r.result.endpoints;
-  const rows = all.filter(e => !C.onlyChanged || e.verdict !== "same");
+  const rows = all;
   const pill = v => v == null ? "" : UI.deltaPill({delta: v, delta_pct: v, unit: "", verdict: Math.abs(v) <= Number(C.tol) ? "same" : v > 0 ? "worse" : "better"});
   const ms = v => v != null ? Math.round(v * 10) / 10 + " ms" : "–";
-  return el("section", {class: "card"}, el("h2", {}, "Endpoints", el("small", {}, `${rows.length} of ${all.length} shown · biggest regressions first`)),
-    el("div", {class: "tools"}, el("label", {class: "check"}, el("input", {type: "checkbox", checked: C.onlyChanged,
-      onchange: e => { C.onlyChanged = e.target.checked; draw(); }}), "Only endpoints that changed")),
+  const worse = rows.filter(e => e.verdict === "worse").length;
+  return block("load", "Load", `${rows.length} endpoint${rows.length === 1 ? "" : "s"}` + (worse ? ` · ${worse} worse` : "") + " · biggest regressions first",
     rows.length ? el("div", {class: "scroll"}, el("table", {class: "ep"},
       el("thead", {}, el("tr", {}, ["Endpoint", "p95", "Baseline p95", "Average", "Baseline average", "Errors", ""].map(t => el("th", {scope: "col"}, t)))),
       el("tbody", {}, rows.map(e => el("tr", {},
@@ -229,17 +185,30 @@ function endpointTable(r) {
           verdict: Math.abs(e.err_delta) <= 0.5 ? "same" : e.err_delta > 0 ? "worse" : "better"}) : ""),
         el("td", {}, el("span", {class: "vchip " + (["added", "removed"].includes(e.verdict) ? "" : e.verdict)},
           {added: "New", removed: "Not called"}[e.verdict] || UI.VERDICT_TEXT[e.verdict]))))))) :
-      el("p", {class: "empty"}, "No endpoint changed beyond the tolerance."));
+      el("p", {class: "empty"}, "No endpoints were called in these runs."));
 }
 
-function functionalCard(r) {
-  const f = r.result.functional;
-  if (!f.newly_failing.length && !f.newly_passing.length && !f.still_failing) return "";
+const SUITES = [["functional", "Functional tests", "test"], ["fapi", "FAPI checks", "check"], ["schema", "Schema conformance", "endpoint"]];
+
+// Collapsible panel; its note stays visible in the header when it is closed.
+function block(id, title, note, ...content) {
+  const open = C.open[id] ?? true;
+  return el("details", {class: "card block", open, ontoggle: e => { C.open[id] = e.currentTarget.open; }},
+    el("summary", {}, el("h2", {}, title), note ? el("small", {}, note) : ""), ...content);
+}
+
+function suiteCard(r, [key, title, noun]) {
+  const f = r.result[key];
+  if (!f || !f.total) return "";
+  const plural = n => `${n} ${noun}${n === 1 ? "" : "s"}`;
+  const note = [f.newly_failing.length ? `${f.newly_failing.length} started failing` : "",
+    f.newly_passing.length ? `${f.newly_passing.length} now passing` : "",
+    f.still_failing ? `${f.still_failing} still failing, as in the baseline` : "",
+    !f.newly_failing.length && !f.newly_passing.length && !f.still_failing ? `All ${plural(f.total)} passing` : ""].filter(Boolean).join(" · ");
   const list = items => items.length ? el("ul", {}, items.map(t => el("li", {}, t.title, t.endpoint ? el("small", {}, " · " + t.endpoint) : ""))) : el("small", {}, "None");
-  return el("section", {class: "card"}, el("h2", {}, "Functional tests"), el("div", {class: "fn"},
+  return block(key, title, note, el("div", {class: "fn"},
     el("div", {}, el("h3", {style: "color:var(--bad)"}, `Started failing (${f.newly_failing.length})`), list(f.newly_failing)),
-    el("div", {}, el("h3", {style: "color:var(--ok)"}, `Now passing (${f.newly_passing.length})`), list(f.newly_passing),
-      f.still_failing ? el("p", {class: "hint", style: "margin:10px 0 0"}, `${f.still_failing} still failing, as in the baseline.`) : "")));
+    el("div", {}, el("h3", {style: "color:var(--ok)"}, `Now passing (${f.newly_passing.length})`), list(f.newly_passing))));
 }
 
 function draw() {
@@ -248,7 +217,7 @@ function draw() {
     UI.pageHead({title: "Compare runs", sub: "See at a glance whether a run got better, worse or stayed the same, against an earlier run " +
       "of the same test profile or the average of its earlier runs. Small changes within the tolerance count as the same."}),
     picker(),
-    ...(r ? [hero(r), metricCards(r), endpointTable(r), functionalCard(r)] : []));
+    ...(r ? [summary(r), endpointTable(r), ...SUITES.map(suite => suiteCard(r, suite))] : []));
 }
 
 UI.header("compare");

@@ -71,13 +71,18 @@ def run_metrics(run_id):
         fa_ran = [r for r in fa["results"] if r.get("status") != "skipped"]
         if fa_ran:
             m["fapi_pct"] = round(100 * sum(r.get("status") == "passed" for r in fa_ran) / len(fa_ran), 2)
-        for r in fa["results"]:
-            if r.get("id"):
-                functional_cases[r["id"]] = {"status": r.get("status"), "title": "FAPI: " + (r.get("title") or r["id"]),
-                                             "endpoint": r.get("endpoint") or ""}
+    fapi_cases = {r["id"]: {"status": r.get("status"), "title": r.get("title") or r["id"], "endpoint": r.get("endpoint") or ""}
+                  for r in fa.get("results") or [] if r.get("id") and r.get("status") != "skipped"}
     schema = dash.get("schema") or {}
     if schema.get("validated"):
         m["schema_pct"] = round(100 * (schema["validated"] - schema.get("failed", 0)) / schema["validated"], 2)
+    # Schema conformance per endpoint: it passes when every validated response matched the spec.
+    schema_cases = {}
+    for e in schema.get("endpoints") or []:
+        if e.get("validated"):
+            name = f"{e.get('method', '')} {e.get('path', '')}".strip()
+            schema_cases[name] = {"status": "failed" if e.get("failed") else "passed", "title": name,
+                                  "endpoint": f"{e.get('failed') or 0} of {e['validated']} responses failed" if e.get("failed") else ""}
     endpoints = {}
     for e in dash.get("endpoints") or []:
         if not e.get("requests"):
@@ -89,7 +94,7 @@ def run_metrics(run_id):
     out = {"id": run_id, "profile_id": record.get("profile_id"), "profile_name": record.get("profile_name"),
            "tenant_name": record.get("tenant_name"), "started": summary.get("started") or record.get("started_at"),
            "verdict": summary.get("verdict"), "requests": requests, "metrics": m, "endpoints": endpoints,
-           "functional": functional_cases, "started_by": record.get("started_by_user") or ""}
+           "functional": functional_cases, "fapi": fapi_cases, "schema": schema_cases, "started_by": record.get("started_by_user") or ""}
     _cache[run_id] = (rev, out)
     return out
 
@@ -107,13 +112,15 @@ def average(runs, label):
     for n in names:
         rows = [r["endpoints"][n] for r in runs if n in r["endpoints"]]
         endpoints[n] = {k: _mean(x.get(k) for x in rows) for k in ("requests", "avg_ms", "p95_ms", "rps", "error_pct")}
-    cases = {}
-    for cid in {c for r in runs for c in r["functional"]}:
-        seen = [r["functional"][cid] for r in runs if cid in r["functional"]]
-        passed = sum(1 for c in seen if c["status"] == "passed")
-        cases[cid] = {**seen[-1], "status": "passed" if passed * 2 > len(seen) else "failed"}
+    def majority(suite):
+        cases = {}
+        for cid in {c for r in runs for c in r.get(suite) or {}}:
+            seen = [r[suite][cid] for r in runs if cid in (r.get(suite) or {})]
+            passed = sum(1 for c in seen if c["status"] == "passed")
+            cases[cid] = {**seen[-1], "status": "passed" if passed * 2 > len(seen) else "failed"}
+        return cases
     return {"id": None, "label": label, "runs": [r["id"] for r in runs], "metrics": m, "endpoints": endpoints,
-            "functional": cases, "requests": _mean(r["requests"] for r in runs)}
+            **{suite: majority(suite) for suite in SUITES}, "requests": _mean(r["requests"] for r in runs)}
 
 
 def verdict(direction, kind, base, value, tolerance_pct):
@@ -130,6 +137,24 @@ def verdict(direction, kind, base, value, tolerance_pct):
     if not moved:
         return "same", delta, pct
     return ("better" if delta * direction > 0 else "worse"), delta, pct
+
+
+SUITES = ("functional", "fapi", "schema")
+
+
+def case_changes(base, cand):
+    """Cases of one suite that started failing, started passing, or failed in both."""
+    newly_failing, newly_passing, still_failing = [], [], 0
+    for cid, c in cand.items():
+        was = (base.get(cid) or {}).get("status")
+        if c["status"] != "passed" and was == "passed":
+            newly_failing.append({"id": cid, "title": c["title"], "endpoint": c["endpoint"], "status": c["status"]})
+        elif c["status"] == "passed" and was and was != "passed":
+            newly_passing.append({"id": cid, "title": c["title"], "endpoint": c["endpoint"]})
+        elif c["status"] != "passed":
+            still_failing += 1
+    return {"newly_failing": newly_failing, "newly_passing": newly_passing, "still_failing": still_failing,
+            "total": len(cand)}
 
 
 def compare_pair(base, cand, tolerance_pct):
@@ -160,22 +185,13 @@ def compare_pair(base, cand, tolerance_pct):
         endpoints.append(row)
     order = {"worse": 0, "added": 1, "removed": 2, "better": 3, "same": 4}
     endpoints.sort(key=lambda r: (order.get(r["verdict"], 5), -(abs(r.get("p95_pct") or 0))))
-    newly_failing, newly_passing, still_failing = [], [], 0
-    for cid, c in cand["functional"].items():
-        was = (base["functional"].get(cid) or {}).get("status")
-        if c["status"] != "passed" and was == "passed":
-            newly_failing.append({"id": cid, "title": c["title"], "endpoint": c["endpoint"], "status": c["status"]})
-        elif c["status"] == "passed" and was and was != "passed":
-            newly_passing.append({"id": cid, "title": c["title"], "endpoint": c["endpoint"]})
-        elif c["status"] != "passed":
-            still_failing += 1
+    suites = {suite: case_changes(base.get(suite) or {}, cand.get(suite) or {}) for suite in SUITES}
     score = {k: sum(1 for m in metrics if m["verdict"] == k) for k in ("better", "worse", "same")}
-    if newly_failing:
+    if any(s["newly_failing"] for s in suites.values()):
         score["worse"] += 1
     overall = ("mixed" if score["better"] and score["worse"] else "worse" if score["worse"] else
                "better" if score["better"] else "same")
-    return {"metrics": metrics, "endpoints": endpoints, "score": score, "verdict": overall,
-            "functional": {"newly_failing": newly_failing, "newly_passing": newly_passing, "still_failing": still_failing}}
+    return {"metrics": metrics, "endpoints": endpoints, "score": score, "verdict": overall, **suites}
 
 
 def profile_runs(pid, before=None):
@@ -248,7 +264,9 @@ def trend(pid, run_id=None, n=10, window=5, tolerance_pct=5.0):
         prev = [run_metrics(s["id"]) for s in series[:-1][-window:]]
         cmp = compare_pair(average(prev, ""), latest, tolerance_pct)
         out.update(latest=series[-1]["id"], window=len(prev), baseline=f"avg:{pid}:{len(prev)}:{series[-1]['id']}",
-                   changes=cmp["metrics"], **{k: cmp[k] for k in ("score", "verdict", "functional")})
+                   changes=cmp["metrics"], **{k: cmp[k] for k in ("score", "verdict")},
+                   functional={**cmp["functional"], "newly_failing": cmp["functional"]["newly_failing"] +
+                               [{**c, "title": "FAPI: " + c["title"]} for c in cmp["fapi"]["newly_failing"]]})
         out["endpoints_worse"] = [e for e in cmp["endpoints"] if e["verdict"] == "worse"][:5]
     return out
 

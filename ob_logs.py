@@ -396,6 +396,12 @@ def query_requests(f, limit=100, before_id=None, full=False):
             pass
     if f.get("path"):
         where.append("path LIKE ?"); args.append(f"%{f['path']}%")
+    endpoint = f.get("endpoint")
+    if endpoint:
+        # Logs include the tenant's API prefix and concrete resource identifiers.
+        pattern = re.compile("/".join("[^/]+" if part == "[id]" else re.escape(part)
+                                      for part in endpoint.rstrip("/").split("/")) + "/?$")
+        where.append("matches_endpoint(path)")
     # time taken, in ms: gt / lt / eq / between
     try:
         a = float(f["dur"]) if f.get("dur") not in (None, "") else None
@@ -421,6 +427,8 @@ def query_requests(f, limit=100, before_id=None, full=False):
                              "path, status, duration_ms, ok, error, kept, interaction_id")
     sql = f"SELECT {cols} FROM requests" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id DESC LIMIT ?"
     with _db() as con:
+        if endpoint:
+            con.create_function("matches_endpoint", 1, lambda path: bool(pattern.search(path or "")))
         return [dict(r) for r in con.execute(sql, args + [int(limit)])]
 
 

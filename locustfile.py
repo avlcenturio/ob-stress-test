@@ -18,6 +18,7 @@ import threading
 import time
 import uuid
 from datetime import datetime
+from urllib.parse import urlencode
 
 from locust import HttpUser, between, constant_throughput, events
 from locust.stats import bucket_response_time, calculate_response_time_percentile
@@ -288,7 +289,8 @@ def _protect(app, web_ui):
             origin = request.headers.get("Origin")
             if site in ("same-site", "cross-site") or (not site and origin and urlsplit(origin).netloc != request.host):
                 return {"ok": False, "error": "Use Attestation from its own page."}, 403
-        if request.path in ("/ob-health", "/ob-login", "/ob-brand/theme.css", "/ob-brand/mark"):
+        if (request.path in ("/ob-health", "/ob-login", "/ob-brand/theme.css", "/ob-brand/mark")
+                or request.path.startswith("/ob-brand/design/")):
             return None
         if request.path.startswith("/ob-agents/api/agent/"):
             return None   # agents authenticate with their own token in these routes
@@ -414,8 +416,6 @@ def configure(environment):
     else:
         c.cof_entries = core.manual_entries(t, "CoF")
     c.cof_cycle = itertools.cycle(c.cof_entries or [None])
-    c.manual_cc = {"AIS": t.get("aisp_cc_token", ""), "PIS": t.get("pisp_cc_token", ""), "CoF": t.get("cof_cc_token", "")}
-    c.cc_auto = {a: t.get(core.CC_KEYS[a] + "_cc_auto") == "Yes" for a in core.AREAS}
     tps_raw = (getattr(o, "ob_user_tps", "") or "").strip() or t.get("user_tps") or "0"
     # Attestation suites in this run
     c.suites = [s for s, on in (("performance", t.get("suite_performance", "Yes") == "Yes"),
@@ -658,9 +658,17 @@ class OpenBankingUser(HttpUser):
     def headers(token, extra=None):
         return {k: v for k, v in core.api_headers(cfg.t, token, extra).items() if v}
 
+    @staticmethod
+    def token_expired(r):
+        """401, or a 403 whose error says the token expired (Ozone answers an expired token with 403
+        UK.OBIE.Header.Invalid "token_expired")."""
+        if r.status_code == 401:
+            return True
+        return r.status_code == 403 and bool(re.search(r"token[ _]?(has )?expired|expired[ _]token", r.text[:600], re.I))
+
     def call(self, method, path, token, name, body=None, expect=(200,), sign=False, renew=None, raw=False,
              file=None):
-        """One request; `renew` gets a fresh token after a 401 (one retry). raw: don't expect JSON back.
+        """One request; `renew` gets a fresh token after an expired-token answer (one retry). raw: don't expect JSON back.
         file: {"content": bytes, "type": content type} to send a payment file instead of JSON."""
         if method not in ("GET", "HEAD", "OPTIONS"):
             self.wait_for_measurement()
@@ -675,7 +683,7 @@ class OpenBankingUser(HttpUser):
             expired = False
             with self.client.request(method, path, data=data, headers=self.headers(token, extra),
                                      name=name, catch_response=True) as r:
-                if r.status_code == 401 and attempt == 1 and renew:
+                if attempt == 1 and renew and self.token_expired(r):
                     # timed separately: renew after this request's timer stops, then retry
                     expired = True
                     r.success()
@@ -708,10 +716,9 @@ class OpenBankingUser(HttpUser):
                 token = new
 
     def cc_call(self, area, method, path, name, body=None, expect=(200,), sign=False, raw=False, file=None):
-        """Call with a client-credentials token: pasted (manual) or fetched and renewed (consent flow)."""
+        """Call with a client-credentials token, fetched from the tenant's token endpoint and renewed by the tool."""
         try:
-            auto = cfg.flow[area] or cfg.cc_auto[area]      # fetched and renewed by the tool
-            token = cfg.auth.client_credentials(core.SCOPE[area]) if auto else cfg.manual_cc[area]
+            token = cfg.auth.client_credentials(core.SCOPE[area])
         except core.FlowError as e:
             self.environment.events.request.fire(request_type="AUTH", name=f"client credentials ({core.SCOPE[area]})",
                                                  response_time=0, response_length=0, exception=e, context={})
@@ -723,8 +730,6 @@ class OpenBankingUser(HttpUser):
             return None
 
         def renew():
-            if not (cfg.flow[area] or cfg.cc_auto[area]):
-                return None
             cfg.auth._cc.pop(core.SCOPE[area], None)
             return cfg.auth.client_credentials(core.SCOPE[area])
         return self.call(method, f"{cfg.paths[area]}{path}", token, name, body, expect, sign, renew, raw, file)
@@ -748,13 +753,18 @@ class OpenBankingUser(HttpUser):
     def ais_resource(self, key):
         if key.startswith("bulk-"):
             ep = key[5:]
-            return self.user_call("AIS", "ais", "GET", f"/{ep}", f"GET /{ep}")
+            return self.user_call("AIS", "ais", "GET", f"/{ep}" + self.tx_query(ep), f"GET /{ep}")
         if not self.account_ids:
             return
         acc = random.choice(self.account_ids)
         if key == "account":
             return self.user_call("AIS", "ais", "GET", f"/accounts/{acc}", "GET /accounts/[id]")
-        return self.user_call("AIS", "ais", "GET", f"/accounts/{acc}/{key}", f"GET /accounts/[id]/{key}")
+        return self.user_call("AIS", "ais", "GET", f"/accounts/{acc}/{key}" + self.tx_query(key), f"GET /accounts/[id]/{key}")
+
+    @staticmethod
+    def tx_query(resource):
+        params = core.ais_tx_params(cfg.t) if resource == "transactions" else {}
+        return "?" + urlencode(params) if params else ""
 
     def _consent_create(self, area, resource, body, sign=False):
         res = self.cc_call(area, "POST", f"/{resource}", f"POST /{resource}", body, expect=(201,), sign=sign)
@@ -1356,6 +1366,7 @@ def add_run_status(environment, **_):
             return None
         keep = ("id", "title", "kind", "area", "endpoint", "requirements", "level", "status", "expected", "actual", "why")
         return {**fr.summary(), "running": fr.ended is None and fr.started is not None,
+                "started": fr.started, "ended": fr.ended,
                 "results": [{k: r[k] for k in keep if k in r} for r in fr.results]}
 
     @app.route("/ob-run/api/runs")

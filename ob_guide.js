@@ -4,7 +4,7 @@
   const key = "ozone-attestation-guide";
   let state = {};
   try { state = JSON.parse(sessionStorage.getItem(key) || "{}") || {}; } catch {}
-  let scene, panel, highlighted, tipIndex = 0, tick, reportShown = false;
+  let scene, panel, highlighted, ring, tipIndex = 0, tick, reportShown = false;
   const save = changes => {
     state = {...state, ...changes};
     try { sessionStorage.setItem(key, JSON.stringify(state)); } catch {}
@@ -127,10 +127,10 @@
       list: ["Test profiles", "Create a test profile against your tenant. The test profile defines the connection, API coverage, suites, and data for a run."],
       profile: ["Test profile basics", "Name the profile, select its tenant, and choose E2E or Ozone Connect. Each test profile runs in one mode."],
       scope: ["API scope", "Select the API areas and endpoints to exercise. A weight controls how often an endpoint is called. Realistic uses the preset weights. Bland starts each adjustable endpoint at one."],
-      tests: ["Test suites", "Open a suite’s tab and use the checkbox at the top to enable it and show its settings. Your choices determine which test data and consents are required."],
-      AIS: ["AIS tokens", "Use approved account-access consents or paste an access token. Functional cases may need separate limited-permission and revocation consents. Give each consent the purpose required by its test."],
-      PIS: ["PIS tokens", "Use a consent for the correct payment type and purpose. Payment submission consumes its consent once. Funds-check and functional consents have their own purposes. Use test payment data and authorise the required consents."],
-      CoF: ["CoF tokens", "Use an authorised confirmation-of-funds consent or supply its consent ID and access token. Make sure they belong to the account and permissions being exercised."],
+      tests: ["Test suites", "Tick a suite’s checkbox in its tab to enable it, and select the tab to see its settings. Your choices determine which test data and consents are required."],
+      AIS: ["AIS tokens", "Paste access tokens you already have, or create consents and approve them by browser redirect or Ozone headless. Each consent has a purpose: “All: …” serves every test, “Functional: …” only the functional cases. Client-credentials tokens are obtained automatically."],
+      PIS: ["PIS tokens", "Use a consent for the correct payment type and purpose. A payment submission uses its consent once; funds checks and functional cases have their own purposes. Client-credentials tokens are obtained automatically."],
+      CoF: ["CoF tokens", "Paste the access token and consent ID of an authorised confirmation-of-funds consent, or create one and approve it. Make sure it covers the account being checked."],
       ocdata: ["Ozone Connect test data", "Supply test customer and account identifiers, caller details, and payment data where applicable. The runner sends these as Ozone Connect request headers and bodies."],
       review: ["Review the test profile", "Resolve any missing settings, test data, or approvals. Review the target and scope, then finish the profile when it is ready."],
     },
@@ -161,9 +161,9 @@
     oc_client_secret: "Use the registered client secret for client_secret_basic.",
     oc_mtls_key: "Upload the private key matching the Ozone Connect client TLS certificate.",
     test_scope: "Choose the tenant connection this profile will exercise. Use a separate test profile to run against the other connection.",
-    ais_source: "Choose Consent flow to authorise in the browser, or Manual to enter tokens you already have.",
-    pis_source: "Choose Consent flow to authorise payment consents in the browser, or Manual to enter existing tokens and consent IDs.",
-    cof_source: "Choose Consent flow to authorise a funds-confirmation consent, or Manual to enter its token and consent ID.",
+    ais_source: "Choose Paste tokens to enter tokens you already have, Browser redirect to approve consents at the institution, or Ozone headless to approve them automatically.",
+    pis_source: "Choose Paste tokens to enter existing tokens and consent IDs, Browser redirect to approve payment consents at the institution, or Ozone headless to approve them automatically.",
+    cof_source: "Choose Paste tokens to enter a token and consent ID, or create a funds-confirmation consent and approve it by browser redirect or Ozone headless.",
     aisp_token: "Paste an access token issued for the selected account-access permissions.",
     consent_days: "Use a consent lifetime that covers the planned run.",
     amount: "Enter the amount for the test payment in the selected currency.",
@@ -189,27 +189,28 @@
   };
   const topics = {
     "run.entry": [
-      ['header.top a[href="/ob-tenants"]', "Open Tenant profiles", "Click Tenant profiles in the top navigation. This is where you set up the financial institution and the APIs it supports. Next tip can open it for you."],
+      ['header.top a[href="/ob-tenants"]', "Open Tenant profiles", "Choose Tenant profiles under Setup. This is where you set up the financial institution and the APIs it supports. Next tip can open it for you."],
     ],
     "tenants.list": [
       [".phead-actions .primary", "Click New tenant profile", "Start a tenant profile for the institution and environment you want to test. The practice form comes with fictional example values."],
     ],
     "tenants.basics": [
+      ['.mode-options:has([name="auth-methods"])', "Choose how consents are authorised", "Paste tokens lets test profiles use tokens you already have. Browser redirect sends you to the institution to approve consents. Ozone headless approves them automatically. Test profiles can use any method you tick here."],
       [".mode-options", "Choose the testing modes", "E2E uses the institution’s published Open Banking APIs. Ozone Connect exercises the institution’s integration through the Ozone contract. Choose both if you need both kinds of test."],
       ["#fetchTenantDiscovery", "Fetch the discovery document", "Click Fetch discovery to populate published endpoints and authentication choices. The guide uses a simulated discovery response. You can also enter these settings manually under Connections."],
     ],
     "tenants.apis": [
-      [".scope", "Enable the supported API areas", "AIS is account information, PIS is payment initiation, and CoF is confirmation of funds. Enable only the areas supported in this environment."],
-      ['[aria-label="API testing modes"]', "Review the APIs for each connection", "When both modes are enabled, use the E2E and Ozone Connect tabs to configure support separately."],
+      [".area-tabs", "Enable the supported API areas", "AIS is account information, PIS is payment initiation, and CoF is confirmation of funds. Tick the areas supported in this environment; open a tab to choose its endpoints."],
+      [".mode-tabs", "Review the APIs for each connection", "When both modes are enabled, use the E2E and Ozone Connect tabs to configure support separately."],
       [".eplist", "Select the supported endpoints", "Tick the endpoints the institution offers. A test profile can choose from this list later."],
     ],
     "tenants.connections": [
-      [".e2e-connection", "Check the end-to-end connection", "Compare the discovery values and target URLs with your client registration. Select the authentication method and response type allowed by that registration."],
-      ["#ocConnection", "Review the Ozone Connect connection", "Use the institution’s integration URL, API paths, and agreed authentication. These settings apply to Ozone Connect calls."],
+      [".conn-tabs", "Review each connection", "Each enabled connection has its own tab: End-to-end, Ozone headless and Ozone Connect."],
+      [".conn-panel", "Check the connection settings", "For End-to-end, compare the discovery values and target URLs with your client registration. For Ozone Connect, use the institution’s integration URL, API paths and agreed authentication."],
     ],
     "tenants.certificates": [
-      ["#e2eCertificates", "Check E2E certificates", "Upload the matching certificate and private key for mutual TLS when required. Set server verification for the target environment."],
-      ["#ocCertificates", "Check Ozone Connect certificates", "Set server verification separately for Ozone Connect. Register the tool’s client certificate or public signing key with the institution if required."],
+      [".conn-tabs", "Certificates per connection", "Each enabled connection has its own tab: End-to-end, Ozone headless and Ozone Connect."],
+      [".conn-panel", "Check the certificates", "Upload the matching certificate and private key for mutual TLS when required and set server verification for the target environment. For Ozone Connect, register the tool’s client certificate or public signing key with the institution if required."],
     ],
     "tenants.review": [
       [".readiness", "Check tenant readiness", "Use the Fix links to open a missing setting. Review the enabled connections and API areas before finishing."],
@@ -217,13 +218,13 @@
       [".wfoot .primary", "Finish tenant setup", "Save the tenant after checking its settings. In this tour, it stays in this browser session."],
     ],
     "tenants.openProfiles": [
-      ['header.top a[href="/ob-profiles"]', "Open Test profiles", "Click Test profiles in the top navigation to open the list. The next tip will show where to create a profile for the demo tenant."],
+      ['header.top a[href="/ob-profiles"]', "Open Test profiles", "Choose Test profiles under Setup to open the list. The next tip will show where to create a profile for the demo tenant."],
     ],
     "profiles.list": [
       [".phead-actions .primary", "Click New test profile", "Create a reusable configuration for one connection and test scope. The demo tenant is already available to select."],
     ],
     "profiles.scope": [
-      [".scope", "Choose the areas to test", "The tenant determines which areas are available. Choose the areas for this run."],
+      [".area-tabs", "Choose the areas to test", "Tick an area’s checkbox to include it; select its tab to choose endpoints. The tenant determines which areas are available."],
       [".weight-presets .seg", "Choose a weight preset", "Realistic starts from the suggested endpoint weights. Bland sets adjustable endpoints to equal weights. You can change individual weights afterwards."],
       [".ep input[type=checkbox]", "Choose the endpoints to call", "Select the endpoints this profile will exercise. The other tenant-supported endpoints remain available to other profiles."],
       ['input[aria-label^="Weight of"]', "Adjust an endpoint weight", "A higher weight sends more of that endpoint’s requests relative to the others in its API area."],
@@ -232,22 +233,25 @@
       ["#profile-suite_performance", "Enable the Performance suite", "Measure throughput, latency, and server error rate against the benchmarks set in this tab."],
       ["#profile-suite_schema", "Enable the Schema conformance suite", "Compare responses with the API specification. Use the sampling option below to choose how many responses to validate."],
       ["#profile-suite_functional", "Enable the Functional conformance suite", "Check behaviour and business rules. These cases run before the recorded load phase."],
-      [".suite-load-settings>h3", "Configure the load traffic", "Set concurrency, ramp-up, request rate, warm-up and duration. Performance and schema conformance use the same traffic, so these fields appear once."],
+      [".suite-load-settings", "Configure the load traffic", "Set concurrency, ramp-up, request rate, warm-up and duration. Performance and schema conformance use the same traffic, so these fields appear once."],
       [".subchecks", "Choose the additional functional cases", "Enable negative, business logic, or optional cases required for your assessment. Some cases need specific consents or test data."],
     ],
     "profiles.AIS": [
-      ['[aria-label="How tokens are supplied"]', "Choose how to supply AIS tokens", "Paste a token you already have or use Consent flow to create and authorise a consent. The practice tour uses a fictional token."],
-      [".permission-picker", "Set permissions and expiry", "All permissions follows the selected standard. Turn it off to choose individual permissions. Turn off Ongoing consent to set an expiration date."],
-      [".flow, .manual-token-list, #add-manual-token", "Review the account-access tokens", "In Consent flow, create the required consents directly in the table, one at a time or together. Approve them at the institution. Use Paste auth code if the callback doesn’t return here."],
-      [".consent-json", "Review the optional consent JSON", "Use JSON only when you need to adjust optional request fields beyond the consent form."],
+      [".token-source", "Choose how to supply AIS tokens", "Paste tokens you already have, use Browser redirect to approve consents at the institution, or Ozone headless to approve them automatically. The practice tour uses a fictional token."],
+      ['.setup-block[data-setup$="-consent"]', "Review AIS consent setup", "Open the block to set permissions and expiry, or the optional consent request JSON. Its header summarises the current choices, so you can check them with the block closed."],
+      ['.setup-block[data-setup$="-request"]', "Review AIS request setup", "Settings the load uses when it calls the APIs, such as the transactions date window."],
+      [".consent-flow, .manual-token-list, #add-manual-token", "Review the account-access tokens", "Each row has a purpose: “All: Data access” serves every test; “Functional: …” rows serve only the functional cases. With Browser redirect or Ozone headless, create the consents in the table, one at a time or with Create all, and approve them."],
     ],
     "profiles.PIS": [
-      ['[aria-label="How tokens are supplied"]', "Choose how to supply PIS tokens", "Paste an existing token and consent ID or create a consent in the consent flow."],
-      [".flow, .manual-token-list, #add-manual-token", "Choose payment consent purposes", "Required consents appear in the table before they have an ID. Use Add additional consents to choose a payment type, purpose, and quantity. A payment submission uses its consent once."],
-      [".consent-json", "Review the optional payment JSON", "Use the editor for optional payment consent fields when the standard form is insufficient."],
+      [".token-source", "Choose how to supply PIS tokens", "Paste existing tokens and consent IDs, or create payment consents and approve them by browser redirect or Ozone headless."],
+      ['.setup-block[data-setup$="-consent"]', "Review PIS consent setup", "The payment the consents are created for: amount, currency and payee. Open the block to change it; the header shows the current values."],
+      ['.setup-block[data-setup$="-request"]', "Review PIS request setup", "Other payment data the load sends, such as references and international or file payment details."],
+      [".consent-flow, .manual-token-list, #add-manual-token", "Choose payment consent purposes", "Required consents appear in the table first. A payment submission uses its consent once. For “All: Payment already made”, enter the payment ID: the tests only read that payment; for other purposes the field stays inactive."],
     ],
     "profiles.CoF": [
-      ['[aria-label="How tokens are supplied"]', "Choose how to supply CoF tokens", "Authorise the confirmation-of-funds consent or paste its token and consent ID."],
+      [".token-source", "Choose how to supply CoF tokens", "Paste the token and consent ID of an authorised confirmation-of-funds consent, or create one and approve it."],
+      ['.setup-block[data-setup$="-consent"]', "Review CoF consent setup", "The account the confirmation-of-funds consent covers. Open the block to change it."],
+      ['.setup-block[data-setup$="-request"]', "Review CoF request setup", "The data the funds checks send, such as the amount and currency. Open the block to change it."],
     ],
     "profiles.review": [
       [".profile-readiness", "Check run readiness", "Use the Fix links to resolve blockers. Review which API areas, suites and test data this profile will use."],
@@ -269,19 +273,48 @@
       ["#lvErrSec", "Inspect request errors and failures", "Here you can inspect groups of errors and failures. This demo has none."],
       ["#result-schema", "Inspect schema conformance", "Expand an endpoint to see its validation results and any recorded response evidence."],
       ["#result-functional", "Review the functional test cases", "Review test case outcomes. Use All to see the passing cases and open evidence where available."],
-      ["#resultTabs", "Generate a demo report", "Generate the sample report here. On a real run, Export offers a PDF report and the run data as CSV files."],
+      ["#resultTabs", "Generate a demo report", "Generate the sample report here. On a real run, Results offers a PDF report and the run data as CSV files."],
     ],
   };
 
   function removeHighlight() {
     if (highlighted) highlighted.classList.remove("guide-highlight");
     highlighted = null;
+    ring?.remove();
+    ring = null;
+  }
+
+  // The part of the highlighted element that is actually visible: option groups and tab bars span the full width
+  // while their options sit on the left, so the frame and the arrow use the union of the visible items.
+  function visibleRect(node) {
+    if (node.matches("h2, h3, h4")) {   // a heading: just its text
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect();
+    }
+    const items = node.matches(".scope, .area-tabs, .tabs, .subchecks") ? [...node.children]
+      : node.matches("fieldset") ? [...node.children].flatMap(child => child.matches(".scope") ? [...child.children] : [child]) : null;
+    const rects = (items || []).map(item => item.getBoundingClientRect()).filter(r => r.width && r.height);
+    if (!rects.length) return node.getBoundingClientRect();
+    const left = Math.min(...rects.map(r => r.left)), top = Math.min(...rects.map(r => r.top));
+    const right = Math.max(...rects.map(r => r.right)), bottom = Math.max(...rects.map(r => r.bottom));
+    return {left, top, right, bottom, width: right - left, height: bottom - top};
+  }
+
+  function placeRing(target) {
+    if (!ring) return;
+    const pad = highlighted.matches("input, select, textarea, button, a") ? 3 : 5;
+    const headerBottom = highlighted.closest("header.top") ? 0 : document.querySelector("header.top")?.getBoundingClientRect().bottom || 0;
+    ring.hidden = target.bottom < headerBottom || target.top > innerHeight;   // not over the sticky header
+    Object.assign(ring.style, {left: target.left - pad + "px", top: target.top - pad + "px",
+      width: target.width + pad * 2 + "px", height: target.height + pad * 2 + "px"});
   }
 
   let positionFrame;
   function positionGuide() {
     if (!panel || !highlighted?.isConnected) return;
-    const target = highlighted.getBoundingClientRect();
+    const target = visibleRect(highlighted);
+    placeRing(target);
     const headerBottom = document.querySelector("header.top")?.getBoundingClientRect().bottom || 0;
     const minTop = Math.max(12, headerBottom + 12), margin = 12, gap = 16;
     const headerTarget = highlighted.closest("header.top");
@@ -484,10 +517,12 @@
               save({completion: null});
               render(true);
             }] : null);
+    // "Open Run a test": point at the button instead of floating in the middle.
+    const completionTarget = completion && scene.page === "profiles" ? document.querySelector("header.top .runbtn") : null;
     const title = offering ? "First time here?" : intro ? "What is Ozone Attestation?" :
       completion ? completion[0] : content[scene.page][scene.step][0];
     panel = h("aside", {class: "guide-panel", "aria-labelledby": "guide-title", "data-mode": state.mode,
-      "data-centered": intro || completion ? "" : null});
+      "data-centered": intro || completion && !completionTarget ? "" : null});
     const header = h("div", {class: "guide-top"},
       h("button", {class: "guide-close", type: "button", "aria-label": demo() ? "End tour" : "Close guide", onclick: close}, "×"));
     panel.append(header, h("h2", {id: "guide-title", tabindex: "-1"}, title));
@@ -509,6 +544,12 @@
       panel.append(h("p", {}, completion[1]),
         h("div", {class: "guide-actions"},
           h("button", {type: "button", class: "primary", onclick: completion[2]}, "Go to next topic")));
+      if (completionTarget) {
+        highlighted = completionTarget;
+        highlighted.classList.add("guide-highlight");
+        ring = h("div", {class: "guide-ring", "aria-hidden": "true"});
+        document.body.append(ring);
+      }
     } else {
       const main = document.querySelector("#main");
       const dashboard = scene.page === "run" && scene.step === "dashboard";
@@ -532,7 +573,7 @@
         a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
       const all = focusTopics.length ? focusTopics : [overview];
       tipIndex = Math.min(tipIndex, all.length - 1);
-      const [anchor, label, text] = all[tipIndex];
+      let [anchor, label, text] = all[tipIndex];
       if (testTabs && anchor) {
         const tab = anchor.dataset.guideSuiteTab || anchor.closest(".suite-config")?.getAttribute("aria-labelledby");
         if (tab) document.getElementById(tab)?.click();
@@ -547,12 +588,30 @@
           if (endpoint) endpoint.open = true;
         }
       }
+      if (anchor?.closest(".workspace-nav")) {
+        const nav = anchor.closest(".workspace-nav");
+        const menu = [...nav.querySelectorAll(".header-menu")].find(item =>
+          item.offsetWidth && item.querySelector('a[href="' + anchor.getAttribute("href") + '"]'));
+        if (menu) {
+          menu.open = true;
+          anchor = menu.querySelector('a[href="' + anchor.getAttribute("href") + '"]');
+        }
+      }
       highlighted = anchor?.matches("[data-guide-key]") ? anchor.querySelector("input,select,textarea") || anchor : anchor;
+      if (highlighted?.matches("input[type=checkbox], input[type=radio]")) {
+        const group = anchor.matches("[data-guide-key]") && anchor.querySelectorAll("input[type=radio]").length > 1
+          ? highlighted.closest(".scope, [role=radiogroup]") : null;
+        highlighted = group || highlighted.closest(".area-tab, label") || highlighted;
+      }
       if (dashboard && anchor) {
         highlighted = anchor.matches("details") ? anchor.querySelector("summary") :
           anchor.querySelector(".schema-endpoint>summary, .result-counts, h2") || anchor;
       }
-      highlighted?.classList.add("guide-highlight");
+      if (highlighted) {
+        highlighted.classList.add("guide-highlight");
+        ring = h("div", {class: "guide-ring", "aria-hidden": "true"});
+        document.body.append(ring);
+      }
       header.prepend(guideTopics(all));
       if (label) panel.querySelector("h2").replaceChildren(h("span", {class: "guide-to-do"}, "To do: "), label);
       panel.append(h("p", {}, text));

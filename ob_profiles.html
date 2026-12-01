@@ -1,18 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Test profiles – Ozone Attestation</title>
-<link rel="icon" type="image/svg+xml" href="/ob-brand/mark">
-<link rel="stylesheet" href="/ob-brand/theme.css">
+<link rel="icon" type="image/svg+xml" href="/ob-brand/design/icon-full-colour.svg">
+<script src="/ob-brand/design/theme.js"></script>
+<link rel="stylesheet" href="/ob-brand/design/tokens.css">
+<link rel="stylesheet" href="/ob-brand/design/attestation.css">
 <link rel="stylesheet" href="/ob-ui/ui.css">
 <script src="/ob-ui/ui.js"></script>
 <script src="/ob-ui/guide.js"></script>
 <style>
-:root{--ok-bg:#e6f4ec;--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
+:root{--note-bg:var(--warn-bg);--note:var(--warn);box-sizing:border-box;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root{--ok-bg:#12301f}}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
@@ -29,29 +30,12 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .actions{display:flex;gap:8px;align-items:center}
 @media (max-width:760px){.bar{flex-direction:column;align-items:stretch}.actions{min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .actions::-webkit-scrollbar{display:none}.actions>*{flex:none}}
-button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--ink);
-height:36px;padding:0 14px;border-radius:8px;cursor:pointer;text-decoration:none;white-space:nowrap;display:inline-flex;
-align-items:center;gap:6px;transition:background-color .15s,border-color .15s;box-sizing:border-box}
-button:hover,.btn:hover{border-color:var(--muted);background:var(--chip)}
-button:active{transform:translateY(1px)}
-button:disabled{opacity:.55;cursor:default;transform:none}
-button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-button.primary:hover{filter:brightness(1.06);background:var(--accent)}
 button.danger{color:var(--bad)}
 button.link{border:0;background:none;color:var(--accent-text);padding:0 4px;height:auto}
 button.link:hover{text-decoration:underline;background:none}
 header button,header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
 header button:hover,header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
-header button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
-.banner{background:var(--note-bg);color:var(--note);border-radius:8px;padding:10px 14px;margin:0 0 16px}
-h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:70ch}
-section.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:12px;margin:0 0 18px}
-@media (prefers-color-scheme:dark){section.card{border-top-color:var(--accent)}}
-section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
+header button.primary{background:var(--action-fill);border-color:var(--action-fill);color:var(--action-ink)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px 18px;padding:16px}
 .field .l{font-weight:600;font-size:13px}
 .profile-step{scroll-margin-top:125px}
@@ -82,9 +66,31 @@ section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 .consent-purpose select{width:auto;height:32px}
 .consent-slot-waiting{color:var(--muted);font-weight:400}
 .consent-row-actions{flex-wrap:nowrap;justify-content:flex-end;white-space:nowrap}
+/* Fixed column widths so creating or deleting consents never resizes the table. */
+.consent-table{table-layout:fixed;width:100%;min-width:780px}
+.consent-table .col-purpose{width:24%} .consent-table .col-status{width:15%}
+.consent-table .col-expires{width:20%} .consent-table .col-actions{width:190px}
+.consent-table td.mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.consent-table .consent-purpose select{max-width:100%}
+.consent-table th:last-child{text-align:right}
 .cc-auto{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;font-weight:400;color:var(--ink)}
 .cc-status{display:block;margin-top:4px;color:var(--muted)}
 .consent-flow tr.consent-group th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--chip);padding-top:8px;padding-bottom:6px}
+.token-blocks{display:grid;gap:12px}
+.token-source{padding:8px 0 0}
+.token-blocks>.consent-flow{margin-top:0}
+.token-blocks .embed>h3{margin-bottom:8px}
+.token-blocks .grid{padding:0}
+.usage details>summary{padding-inline:0;display:flex;gap:10px;align-items:baseline}
+.usage details>summary small{color:var(--muted);font-weight:400}
+.usage .cc-auto{margin:4px 0 6px}
+.setup-block>summary{display:flex;align-items:baseline;gap:10px;cursor:pointer;list-style:none}
+.setup-block>summary::-webkit-details-marker{display:none}
+.setup-block>summary::before{content:"▸";color:var(--muted);transition:transform .15s;display:inline-block}
+.setup-block[open]>summary::before{transform:rotate(90deg)}
+.setup-block[open]>summary{margin-bottom:8px}
+.setup-block>summary small{color:var(--muted);font-weight:400}
+.setup-block>summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .consent-additional{margin-top:12px}
 .consent-additional>summary{padding-inline:0}
 .consent-additional .consent-actions{align-items:end}
@@ -100,7 +106,6 @@ section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 .consent-json{margin-top:10px}
 .consent-json textarea{min-height:180px}
 .consent-json .json-error{color:var(--bad);font-size:13px;margin:4px 0 0}
-.consent-json .json-note{color:var(--muted);font-size:13px;margin:4px 0 8px}
 .consent-fields{border:0;margin:0;padding:0;min-width:0}
 .consent-fields:disabled{opacity:.55}
 .permission-picker{display:grid;gap:8px;grid-column:1/-1;border:0;margin:0;padding:0;min-width:0}
@@ -198,21 +203,11 @@ background:var(--chip);color:var(--muted)}
 .step.done .n{background:var(--ok-bg);color:var(--ok)}
 .step.on{color:var(--ink);font-weight:600;background:var(--chip)}
 .step.on .n{background:var(--navy);color:#fff}
-@media (prefers-color-scheme:dark){.step.on .n{background:var(--accent);color:var(--accent-ink)}}
+html[data-theme="dark"] .step.on .n{background:var(--accent);color:var(--accent-ink)}
 @media (max-width:900px){.step{width:auto;flex:none}}
 .wfoot{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:6px}
 dl.found{display:grid;grid-template-columns:minmax(150px,max-content) 1fr;gap:6px 18px;margin:0;padding:16px}
 dl.found dt{color:var(--muted);font-size:13px} dl.found dd{margin:0;font:12.5px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
-.scope{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;padding:16px}
-.scope label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
-.scope label:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
-.scope input,.ep input{accent-color:var(--accent);width:16px;height:16px;margin:2px 0 0}
-.scope b{display:block} .scope span{color:var(--muted);font-size:12.5px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{border:0;border-radius:0;height:34px}
-.seg button+button{border-left:1px solid var(--line)}
-.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
-@media (prefers-color-scheme:dark){.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}}
 .panel{padding:16px;border-bottom:1px solid var(--line)}
 .panel h3{font-size:13px;margin:0}
 .eptools{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px 0}
@@ -222,10 +217,11 @@ dl.found dt{color:var(--muted);font-size:13px} dl.found dd{margin:0;font:12.5px/
 .ep{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:10px;align-items:center;padding:7px 10px;border-radius:8px}
 .ep-pick{display:grid;grid-template-columns:20px 54px minmax(0,1fr);gap:8px;align-items:center;cursor:pointer}
 .ep:hover{background:var(--chip)}
-.weight-presets{position:relative;padding:12px 16px 4px}
+.weight-presets{position:relative;gap:10px}
+.ep-select{gap:14px}
 .weight-presets .field-heading{position:static;margin:0}
-.m{font:600 11px/1 ui-monospace,Consolas,monospace;border-radius:5px;padding:4px 0;text-align:center;color:#fff}
-.m.GET{background:#167A8A} .m.POST{background:#1B2766} .m.DELETE{background:#9a3412}
+.m{font:600 11px/1 ui-monospace,Consolas,monospace;border-radius:5px;padding:4px 0;text-align:center;color:var(--navy);background:var(--yellow)}
+.m.GET{background:var(--blue)} .m.POST{background:var(--navy-500);color:var(--white)} .m.DELETE{background:var(--orange)}
 .path{font:12.5px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 .path small{display:block;font:12px/1.4 var(--font);color:var(--muted)}
 .path small.need{color:var(--note)}
@@ -239,10 +235,6 @@ th{color:var(--muted);font-weight:500} td.mono{font:12px ui-monospace,Consolas,m
 .review .sec:last-child{border-bottom:0}
 .review b{font-size:14px} .review .vals{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .issues{margin:0;padding:0 0 0 18px} .issues li{margin:3px 0}
-#toast{position:fixed;right:20px;bottom:20px;max-width:460px;display:flex;flex-direction:column;gap:8px;z-index:30}
-.msg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;
-box-shadow:0 4px 16px rgba(0,0,0,.12);white-space:pre-line}
-.msg.bad{border-left-color:var(--bad)}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(680px,94vw);padding:0}
 dialog::backdrop{background:rgba(5,12,25,.5)}
 dialog .inner{padding:18px} dialog textarea{min-height:240px}
@@ -259,7 +251,7 @@ footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--mut
 .waiting .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.waiting .dot{animation:none}}
-a.btn.primary-link{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+a.btn.primary-link{background:var(--action-fill);border-color:var(--action-fill);color:var(--action-ink)}
 .wt.once{font-size:11px;color:var(--muted);text-align:right}
 textarea.tpl{min-height:180px;font-size:12px}
 .ghead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -272,6 +264,17 @@ textarea.tpl{min-height:180px;font-size:12px}
 .suite-enable input{width:15px;height:15px;margin:0;accent-color:var(--accent)}
 .suite-empty{color:var(--muted);font-size:13px;margin:0;padding:8px 16px 16px}
 .suite-config[hidden]{display:none}
+.suite-hint{display:flex;align-items:center;gap:6px;padding:14px 16px 10px}
+.suite-off{margin:0 16px 16px}
+.mode-options{margin:0;padding:0 16px 16px;border:0;min-width:0}
+.mode-options legend{display:flex;align-items:center;gap:6px;font-weight:700;padding:16px 0 0;float:left;width:100%}
+.mode-options legend+*{clear:both}
+.mode-empty{margin:8px 0 0;color:var(--muted)}
+.scope.compact{padding:10px 0 0}
+.scope.compact label{white-space:nowrap}
+.mode-block{padding:0}
+.mode-block .mode-tabs{margin:0;padding:0 12px}
+.mode-count{font-weight:400;color:var(--muted)}
 .suite-load-settings>h3{font-size:13px;margin:0;padding:12px 16px 0}
 .suite-note{color:var(--muted);font-size:12px;margin:0;padding:4px 16px 10px}
 .suite-load-settings>h3+.suite-note{padding-bottom:0}
@@ -313,7 +316,7 @@ const el = (tag, attrs = {}, ...kids) => {
   kids.flat(Infinity).forEach(k => n.append(k instanceof Node ? k : document.createTextNode(k ?? "")));
   return n;
 };
-function toast(text, bad = false) { const m = el("div", {class: "msg" + (bad ? " bad" : "")}, text); $("#toast").append(m); setTimeout(() => m.remove(), bad ? 9000 : 4500); }
+const toast = UI.toast;
 async function api(path, opts = {}) {
   const r = await window.OBGuide.fetch(path, opts); const j = await r.json().catch(() => ({ok: false, error: "Unexpected response"}));
   if (!j.ok) throw new Error(j.error || "Request failed"); return j;
@@ -461,9 +464,6 @@ async function showRuns(p) {
   if (!j.runs.length) { m.append(el("div", {class: "empty"}, el("p", {style: "margin:0"}, "No runs yet. ", p.ready ? el("a", {href: "/ob-run#" + p.id}, "Run this profile →") : ""))); return; }
   const results = el("div");
   const count = el("small", {class: "history-count", role: "status"});
-  const picks = {selected: new Set()};
-  const cmp = UI.compareButton(picks.selected, j.runs);
-  picks.onChange = cmp.update;
   const onDelete = async r => {
     try {
       if (await UI.deleteRun(r.id)) { await showRuns(p); toast("Run deleted."); }
@@ -471,15 +471,15 @@ async function showRuns(p) {
   };
   const update = matches => {
     count.textContent = `${matches.length} of ${j.runs.length} runs`;
-    results.replaceChildren(matches.length ? UI.runTable(matches, {onDelete, compare: picks})
+    results.replaceChildren(matches.length ? UI.runTable(matches, {onDelete})
       : el("p", {class: "history-empty"}, "No runs match these filters."));
   };
   update(j.runs);
   m.append(UI.trendBar({profile: p.id}),
     el("section", {class: "card", "aria-labelledby": "profileHistoryTitle"},
-    el("h2", {id: "profileHistoryTitle"}, "Saved runs", count, j.runs.length > 1 ? el("span", {class: "h2-action"}, cmp.node) : ""),
+    el("h2", {id: "profileHistoryTitle"}, "Saved runs", count),
     el("div", {class: "history-tools"}, UI.runFilters(j.runs, match => update(j.runs.filter(match)))), results),
-    el("p", {style: "color:var(--muted);font-size:12.5px"}, "Click a start time for users, throughput and where the run was started. Reports are created the first time you open them."));
+    el("p", {style: "color:var(--muted);font-size:12.5px"}, "Reports are created the first time you open them."));
 }
 
 // ------------------------------------------------------------------ wizard ----
@@ -659,6 +659,37 @@ function input(f) {
     }}, "Show")); }
   return el("input", {type: "text", value: v, oninput: set});
 }
+const MODE_LABELS = {E2E: "End-to-end", Integration: "Ozone Connect integration"};
+// Testing mode on Basics: compact radio cards; the option descriptions live under the heading's "i".
+function testingMode(f) {
+  const have = P.tenant ? P.tenant.scopes : [], v = val(f.key);
+  const options = f.choices.filter(c => have.includes(c));
+  return el("fieldset", {class: "mode-options", "data-guide-key": f.key, "data-guide-label": "Testing mode"},
+    el("legend", {id: "profile-test_scope-label"}, "Testing mode", UI.fieldInfo("profile-test_scope", "Testing mode",
+      ["One testing mode per test profile. Use a separate test profile for the other mode.",
+        f.choices.map(c => el("span", {class: "hint-item"}, el("b", {}, MODE_LABELS[c] + ": "), f.descriptions[c]))])),
+    !options.length ? el("p", {class: "mode-empty"}, "Choose a tenant profile to see its testing modes.")
+      : el("div", {class: "scope compact", id: "profile-test_scope", role: "radiogroup", "aria-labelledby": "profile-test_scope-label"},
+        options.map(c => {
+          const id = "profile-scope-" + c;
+          return el("label", {}, el("input", {type: "radio", id, name: "test_scope", checked: v === c, onchange: () => {
+            P.values.test_scope = c; fillScope(); markUnsaved(); renderWizard(); document.getElementById(id)?.focus();
+          }}), el("b", {}, MODE_LABELS[c]));
+        })));
+}
+// Arrow, Home and End move between tabs in a tablist.
+function tabKeys(e, list, i, pick) {
+  const index = {Home: 0, End: list.length - 1, ArrowLeft: (i + list.length - 1) % list.length, ArrowRight: (i + 1) % list.length}[e.key];
+  if (index == null) return;
+  e.preventDefault(); pick(list[index], index);
+}
+// One tab per item: a checkbox switches it on, the label selects the tab.
+function checkTab({id, label, selected, on, disabled, describe, onToggle, onSelect, onKey, controls}) {
+  return el("div", {class: "area-tab" + (selected ? " on" : "") + (on ? "" : " off")},
+    el("input", {type: "checkbox", id, checked: on, disabled, "aria-label": describe, onchange: onToggle}),
+    el("button", {type: "button", role: "tab", id: id + "-tab", "aria-selected": String(selected), "aria-controls": controls,
+      tabindex: selected ? "0" : "-1", onclick: onSelect, onkeydown: onKey}, label));
+}
 function fieldNode(f) {
   const id = "profile-" + f.key;
   const widget = input(f);
@@ -716,8 +747,7 @@ function stepContent(step) {
   if (step.id === "profile") {
     return [el("section", {class: "card profile-basics"}, el("h2", {}, "Test profile and tenant"),
       el("div", {class: "grid"}, fieldsOf("profile", f => f.kind !== "scope").map(fieldNode))),
-      el("section", {class: "card"}, el("h2", {}, "Testing mode"),
-      el("div", {class: "profile-mode"}, fieldsOf("profile", f => f.kind === "scope").map(fieldNode)),
+      el("section", {class: "card"}, fieldsOf("profile", f => f.kind === "scope").map(testingMode),
       P.tenant ? el("p", {class: "profile-supported-apis"},
         "Supported API areas · " + (tenantAreas().join(" · ") || "None")) : "")];
   }
@@ -763,23 +793,25 @@ function stepContent(step) {
       timing.length ? el("div", {class: "suite-options"}, el("h3", {}, "Functional timing"),
         el("div", {class: "grid"}, timing.map(fieldNode))) : "",
     ];
-    const current = P.testSuiteView || suites.find(f => val(f.key) === "Yes")?.key || suites[0]?.key;
+    if (!suites.some(f => f.key === P.testSuiteView)) P.testSuiteView = suites.find(f => val(f.key) === "Yes")?.key || suites[0]?.key;
     const tabs = [], panels = [];
     function showSuite(index, focus = false) {
       P.testSuiteView = suites[index].key;
       tabs.forEach((tab, i) => {
         const active = i === index;
-        tab.setAttribute("aria-selected", String(active));
-        tab.tabIndex = active ? 0 : -1;
+        tab.classList.toggle("on", active);
+        const button = tab.querySelector("button");
+        button.setAttribute("aria-selected", String(active));
+        button.tabIndex = active ? 0 : -1;
         panels[i].hidden = !active;
       });
-      if (focus) tabs[index].focus();
+      if (focus) tabs[index].querySelector("button").focus();
     }
     suites.forEach((f, index) => {
       const id = "profile-" + f.key;
       const available = !f.modes || f.modes.includes(scope());
       const selected = available && val(f.key) === "Yes";
-      const active = f.key === current;
+      const active = f.key === P.testSuiteView;
       const settings = () => {
         if (f.key === "suite_performance") return loadSettings(true, schemaOn);
         if (f.key === "suite_schema") return [
@@ -788,51 +820,64 @@ function stepContent(step) {
         if (f.key === "suite_fapi") return [...fapiSettings(), testScope("fapi")];
         return [...functionalSettings(), testScope("functional")];
       };
-      const tab = el("button", {class: "suite-tab", type: "button", role: "tab", id: id + "-tab", "aria-controls": id + "-panel",
-        "aria-selected": String(active), "aria-description": selected ? "Enabled" : "Disabled", tabindex: active ? 0 : -1, onclick: () => showSuite(index),
-        onkeydown: event => {
-          const target = {ArrowLeft: (index + suites.length - 1) % suites.length,
-            ArrowRight: (index + 1) % suites.length, Home: 0, End: suites.length - 1}[event.key];
-          if (target == null) return;
-          event.preventDefault();
-          showSuite(target, true);
-        }}, el("span", {class: selected ? "suite-status enabled" : "suite-status", "aria-hidden": "true"}, selected ? "✓" : "○"), f.label);
+      const toggle = on => {
+        P.values[f.key] = on ? "Yes" : "No";
+        P.testSuiteView = f.key;
+        markUnsaved(); renderWizard();
+      };
+      const tab = checkTab({id, label: f.label, selected: active, on: selected, disabled: !available, controls: id + "-panel",
+        describe: "Enable " + f.label,
+        onToggle: e => { toggle(e.target.checked); document.getElementById(id)?.focus({preventScroll: true}); },
+        onSelect: () => showSuite(index),
+        onKey: e => tabKeys(e, suites, index, (_, i) => showSuite(i, true))});
+      tab.querySelector("input").dataset.guideSuiteTab = id + "-tab";
       tabs.push(tab);
-      const checkbox = el("input", {id, type: "checkbox", checked: selected, disabled: !available,
-        "data-guide-suite-tab": tab.id,
-        onchange: e => {
-          P.values[f.key] = e.target.checked ? "Yes" : "No";
-          P.testSuiteView = f.key;
-          renderWizard();
-          document.getElementById(id)?.focus({preventScroll: true});
-        }});
-      panels.push(el("section", {class: "card suite-config", role: "tabpanel", id: id + "-panel",
-        "aria-labelledby": tab.id, hidden: !active, tabindex: 0},
-        el("h2", {}, f.label, el("small", {}, descriptions[f.key]), f.hint ? UI.fieldInfo(id, f.label, f.hint) : ""),
-        el("label", {class: "suite-enable"}, checkbox, "Enable " + f.label),
-        selected ? settings() : el("p", {class: "suite-empty"}, available
-          ? "Enable this suite to configure its settings." : "This suite is unavailable for the selected testing mode.")));
+      panels.push(el("div", {class: "suite-config", role: "tabpanel", id: id + "-panel",
+        "aria-labelledby": id + "-tab", hidden: !active},
+        el("p", {class: "area-hint suite-hint"}, descriptions[f.key], f.hint ? UI.fieldInfo(id + "-info", f.label, f.hint) : ""),
+        selected ? settings() : el("div", {class: "area-off suite-off"}, available
+          ? [el("span", {}, f.label + " is off for this test profile. Tick it in the tab above to configure it."),
+             el("button", {type: "button", onclick: () => { toggle(true); document.getElementById(id)?.focus({preventScroll: true}); }}, "Enable " + f.label)]
+          : el("span", {}, "This suite is unavailable for the selected testing mode."))));
     });
-    return [el("div", {class: "suite-tablist", role: "tablist", "aria-label": "Test suites"}, tabs), ...panels];
+    return [el("section", {class: "card suite-card-block"}, el("h2", {}, "Test suites"),
+      el("div", {class: "area-tabs", role: "tablist", "aria-label": "Test suites"}, tabs), ...panels)];
   }
   if (step.id === "scope") {
     const checks = META.schema.filter(f => f.step === "scope");
-    const out = [el("section", {class: "card"}, el("h2", {}, "Areas to test", el("small", {}, integration() ? "Ozone Connect APIs" : "End-to-end APIs")),
-      el("div", {class: "scope"}, checks.map(f => {
-        const area = f.label, ok = tenantAreas().includes(area);
-        return el("label", {style: ok ? "" : "opacity:.5;cursor:default"}, el("input", {type: "checkbox", disabled: !ok, checked: ok && val(f.key) === "Yes",
-          onchange: e => { P.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
-          el("div", {}, el("b", {}, area), el("span", {}, ok ? f.hint : "Not supported by this tenant profile")));
-      })))];
-    areasOn().forEach((area, index) => {
+    const supportedArea = f => tenantAreas().includes(f.label);
+    if (!checks.some(f => f.label === P.scopeArea))
+      P.scopeArea = (checks.find(f => supportedArea(f) && val(f.key) === "Yes") || checks.find(supportedArea) || checks[0]).label;
+    const area = P.scopeArea, field = checks.find(f => f.label === area);
+    const ok = supportedArea(field), on = ok && val(field.key) === "Yes";
+    const modeLabel = integration() ? "Ozone Connect APIs" : "End-to-end APIs";
+    const showArea = name => { P.scopeArea = name; renderWizard(); document.getElementById("scope-area-" + name + "-tab")?.focus(); };
+    const tabs = checks.map((f, i) => checkTab({id: "scope-area-" + f.label, label: f.label, selected: f.label === area,
+      on: supportedArea(f) && val(f.key) === "Yes", disabled: !supportedArea(f), controls: "scope-area-panel",
+      describe: "Test " + f.label + (supportedArea(f) ? "" : " (not supported by this tenant profile)"),
+      onToggle: e => { P.values[f.key] = e.target.checked ? "Yes" : "No"; P.scopeArea = f.label; markUnsaved(); renderWizard();
+        document.getElementById("scope-area-" + f.label)?.focus(); },
+      onSelect: () => showArea(f.label),
+      onKey: e => tabKeys(e, checks.map(c => c.label), i, showArea)}));
+    let body;
+    if (!ok) body = el("div", {class: "area-off"}, el("span", {}, area + " isn’t supported by this tenant profile."),
+      P.tenant ? el("a", {href: "/ob-tenants#" + encodeURIComponent(P.tenant.id)}, "Open the tenant profile") : "");
+    else if (!on) body = el("div", {class: "area-off"}, el("span", {}, area + " isn’t included in this test. Tick it in the tab above to choose its endpoints."),
+      el("button", {type: "button", onclick: () => { P.values[field.key] = "Yes"; markUnsaved(); renderWizard(); }}, "Test " + area));
+    else {
       const endpoints = supported(area);
       const selected = (val(AK[area] + "_tests") || "").split(",").filter(key => endpoints.includes(key)).length;
-      out.push(el("section", {class: "card"},
-        el("h2", {}, `${area} · ${selected} of ${endpoints.length} selected`,
-          el("small", {}, (integration() ? "Ozone Connect APIs" : "TPP APIs") + " this tenant profile supports")),
-        index === 0 ? weightPresets() : "", testList(area)));
-    });
-    return out;
+      body = el("div", {class: "embed nested-card mode-block"},
+        el("div", {class: "tabs mode-tabs", role: "tablist", "aria-label": area + " testing mode"},
+          el("button", {type: "button", role: "tab", id: "scope-mode-tab", "aria-selected": "true", "aria-controls": "scope-mode-panel"},
+            modeLabel, el("span", {class: "mode-count"}, ` · ${selected} of ${endpoints.length}`))),
+        el("div", {id: "scope-mode-panel", role: "tabpanel", "aria-labelledby": "scope-mode-tab"}, testList(area, weightPresets())));
+    }
+    return [el("section", {class: "card"}, el("h2", {}, "Areas to test",
+        el("small", {}, (integration() ? "Ozone Connect APIs" : "TPP APIs") + " this tenant profile supports")),
+      el("div", {class: "area-tabs", role: "tablist", "aria-label": "API areas"}, tabs),
+      el("div", {id: "scope-area-panel", role: "tabpanel", "aria-labelledby": "scope-area-" + area + "-tab", class: "area-panel"},
+        el("p", {class: "area-hint"}, field.hint), body))];
   }
   if (step.id === "ocdata") {
     const caller = new Set(["oc_org_id", "oc_client_id_tpp", "oc_ss_id", "oc_api_version"]);
@@ -846,38 +891,6 @@ function stepContent(step) {
   if (step.area) return areaContent(step.area);
   if (step.id === "review") return reviewContent();
   return [];
-}
-
-// Client-credentials token for pasted-token mode: refresh it from the tenant's token endpoint, or let tests renew it.
-async function refreshCcToken(area, key, button) {
-  if (button) { button.disabled = true; button.textContent = "Refreshing…"; }
-  try {
-    await persist();
-    const j = await send("POST", `/ob-profiles/api/profiles/${P.id}/cc-token`, {area});
-    P.values[key] = j.access_token;
-    (P.ccStatus ||= {})[area] = "New token from the token endpoint · expires in " + fmtExpiry(j.expires_in);
-    await persist();
-    toast("Client-credentials token refreshed.");
-  } catch (e) {
-    (P.ccStatus ||= {})[area] = "";
-    toast(e.message, true);
-  }
-  renderWizard();
-}
-function ccTokenNode(area, f) {
-  const node = fieldNode(f);
-  const autoKey = f.key.replace("_cc_token", "_cc_auto");
-  node.querySelector(".inline")?.append(el("button", {type: "button", title: "Get a new token from the tenant’s token endpoint",
-    onclick: e => refreshCcToken(area, f.key, e.currentTarget)}, "Refresh"));
-  node.append(
-    el("label", {class: "cc-auto"}, el("input", {type: "checkbox", checked: val(autoKey) === "Yes", onchange: e => {
-      P.values[autoKey] = e.target.checked ? "Yes" : "No";
-      if (e.target.checked) refreshCcToken(area, f.key); else markUnsaved();
-    }}), "Renew automatically", UI.fieldInfo("profile-" + autoKey, "Renew automatically",
-      "Tests get client-credentials tokens from the tenant’s token endpoint and renew them when they expire, " +
-      "instead of using the pasted token. Needs the tenant’s client and certificate set up, as for the consent flow.")),
-    P.ccStatus?.[area] ? el("small", {class: "cc-status", "aria-live": "polite"}, P.ccStatus[area]) : "");
-  return node;
 }
 
 // ------------------------------------------------------------ test scope ----
@@ -997,11 +1010,14 @@ function areaContent(area) {
   if (method !== "tokens") P.values[k + "_flow_auth"] = method;
   const src = P.values[srcKey];
   const ticked = new Set((val(k + "_tests") || "").split(",").filter(Boolean));
-  const seg = el("div", {class: "seg", role: "group", "aria-label": "How tokens are supplied"},
-    TOKEN_TABS.filter(([key]) => tenantAuth().includes(key)).map(([key, label], i) =>
-    el("button", {id: "profile-token-source-" + key, "aria-pressed": String(method === key),
-      onclick: e => {
-        if (P.invalidTestData?.[area]) {
+  // One way per area: radio cards make it clear only one can be chosen.
+  const seg = el("div", {class: "scope compact token-source", role: "radiogroup", "aria-labelledby": "token-source-label-" + area},
+    TOKEN_TABS.filter(([key]) => tenantAuth().includes(key)).map(([key, label]) =>
+    el("label", {}, el("input", {type: "radio", name: "token-source-" + area, id: "profile-token-source-" + key, value: key,
+      checked: method === key,
+      onchange: e => {
+        if (P.invalidTestData?.[area]) {   // fix the consent JSON first; stay on the current way
+          document.getElementById("profile-token-source-" + method).checked = true;
           const editor = document.getElementById("profile-consent-json-" + area);
           if (editor) { editor.closest("details").open = true; editor.focus(); }
           return;
@@ -1010,8 +1026,7 @@ function areaContent(area) {
         P.values[srcKey] = key === "tokens" ? "Manual tokens" : "Consent flow";
         if (key !== "tokens") P.values[k + "_flow_auth"] = key;
         markUnsaved(); renderWizard(); document.getElementById(id)?.focus();
-      }}, label)));
-  const tokenFields = fieldsOf(area, f => !f.testdata && f.key.endsWith("_cc_token") && f.show && f.show[srcKey]);
+      }}), el("b", {}, label))));
   // test data: always with the consent flow (consents are built from it); otherwise only when a ticked API needs it
   if (area === "PIS" && val("suite_functional") === "Yes") ticked.add("domestic:consent-create");
   const hit = x => x.endsWith(":*") ? [...ticked].some(k => k.startsWith(x.slice(0, -1)))
@@ -1032,27 +1047,72 @@ function areaContent(area) {
   const other = data.filter(f => primary.includes(f.key) && !forConsent(f));
   const jsonMode = area === "AIS" || area === "PIS" || (area === "CoF" && essential.length > 0);
   const useJson = jsonMode && val(k + "_use_json") === "Yes";
-  const dataPanel = data.length ? el("div", {class: "embed nested-card"}, el("h3", {}, area + " test data"),
-    other.length ? el("div", {class: "grid", style: "padding:12px 0 0"}, other.map(fieldNode)) : "",
-    essential.length ? el("fieldset", {class: "consent-fields", disabled: useJson, "aria-label": area + " test data fields"},
+  // Collapsible blocks, the same for every area: what goes into the consent, and what goes into the requests.
+  const flow = src === "Consent flow";
+  const jsonNote = () => val(k + "_use_json") === "Yes" ? "Consent request JSON" : "";
+  const valuesNote = fields => () => fields.map(f => val(f.key)).filter(v => v && !/^UK\.OBIE\./.test(v)).slice(0, 3)
+    .join(" · ").replace(/(\d) · ([A-Z]{3})(?= · |$)/, "$1 $2");   // "1.00 GBP · Jane Doe"
+  const consentNote = area === "AIS" ? () => jsonNote() || [
+    val("ais_all_permissions") !== "No" ? "All permissions"
+      : val("aisp_permissions").split(/[,\n]/).filter(x => x.trim()).length + " permissions",
+    val("ais_ongoing_consent") !== "No" ? "ongoing" : "expires " + (val("ais_expiration_date") || "on a set date")].join(" · ")
+    : () => jsonNote() || valuesNote(essential)();
+  const consentContent = () => [
+    essential.length ? el("fieldset", {class: "consent-fields", disabled: useJson, "aria-label": area + " consent fields"},
       el("div", {class: "grid", style: "padding:12px 0 0"}, essential.map(f => f.key === "aisp_permissions" ? aisPermissionFields(f) : fieldNode(f)))) : "",
-    jsonMode ? consentJsonEditor(area, data.filter(forConsent), useJson, paymentTypes) : "") : "";
+    jsonMode ? consentJsonEditor(area, data.filter(forConsent), useJson, paymentTypes) : ""];
+  const otherContent = () => other.length ? el("div", {class: "grid", style: "padding:12px 0 0"}, other.map(fieldNode)) : "";
+  let consentBlock = "", requestBlock = "";
+  if (data.length && flow) {
+    if (essential.length || jsonMode) consentBlock = setupBlock(area + "-consent", area + " consent setup", consentNote, consentContent());
+    if (other.length) requestBlock = setupBlock(area + "-request", area + " request setup", valuesNote(other), otherContent());
+  } else if (data.length) {
+    // Pasted tokens: no consents are created here; the data shapes the requests (for PIS, it must match the consent).
+    requestBlock = setupBlock(area + "-request", area + " request setup", () => jsonNote() || valuesNote([...other, ...essential])(),
+      otherContent(), consentContent());
+  }
+  const aisRequest = area === "AIS" ? usagePanel(ticked) : "";
   const intro = method === "headless"
     ? "Create consents here; this tool authorises them as the test PSU through the FI-facing authorisation server and Consent Manager."
     : method === "redirect"
     ? "Create consents here and approve them in the financial institution’s page; tokens are collected automatically."
-    : "Paste tokens you already have. Consent steps are skipped.";
-  const allowedNote = P.tenant && tenantAuth().length < 3 ? el("p", {class: "consent-hint", style: "margin:0 0 14px"},
-    "Other ways are switched off for this tenant. ", el("a", {href: "/ob-tenants#" + encodeURIComponent(P.tenant.id) + ":auth"},
-      "Change in the tenant profile")) : "";
+    : "Paste access tokens you already have. Consent steps are skipped; this tool gets client-credentials tokens itself.";
   return [el("section", {class: "card"},
     el("div", {class: "panel", style: "border-bottom:0"},
-      el("div", {class: "row", style: "justify-content:space-between;margin-bottom:6px"}, el("h3", {}, "How are tokens supplied?"), seg),
-      el("p", {style: "margin:0 0 14px;color:var(--muted);font-size:13px"}, intro), allowedNote,
-      src === "Consent flow" ? [dataPanel, flowPanel(area)] : [
-        tokenFields.length ? el("div", {class: "grid", style: "padding:0 0 12px"}, tokenFields.map(f => ccTokenNode(area, f))) : "",
-        manualTokenPanel(area), dataPanel])),
+      el("h3", {id: "token-source-label-" + area}, "How are tokens supplied?"), seg,
+      el("p", {style: "margin:10px 0 14px;color:var(--muted);font-size:13px"}, intro),
+      flow ? el("div", {class: "token-blocks"}, consentBlock, aisRequest, requestBlock, flowPanel(area)) : el("div", {class: "token-blocks"},
+        aisRequest, requestBlock,
+        el("div", {class: "embed nested-card"}, manualTokenPanel(area))))),
   ];
+}
+// A collapsible block whose closed line sums up its settings; the line follows every change made inside it.
+function setupBlock(id, title, noteFn, ...content) {
+  const open = P.setupOpen ||= {};
+  const note = el("small", {class: "setup-note"}, noteFn());
+  const refresh = () => { note.textContent = noteFn(); };   // inner controls save first, then the event bubbles here
+  return el("details", {class: "embed nested-card setup-block", "data-setup": id, open: !!open[id],
+    ontoggle: e => { open[id] = e.currentTarget.open; }, onchange: refresh, oninput: refresh},
+    el("summary", {}, el("h3", {}, title), note), ...content);
+}
+function usagePanel(ticked) {
+  if (!ticked.has("transactions") && !ticked.has("bulk-transactions")) return "";
+  const open = P.usageOpen ||= {};
+  const history = () => val("ais_tx_90_days") === "Yes" ? "Last 90 days only" : "Full history";
+  const note = el("small", {}, history());
+  const block = setupBlock("AIS-request", "AIS request setup", () => "Transactions: " + history().toLowerCase(),
+    el("details", {class: "disc", open: open.transactions, ontoggle: e => { open.transactions = e.currentTarget.open; }},
+      el("summary", {}, "Transactions", note),
+      el("label", {class: "cc-auto"}, el("input", {id: "ais-tx-90-days", type: "checkbox", checked: val("ais_tx_90_days") === "Yes", onchange: e => {
+        P.values.ais_tx_90_days = e.target.checked ? "Yes" : "No";
+        note.textContent = history();
+        markUnsaved();
+      }}), "Retrieve only the last 90 days of history",
+        UI.fieldInfo("ais-tx-90-days", "Last 90 days of history", "Transaction calls in the load test and functional checks " +
+          "send fromBookingDateTime set to 90 days ago. Financial institutions can ask the customer to re-authenticate " +
+          "before returning older transactions."))));
+  block.classList.add("usage");
+  return block;
 }
 function aisPermissionFields(field) {
   const supported = META.ais_permissions?.[P.tenant?.version || "3.1"] || [];
@@ -1101,7 +1161,7 @@ function aisPermissionFields(field) {
     expiry.hidden = e.target.checked;
     markUnsaved();
   }});
-  return el("fieldset", {class: "permission-picker"}, el("legend", {}, "Consent settings"),
+  return el("fieldset", {class: "permission-picker", "aria-label": "Consent permissions and expiry"},
     el("label", {}, allCheck, "All permissions"), picker,
     el("label", {}, ongoingCheck, "Ongoing consent"), expiry);
 }
@@ -1179,9 +1239,9 @@ function consentJsonEditor(area, fields, enabled, paymentTypes) {
       renderWizard();
     }}, types.map(value => el("option", {value, selected: value === type}, META.payment_types[value].short)))) : "";
   return el("div", {class: "consent-json"},
-    el("label", {class: "row"}, toggle, "Use JSON"),
+    el("div", {class: "row"}, el("label", {class: "row"}, toggle, "Use JSON"),
+      UI.fieldInfo(id + "-mode", "Use JSON", "Optional fields set to null are omitted. {{generated}} uses a fresh value when the request is sent.")),
     el("details", {class: "disc", open: enabled}, el("summary", {}, "Consent request JSON"), typePicker,
-      enabled ? el("p", {class: "json-note"}, "Optional fields set to null are omitted. {{generated}} uses a fresh value when the request is sent.") : "",
       editor, feedback));
 }
 
@@ -1221,7 +1281,7 @@ function weightPresets() {
       UI.fieldInfo("weight-presets", "weight presets", "Realistic restores the endpoint defaults. Bland sets each adjustable weight to 1. Both apply to the API areas enabled in this profile. You can edit weights individually afterwards.")),
     el("div", {class: "seg", role: "group", "aria-labelledby": "weightPresetLabel", "aria-describedby": "weight-presets-hint"}, buttons));
 }
-function testList(area) {
+function testList(area, presets = "") {
   const key = AK[area] + "_tests", supp = new Set(supported(area));
   const chosen = new Set((val(key) || "").split(",").filter(Boolean));   // both scopes' choices are kept
   const weights = P.values.weights[area] = P.values.weights[area] || {};
@@ -1257,8 +1317,9 @@ function testList(area) {
       }));
   }));
   const all = on => { eps.forEach(e => on ? chosen.add(e.key) : chosen.delete(e.key)); save(); renderWizard(); };
-  return el("div", {}, el("div", {class: "eptools"}, el("b", {}, eps.filter(e => chosen.has(e.key)).length + " of " + eps.length + " ticked"),
-    el("div", {class: "row"}, el("button", {class: "link", onclick: () => all(true)}, "Select all"), el("button", {class: "link", onclick: () => all(false)}, "Clear"))),
+  return el("div", {}, el("div", {class: "eptools"}, el("div", {class: "row ep-select"},
+    el("b", {}, eps.filter(e => chosen.has(e.key)).length + " of " + eps.length + " ticked"),
+    el("button", {class: "link", onclick: () => all(true)}, "Select all"), el("button", {class: "link", onclick: () => all(false)}, "Clear")), presets),
     list, el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:12px"},
       area === "PIS" && !integration() ? "Each authorised payment consent can be submitted once. The other endpoints share the remaining request rate by weight. " : "",
       "Weight controls how often an endpoint is called relative to the others."));
@@ -1266,10 +1327,10 @@ function testList(area) {
 const pasteOpen = {};   // consent id -> show the paste box for that consent
 const paidOpen = {};    // consent id -> show the "paste payment ID" box for that consent
 const TOKEN_ROLES = {
-  AIS: [["load", "Account access for load"], ["func-limited", "Functional: limited permissions"], ["func-revoke", "Functional: to revoke"]],
-  PIS: [["payment", "Payment submission"], ["manual", "Payment already made"], ["checks", "Funds checks"],
-    ["func", "Functional: domestic payment"]],
-  CoF: [["load", "Funds confirmation"]]
+  AIS: [["load", "All: Data access"], ["func-limited", "Functional: Limited permissions"], ["func-revoke", "Functional: Consent revoke"]],
+  PIS: [["payment", "All: Payment submission"], ["manual", "All: Payment already made"], ["checks", "All: Funds checks"],
+    ["func", "Functional: Domestic payment"]],
+  CoF: [["load", "All: Funds confirmation"]]
 };
 const roleName = (area, role) => TOKEN_ROLES[area].find(([key]) => key === role)?.[1] || role;
 const PURPOSE_HELP = {
@@ -1278,9 +1339,9 @@ const PURPOSE_HELP = {
     "never submit or funds-check it; they read the payment and the consent with the client-credentials token.",
   checks: "Kept for funds checks and reads; never submitted as a payment.",
   func: "Used by the functional conformance tests (domestic payments only).",
-  load: "Used for the load.",
-  "func-limited": "Functional tests: a consent with limited permissions.",
-  "func-revoke": "Functional tests: a consent the tests revoke."
+  load: "All tests: reads account data for every selected suite.",
+  "func-limited": "Functional conformance only: a consent with limited permissions.",
+  "func-revoke": "Functional conformance only: a consent the tests revoke (single use)."
 };
 // Purposes a token or consent can switch to: functional ones only with the functional suite (or if already set).
 function purposeOptions(area, row) {
@@ -1306,7 +1367,7 @@ function paymentTypeSelect(attrs, selected) {
     : Object.keys(PT).map(option));
 }
 const requirementsFor = area => (P.token_requirements || []).filter(r => r.area === area);
-const manualTokenReady = (area, row) => Boolean(area === "PIS" && row.payment_id || row.access_token && !row.used &&
+const manualTokenReady = (area, row) => Boolean(area === "PIS" && row.role === "manual" && row.payment_id || row.access_token && !row.used &&
   (row.consent_id || area === "AIS" && row.role !== "func-revoke"));
 const rowMatches = (requirement, row) => {
   const role = row.role || TOKEN_ROLES[requirement.area][0][0];
@@ -1385,17 +1446,16 @@ function manualTokenPanel(area) {
       : purposeSelect(area, token, role => {
       update("role", role);
       if (role === "func") update("ptype", "domestic");
+      if (role !== "manual") delete token.payment_id;
       renderWizard();
     }));
     const paymentType = isPayment ? field("type", "Payment type", paymentTypeSelect({
       disabled: !editable && Boolean(requirement) || token.role === "func",
       onchange: e => { update("ptype", e.target.value); renderWizard(); }}, token.ptype)) : "";
     const paymentId = isPayment ? field("payment", "Payment ID", el("input", {
-      type: "text", value: token.payment_id || "", placeholder: token.role === "manual" ? "Required" : "If you made the payment",
-      oninput: e => {
-        update("payment_id", e.target.value);
-        if (e.target.value.trim() && token.role !== "manual") { update("role", "manual"); renderWizard(); }
-      }})) : "";
+      type: "text", value: noToken ? token.payment_id || "" : "", disabled: !noToken,
+      required: noToken, "aria-required": String(noToken),
+      oninput: e => update("payment_id", e.target.value)})) : "";
     return el("tr", {"aria-label": title}, paymentType, purpose, access, consent, paymentId, el("td", {}, remove));
   };
   return el("div", {},
@@ -1405,7 +1465,8 @@ function manualTokenPanel(area) {
         el("thead", {}, el("tr", {}, [isPayment ? "Payment type" : "", "Purpose", "Access token", hasConsent ? "Consent ID" : ""]
           .filter(Boolean).map(label => el("th", {scope: "col"}, label)),
           isPayment ? el("th", {scope: "col"}, el("span", {class: "row field-heading", style: "margin:0"}, "Payment ID",
-            UI.fieldInfo("manual-payment-id", "Payment ID", "Fill in only when you made this consent’s payment yourself. " +
+            UI.fieldInfo("manual-payment-id", "Payment ID", "Required for the “All: Payment already made” purpose, " +
+              "when you made this consent’s payment yourself; not used for other purposes. " +
               "The tool then never submits or funds-checks it; GET payment and GET consent read it during the load " +
               "with the client-credentials token, so no access token is needed for it."))) : "",
           el("th", {scope: "col", "aria-label": "Remove token"}))),
@@ -1533,7 +1594,7 @@ function flowPanel(area) {
       el("button", {onclick: () => { delete paidOpen[x.consent_id]; renderWizard(); }}, "Cancel"))));
   };
   const renderPending = (p, requirement) => [
-    el("tr", {}, purpose(p, requirement, rowRole(p)), el("td", {class: "mono"}, p.consent_id),
+    el("tr", {}, purpose(p, requirement, rowRole(p)), el("td", {class: "mono", title: p.consent_id}, p.consent_id),
       el("td", {}, el("span", {class: "waiting"}, el("span", {class: "dot"}), "Waiting for approval")),
       el("td", {}, "–"),
       el("td", {}, rowActions(p, headlessOn
@@ -1550,7 +1611,7 @@ function flowPanel(area) {
   const renderReady = (x, requirement) => {
     const expired = x.expires_in <= 0 && !x.refresh;
     if (x.payment_id) return [
-      el("tr", {}, purpose(x, requirement), el("td", {class: "mono"}, x.consent_id),
+      el("tr", {}, purpose(x, requirement), el("td", {class: "mono", title: x.consent_id}, x.consent_id),
         el("td", {}, el("span", {style: "color:var(--ok)"}, "Payment made"),
           el("small", {class: "mono", style: "display:block;color:var(--muted)"}, "Payment " + x.payment_id)),
         el("td", {}, "–"),
@@ -1558,7 +1619,7 @@ function flowPanel(area) {
       paidOpen[x.consent_id] ? paidRow(x) : ""];
     const status = el("span", {style: x.used || expired ? "color:var(--muted)" : "color:var(--ok)"},
       x.used ? "Used" : expired ? "Expired" : x.role === "manual" ? "Authorised · no payment yet" : "Authorised");
-    return [el("tr", {}, purpose(x, requirement, x.used ? "" : rowRole(x)), el("td", {class: "mono"}, x.consent_id),
+    return [el("tr", {}, purpose(x, requirement, x.used ? "" : rowRole(x)), el("td", {class: "mono", title: x.consent_id}, x.consent_id),
       el("td", {}, status),
       el("td", {}, x.expires_in <= 0 ? (x.refresh ? "Expired · renews on next use" : "Expired · authorise a new consent")
         : fmtExpiry(x.expires_in) + (x.refresh ? " · renews automatically" : "")),
@@ -1574,8 +1635,8 @@ function flowPanel(area) {
         el("td", {}, "–"),
         el("td", {}, el("em", {class: "consent-slot-waiting"}, "Waiting")),
         el("td", {}, "–"),
-        el("td", {}, el("button", {type: "button", "aria-label": "Create " + requirement.label,
-          onclick: e => createRequiredConsents(area, e.currentTarget, index)}, "Create"))))),
+        el("td", {}, el("div", {class: "row consent-row-actions"}, el("button", {type: "button", "aria-label": "Create " + requirement.label,
+          onclick: e => createRequiredConsents(area, e.currentTarget, index)}, "Create")))))),
     ...[...ready, ...pend].filter(row => !fixed.has(row)).sort((a, b) => (a.created ?? 0) - (b.created ?? 0))
       .map(row => typed(row.ptype, renderConsent(row))),
   ];
@@ -1588,7 +1649,8 @@ function flowPanel(area) {
   const openByArea = P.additionalConsentsOpen ??= {};
   return el("div", {class: "flow embed nested-card consent-flow"},
     el("h3", {}, "Consents"),
-    el("div", {class: "scroll"}, el("table", {"aria-label": area + " consents"},
+    el("div", {class: "scroll"}, el("table", {class: "consent-table", "aria-label": area + " consents"},
+      el("colgroup", {}, ["purpose", "id", "status", "expires", "actions"].map(c => el("col", {class: "col-" + c}))),
       el("thead", {}, el("tr", {}, ["Purpose", "Consent ID", "Status", "Token expires", "Actions"].map(label => el("th", {scope: "col"}, label)))),
       el("tbody", {}, consents.length ? consents :
         el("tr", {}, el("td", {colspan: 5, style: "color:var(--muted)"}, "No consents yet."))))),
@@ -1600,7 +1662,7 @@ function flowPanel(area) {
       "Approve on the financial institution’s page. This list updates when the redirect returns here.") : "",
     slots.some(slot => !slot.row) || headlessOn && pend.length > 1 ? el("div", {class: "row consent-actions consent-bulk"},
       slots.some(slot => !slot.row) ? el("button", {type: "button", class: "primary", onclick: e => createRequiredConsents(area, e.currentTarget)},
-        headlessOn ? "Create and authorise all required consents" : "Create all required consents") : "",
+        headlessOn ? "Create and authorise all" : "Create all") : "",
       headlessOn && pend.length > 1 ? el("button", {type: "button", disabled: pend.some(p => headlessBusy[p.state]),
         onclick: () => headlessAuthorise(pend)}, `Authorise all waiting (${pend.length})`) : "") : "",
     el("details", {class: "disc consent-additional", open: openByArea[area], ontoggle: e => {
@@ -1617,9 +1679,9 @@ function flowPanel(area) {
               "scheduled, standing order, international or file. Only types ticked on the PIS APIs step are used by the test.")),
             ptypeSel) : "",
           roleSel ? el("label", {}, el("span", {class: "row field-heading"}, "Purpose",
-            UI.fieldInfo("pis-consent-purpose", "Purpose", "Payment submission: the tool submits it once as a payment. " +
-              "Payment already made: submit it now from the ••• menu, or paste the ID of a payment you made; tests only read it. " +
-              "Funds checks: only read and funds-checked, never submitted. You can change a consent’s purpose later in the table above.")),
+            UI.fieldInfo("pis-consent-purpose", "Purpose", "“All: Payment submission”: the tool submits it once as a payment. " +
+              "“All: Payment already made”: submit it now from the ••• menu, or paste the ID of a payment you made; tests only read it. " +
+              "“All: Funds checks”: only read and funds-checked, never submitted. You can change a consent’s purpose later in the table above.")),
             roleSel) : "",
           el("label", {}, "Quantity", count),
           el("button", {type: "submit", class: "primary"}, "Create additional consents")))));
