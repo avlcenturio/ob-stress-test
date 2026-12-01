@@ -16,13 +16,15 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font)}
 a{color:var(--accent-text)}
-header.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;box-shadow:inset 0 -3px 0 var(--accent)}
-.bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0;color:#fff;text-decoration:none}
-.brand img{height:28px;display:block} .brand .name{font-weight:700;font-size:17px}
-header button,header .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.38)}
-header button:hover,header .btn:hover{border-color:#fff;background:rgba(255,255,255,.1)}
-select,input[type=text],input[type=number]{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
+select,input[type=text]{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:36px}
+details.howto{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 18px}
+details.howto>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:baseline;padding:13px 16px}
+details.howto>summary::-webkit-details-marker{display:none}
+details.howto>summary::before{content:"▸";color:var(--muted);font-size:12px;transition:transform var(--duration-micro)}
+details.howto[open]>summary::before{transform:rotate(90deg)}
+details.howto[open]>summary{border-bottom:1px solid var(--line)}
+details.howto>summary h2{font-size:15px;margin:0}
+details.howto>summary small{color:var(--muted);font-size:13px}
 .how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0}
 .how>div{padding:14px 16px;font-size:13px;color:var(--muted)}
 .how>div+div{border-left:1px solid var(--line)}
@@ -30,22 +32,24 @@ select,input[type=text],input[type=number]{font:inherit;color:var(--ink);backgro
 .how b{display:block;color:var(--ink);font-size:13.5px;margin-bottom:3px}
 .how .n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--navy);color:#fff;font-size:11px;margin-right:6px}
 html[data-theme="dark"] .how .n{background:var(--accent);color:var(--accent-ink)}
-.agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px;margin:0 0 18px}
-.agent{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;min-width:0}
-.agent.off{opacity:.9}
-.agent-head{display:flex;gap:10px;align-items:center}
-.agent-head h3{margin:0;font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
-.dot.on{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 20%,transparent)}
-.dot.busy{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 25%,transparent);animation:pulse 1.4s infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 8%,transparent)}}
-@media (prefers-reduced-motion:reduce){.dot.busy{animation:none}}
-.facts{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;margin:0;font-size:12.5px}
-.facts dt{color:var(--muted)} .facts dd{margin:0;overflow-wrap:anywhere}
+/* Agents as a list: one row per agent in a single card. */
+.agent{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:10px 20px;align-items:center;padding:14px 16px;min-width:0}
+.agent+.agent{border-top:1px solid var(--line)}
+.agent-name{display:flex;gap:10px;align-items:center;min-width:0;flex-wrap:wrap}
+.agent-name h3{margin:0;font-size:15px;min-width:0;overflow-wrap:anywhere}
+.agent-meta{margin:3px 0 0;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.agent-meta b{color:var(--ink);font-weight:500}
+.agent>.now{grid-column:1/-1}
+@media (max-width:900px){.agent{grid-template-columns:minmax(0,1fr) auto}.agent>.send{grid-column:1/-1;grid-row:2}}
+.chip.run.live::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.chip.run.live::before{animation:none}}
 .now{font-size:12.5px;background:var(--chip);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
-.send{display:flex;gap:6px;flex-wrap:wrap}
-.send select{flex:1 1 140px;min-width:0;width:auto}
-.send select:nth-child(2){flex:0 1 120px}
+.now .sub{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.send{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+.send select{flex:1 1 200px;min-width:0;width:auto;max-width:100%}
+.send .scope.compact{display:flex;padding:0;gap:6px;flex:none}
+.send .scope.compact label{padding:6px 10px;font-size:13px;white-space:nowrap}
 .chip{display:inline-block;background:var(--chip);border-radius:20px;padding:1px 9px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
 .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--note-bg);color:var(--note)}
 .chip.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
@@ -53,7 +57,8 @@ html[data-theme="dark"] .how .n{background:var(--accent);color:var(--accent-ink)
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+th{font-size:12.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+td.acts{text-align:right;white-space:nowrap} td.acts .actsin{display:inline-flex;gap:12px;align-items:center}
 tr:last-child td{border-bottom:0}
 td .sub{display:block;color:var(--muted);font-size:12px}
 .empty{padding:28px 16px;text-align:center;color:var(--muted)}
@@ -63,8 +68,11 @@ dialog.agent-dialog h2{font-size:18px;margin:0;padding:18px 18px 4px}
 dialog.agent-dialog .inner{padding:8px 18px 18px;display:grid;gap:12px}
 dialog.agent-dialog label{display:grid;gap:4px;font-size:13px;font-weight:600}
 .secret{font:600 13px ui-monospace,Consolas,monospace;background:var(--chip);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere}
-pre.cmd{margin:0;font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-.cmdhead{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600}
+pre.cmd{margin:0;font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 76px 10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cmdhead{font-size:13px;font-weight:600;margin:0 0 4px}
+.codebox{position:relative}
+.codebox>button{position:absolute;top:6px;right:6px}
+.secret{padding-right:76px!important}
 .agent-dialog .banner{margin:0}
 .hint{color:var(--muted);font-size:12.5px}
 footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12px}
@@ -83,10 +91,11 @@ async function api(path, opts = {}) {
   if (!j.ok) throw new Error(j.error || "Request failed"); return j;
 }
 const send = (method, path, body) => api(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
-let A = null, choice = {};
+let A = null, choice = {}, kinds = {}, howOpen = null;
 const ago = t => { if (!t) return "never"; const s = Math.max(0, Date.now() / 1000 - t);
-  return s < 60 ? `${Math.round(s)} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t * 1000).toLocaleString(); };
+  return s < 60 ? `${Math.round(s)} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : when(t); };
 const when = t => t ? new Date(t * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "–";
+const dur = s => s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
 const STATE = {queued: ["", "Queued"], sent: ["run", "Sent"], running: ["run", "Running"], done: ["ok", "Done"], failed: ["bad", "Failed"], cancelled: ["", "Cancelled"]};
 
 function render() {
@@ -96,66 +105,74 @@ function render() {
     UI.pageHead({title: "Agents", sub: "Other Ozone Attestation installs that run tests for this one: on another server, " +
       "network or closer to the financial institution. They pick up runs from here and send the results back to Recent runs.",
       actions: A.admin ? [el("button", {class: "primary", onclick: addAgent}, "Add agent")] : []}),
-    el("section", {class: "card"}, el("h2", {}, "How it works"),
+    el("details", {class: "card howto", open: howOpen ?? !A.agents.length, ontoggle: e => { howOpen = e.currentTarget.open; }},
+      el("summary", {}, el("h2", {}, "How it works"), el("small", {}, "3 steps: add an agent, start it, send it runs")),
       el("div", {class: "how"},
         el("div", {}, el("b", {}, el("span", {class: "n"}, "1"), "Add an agent here"), "You get a token for it, shown once, and the command to start it."),
         el("div", {}, el("b", {}, el("span", {class: "n"}, "2"), "Start it where tests should run"), "Same Docker image or app, in agent mode. It connects out to this app; nothing needs to reach it."),
         el("div", {}, el("b", {}, el("span", {class: "n"}, "3"), "Send it runs"), "Choose a test profile on its card. The agent runs it locally and the results appear in Recent runs, marked with the agent’s name."))),
-    A.agents.length ? el("div", {class: "agents"}, A.agents.map(card))
+    A.agents.length ? el("section", {class: "card"}, el("h2", {}, "Agents", el("small", {}, `${A.agents.length} · ${A.agents.filter(a => a.online).length} online`)),
+      A.agents.map(card))
       : el("section", {class: "card"}, el("p", {class: "empty"}, A.admin ? "No agents yet. Add one to run tests from another place." : "No agents yet. An admin can add one.")),
     jobsCard());
 }
 
 function card(a) {
   const cur = a.current;
-  const state = a.disabled ? ["", "Disabled"] : cur ? ["busy", cur.state === "running" ? "Running a test" : "Starting a test"]
-    : a.online ? ["on", "Online"] : [a.last_seen ? "" : "", a.last_seen ? "Offline" : "Never connected"];
+  const state = a.disabled ? ["", "Disabled"] : cur ? ["run live", cur.state === "running" ? "Running a test" : "Starting a test"]
+    : a.online ? ["ok", "Online"] : ["", a.last_seen ? "Offline" : "Never connected"];
   const ready = A.profiles.filter(p => p.ready);
   const sel = el("select", {"aria-label": "Test profile for " + a.name, onchange: e => { choice[a.id] = e.target.value; }},
     el("option", {value: ""}, "Choose a test profile…"), ready.map(p => el("option", {value: p.id, selected: choice[a.id] === p.id}, p.name + (p.tenant ? " · " + p.tenant : ""))));
-  const kind = el("select", {"aria-label": "Kind of run"}, el("option", {value: "run"}, "Full run"), el("option", {value: "smoke"}, "Smoke test"));
+  kinds[a.id] ||= "run";
+  const kind = el("div", {class: "scope compact", role: "radiogroup", "aria-label": "Kind of run for " + a.name},
+    [["run", "Full run"], ["smoke", "Smoke test"]].map(([v, label]) => el("label", {},
+      el("input", {type: "radio", name: "kind-" + a.id, value: v, checked: kinds[a.id] === v,
+        onchange: () => { kinds[a.id] = v; }}), el("b", {}, label))));
   const go = el("button", {class: "primary", disabled: !!a.disabled, onclick: async () => {
     if (!sel.value) return toast("Choose a test profile first.", true);
     go.disabled = true;
-    try { A = await send("POST", "/ob-agents/api/jobs", {agent_id: a.id, profile_id: sel.value, kind: kind.value});
+    try { A = await send("POST", "/ob-agents/api/jobs", {agent_id: a.id, profile_id: sel.value, kind: kinds[a.id]});
       toast(a.online ? `Sent to ${a.name}. It starts within a few seconds.` : `Queued for ${a.name}. It starts when the agent is back online.`);
       render(); } catch (e) { toast(e.message, true); go.disabled = false; }
   }}, "Send");
+  const meta = [["Last seen", ago(a.last_seen)], a.hostname && ["Host", a.hostname], a.version && ["Version", a.version],
+    a.smoke_profile && ["At start-up", "smoke test of " + (A.profiles.find(p => p.id === a.smoke_profile)?.name || a.smoke_profile)],
+    a.queued && ["Queued", `${a.queued} run${a.queued === 1 ? "" : "s"}`]].filter(Boolean);
   return el("div", {class: "agent" + (a.online ? "" : " off")},
-    el("div", {class: "agent-head"}, el("span", {class: "dot " + state[0], "aria-hidden": "true"}), el("h3", {title: a.name}, a.name),
-      el("span", {class: "chip " + (state[0] === "on" ? "ok" : state[0] === "busy" ? "run" : "")}, state[1]),
-      A.admin ? UI.menu([
-        {label: "Show start command", onclick: () => showCommands(a, null)},
-        {label: "New token…", onclick: () => rotate(a)},
-        {label: "Smoke test at start-up…", onclick: () => smokeSetting(a)},
-        {label: a.disabled ? "Enable" : "Disable", onclick: () => setDisabled(a, !a.disabled)},
-        {label: "Delete…", danger: true, onclick: () => remove(a)}], {name: "More actions for " + a.name, cls: "floating-menu"}) : ""),
-    el("dl", {class: "facts"},
-      el("dt", {}, "Last seen"), el("dd", {}, ago(a.last_seen)),
-      a.hostname ? [el("dt", {}, "Host"), el("dd", {}, a.hostname)] : "",
-      a.version ? [el("dt", {}, "Version"), el("dd", {}, a.version)] : "",
-      a.smoke_profile ? [el("dt", {}, "At start-up"), el("dd", {}, "Smoke test of " + (A.profiles.find(p => p.id === a.smoke_profile)?.name || a.smoke_profile))] : "",
-      a.queued ? [el("dt", {}, "Queued"), el("dd", {}, `${a.queued} run${a.queued === 1 ? "" : "s"}`)] : ""),
-    cur ? el("div", {class: "now"}, el("b", {}, `${cur.kind === "smoke" ? "Smoke test" : "Run"} of ${cur.profile_name}: `), cur.message || "starting…") : "",
-    el("div", {class: "send"}, sel, kind, go));
+    el("div", {}, el("div", {class: "agent-name"}, el("h3", {}, a.name), el("span", {class: "chip " + state[0]}, state[1])),
+      el("p", {class: "agent-meta"}, meta.flatMap(([k, v], i) => [i ? " · " : "", k + " ", el("b", {}, v)]))),
+    el("div", {class: "send"}, sel, kind, go),
+    A.admin ? UI.menu([
+      {label: "Show start command", onclick: () => showCommands(a, null)},
+      {label: "New token…", onclick: () => rotate(a)},
+      {label: "Smoke test at start-up…", onclick: () => smokeSetting(a)},
+      {label: a.disabled ? "Enable" : "Disable", onclick: () => setDisabled(a, !a.disabled)},
+      {label: "Delete…", danger: true, onclick: () => remove(a)}], {name: "More actions for " + a.name, cls: "floating-menu"}) : el("span"),
+    cur ? el("div", {class: "now"}, el("b", {}, `${cur.kind === "smoke" ? "Smoke test" : "Run"} of ${cur.profile_name}`),
+      (cur.sent || cur.created) ? ` · ${dur(Math.max(0, Date.now() / 1000 - (cur.sent || cur.created)))} so far: ` : ": ",
+      cur.message || "starting…",
+      el("span", {class: "sub"}, "The dashboard opens from Runs sent to agents once the agent sends the results back.")) : "");
 }
 
 function jobsCard() {
   const name = id => A.agents.find(a => a.id === id)?.name || "(deleted agent)";
   return el("section", {class: "card"}, el("h2", {}, "Runs sent to agents", el("small", {}, "latest 100 · refreshes every 5 s")),
     A.jobs.length ? el("div", {class: "scroll"}, el("table", {},
-      el("thead", {}, el("tr", {}, ["Sent", "Agent", "Test profile", "Status", "", ""].map(t => el("th", {scope: "col"}, t)))),
+      el("thead", {}, el("tr", {}, ["Sent", "Agent", "Test profile", "Status", ""].map(t => el("th", {scope: "col"}, t)))),
       el("tbody", {}, A.jobs.map(j => {
-        const [cls, label] = STATE[j.state] || ["", j.state];
+        // One chip: the verdict once the run came back, otherwise where the job is.
+        const [cls, label] = j.verdict ? [j.verdict === "Passed" ? "ok" : "bad", j.verdict] : STATE[j.state] || ["", j.state];
         return el("tr", {},
           el("td", {}, when(j.created), el("span", {class: "sub"}, j.created_by || "")),
           el("td", {}, name(j.agent_id)),
           el("td", {}, j.profile_name, el("span", {class: "sub"}, j.kind === "smoke" ? "Smoke test" : "Full run")),
-          el("td", {}, el("span", {class: "chip " + cls}, label), j.verdict ? " " : "", j.verdict ? el("span", {class: "chip " + (j.verdict === "Passed" ? "ok" : "bad")}, j.verdict) : "",
+          el("td", {}, el("span", {class: "chip " + cls}, label),
             j.message && j.state !== "done" ? el("span", {class: "sub"}, j.message) : ""),
-          el("td", {}, j.run_id ? el("a", {href: "/ob-run/" + encodeURIComponent(j.run_id)}, "Dashboard") : ""),
-          el("td", {}, ["queued", "sent", "running"].includes(j.state) ? el("button", {onclick: async () => {
-            try { A = await send("POST", `/ob-agents/api/jobs/${j.id}/cancel`); render(); } catch (e) { toast(e.message, true); } }}, "Cancel") : ""));
+          el("td", {class: "acts"}, el("span", {class: "actsin"},
+            j.run_id ? el("a", {class: "link", href: "/ob-run/" + encodeURIComponent(j.run_id)}, "Dashboard") : "",
+            ["queued", "sent", "running"].includes(j.state) ? el("button", {onclick: async () => {
+              try { A = await send("POST", `/ob-agents/api/jobs/${j.id}/cancel`); render(); } catch (e) { toast(e.message, true); } }}, "Cancel") : "")));
       })))) : el("p", {class: "empty"}, "No runs sent to agents yet."));
 }
 
@@ -167,7 +184,7 @@ function dialog(title, content, actions) {
   return d;
 }
 function copyBtn(text, what) {
-  return el("button", {type: "button", style: "height:28px;padding:0 10px;font-size:12px", onclick: () =>
+  return el("button", {type: "button", class: "small", onclick: () =>
     navigator.clipboard.writeText(text).then(() => toast(what + " copied."), () => toast("Couldn’t copy.", true))}, "Copy");
 }
 function showCommands(a, token) {
@@ -177,10 +194,11 @@ function showCommands(a, token) {
   const docker = `docker run -d --name attestation-agent --restart unless-stopped \\\n  -e OB_MODE=agent \\\n  -e OB_AGENT_SERVER=${server} \\\n  -e OB_AGENT_TOKEN=${tok} \\\n  -e OB_AGENT_NAME="${a.name}"` +
     (smoke ? ` \\\n  -e OB_SMOKE_PROFILE="${smoke}"` : "") + ` \\\n  -v attestation-agent:/data \\\n  <your Ozone Attestation image>`;
   const cli = `python attest.py agent --server ${server} --token ${tok} --name "${a.name}"` + (smoke ? ` --smoke-profile "${smoke}"` : "");
-  const block = (label, text) => el("div", {}, el("div", {class: "cmdhead"}, label, copyBtn(text, label)), el("pre", {class: "cmd"}, text));
+  const block = (label, text) => el("div", {}, el("div", {class: "cmdhead"}, label),
+    el("div", {class: "codebox"}, el("pre", {class: "cmd"}, text), copyBtn(text, label)));
   dialog(token ? `Agent “${a.name}” added` : `Start “${a.name}”`, [
     token ? [el("div", {class: "banner"}, "Copy the token now: it isn’t shown again. If it’s lost, create a new one from the agent’s menu."),
-      el("div", {}, el("div", {class: "cmdhead"}, "Token", copyBtn(token, "Token")), el("div", {class: "secret"}, token))] : "",
+      el("div", {}, el("div", {class: "cmdhead"}, "Token"), el("div", {class: "codebox"}, el("div", {class: "secret"}, token), copyBtn(token, "Token")))] : "",
     block("Docker", docker), block("Or from a checkout of this app", cli),
     el("p", {class: "hint", style: "margin:0"}, "The agent connects out to this address; nothing needs to reach the agent. " +
       (server.startsWith("https://") ? "Add --insecure (or OB_AGENT_CA) if this app uses a self-signed certificate."

@@ -579,7 +579,7 @@ def validate_e2e(t):
             if not (t.get(k) or "").strip():
                 issues.append(f"Ozone headless: {FIELDS[k]['label']} is empty (Connections).")
         if t.get("hh_mtls") == "Uploaded" and not (t.get("hh_mtls_cert") and t.get("hh_mtls_key")):
-            issues.append("Ozone headless: upload the client certificate and key (Connections).")
+            issues.append("Ozone headless: upload the client certificate and key (Certificates).")
     return issues
 
 
@@ -1643,23 +1643,19 @@ PROFILE_SCHEMA = [
     F("aisp_token", "AIS", "secret", "Access token", os.getenv("OB_AISP_TOKEN", ""), show={"ais_source": MANUAL}),
     F("aisp_more_tokens", "AIS", "textarea", "More access tokens", "", "Optional, one per line. Users take tokens in turn.",
       show={"ais_source": MANUAL}),
-    F("aisp_cc_token", "AIS", "secret", "Client-credentials token", os.getenv("OB_AISP_CC_TOKEN", ""),
-      "Only needed for the consent endpoints.", show={"ais_source": MANUAL}),
-    F("aisp_cc_auto", "AIS", "check", "Renew the client-credentials token automatically", "No", show={"ais_source": MANUAL}),
     F("ais_all_permissions", "AIS", "check", "All permissions", "Yes"),
     F("aisp_permissions", "AIS", "textarea", "Consent permissions", "", "Used when creating consents.", wide=True, testdata=True, data_for=['consent-create']),
     F("ais_ongoing_consent", "AIS", "check", "Ongoing consent", "Yes"),
     F("ais_expiration_date", "AIS", "date", "Expiration date", "", "The consent expires at the end of the selected date in UTC."),
     F("consent_days", "AIS", "number", "Consent valid for (days)", ""),
+    F("ais_tx_90_days", "AIS", "check", "Retrieve only the last 90 days of transactions", "No",
+      "Adds fromBookingDateTime (90 days ago) to transaction calls."),
 
     F("pis_tests", "PIS", "tests", "APIs to call", "", area_tests="PIS"),
     F("pis_source", "PIS", "source", "Token source", MANUAL, choices=SOURCES),
     F("pis_flow_auth", "PIS", "source", "Consent authorisation", "", choices=["redirect", "headless"]),
     F("pis_use_json", "PIS", "check", "Use consent data JSON", "No"),
     F("pis_consent_json", "PIS", "textarea", "Consent request bodies by payment type", ""),
-    F("pisp_cc_token", "PIS", "secret", "Client-credentials token", os.getenv("OB_PISP_CC_TOKEN", ""),
-      "Creates and reads payment consents.", show={"pis_source": MANUAL}),
-    F("pisp_cc_auto", "PIS", "check", "Renew the client-credentials token automatically", "No", show={"pis_source": MANUAL}),
     F("pisp_authorised", "PIS", "textarea", "Authorised payment consents", "",
       "Lines of ConsentId,AccessToken,type,purpose. Type is optional (domestic if left out): domestic, "
       "domestic-scheduled, domestic-standing-order, international, international-scheduled, "
@@ -1720,9 +1716,6 @@ PROFILE_SCHEMA = [
     F("cof_token", "CoF", "secret", "Access token", "", "From an authorised funds-confirmation consent.",
       show={"cof_source": MANUAL}),
     F("cof_consent_id", "CoF", "text", "Consent ID of that token", "", "", show={"cof_source": MANUAL}),
-    F("cof_cc_token", "CoF", "secret", "Client-credentials token", "", "Only needed for the consent endpoints.",
-      show={"cof_source": MANUAL}),
-    F("cof_cc_auto", "CoF", "check", "Renew the client-credentials token automatically", "No", show={"cof_source": MANUAL}),
     F("cof_amount", "CoF", "text", "Amount to confirm", "10.00", testdata=True, data_for=['confirm']),
     F("cof_currency", "CoF", "text", "Currency", "GBP", testdata=True, data_for=['confirm']),
     F("debtor_name", "CoF", "text", "Debtor name", "Load Test Debtor", "Used when creating CoF consents.", testdata=True, data_for=['consent-create']),
@@ -1877,6 +1870,17 @@ LEGACY_AIS_PERMISSIONS = frozenset("""
     ReadProducts ReadScheduledPaymentsDetail ReadStandingOrdersDetail ReadStatementsDetail ReadTransactionsCredits
     ReadTransactionsDebits ReadTransactionsDetail
 """.split())
+
+
+TX_RECENT_DAYS = 90
+
+
+def ais_tx_params(t):
+    """fromBookingDateTime for transaction calls when the profile limits them to the last 90 days, else {}."""
+    if (t.get("ais_tx_90_days") or "No") != "Yes":
+        return {}
+    since = datetime.now(timezone.utc) - timedelta(days=TX_RECENT_DAYS)
+    return {"fromBookingDateTime": since.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
 def profile_ais_consent_defaults(saved):
@@ -2099,8 +2103,6 @@ def validate_profile(run):
         if run.get("ais_source") == FLOW and not any((e.get("role") or "load") == "load" and usable_consent(e)
                                                      for e in toks.get("ais", [])):
             issues.append("AIS: no authorised consent yet.")
-    if "PIS" in areas and run.get("pis_source") == MANUAL and not run.get("pisp_cc_token") and run.get("pisp_cc_auto") != "Yes":
-        issues.append("PIS: no client-credentials token.")
     if "PIS" in areas:
         keys = set((run.get("pis_endpoints") or "").split(","))
         have = pis_consents(run, run["_id"])
@@ -2295,13 +2297,13 @@ def token_requirements(run):
 
     if run.get("test_ais") == "Yes":
         if functional or load:
-            add("AIS", "load", "Account access for load", func=functional)
+            add("AIS", "load", "All: Data access", func=functional)
         if functional:
-            add("AIS", "func-limited", "Functional: limited permissions", func=True)
-            add("AIS", "func-revoke", "Functional: to revoke", func=True)
+            add("AIS", "func-limited", "Functional: Limited permissions", func=True)
+            add("AIS", "func-revoke", "Functional: Consent revoke", func=True)
     if run.get("test_pis") == "Yes":
         if functional:
-            add("PIS", "func", "Functional: domestic payment", "domestic", func=True)
+            add("PIS", "func", "Functional: Domestic payment", "domestic", func=True)
         if load:
             keys = set(run.get("pis_endpoints", "").split(","))
             for payment_type, spec in PAYMENT_TYPES.items():
@@ -2315,7 +2317,7 @@ def token_requirements(run):
                 if reads and not payment:   # the payment is sent outside the tool; the load reads it
                     add("PIS", "manual", spec["short"] + ": payment already made", payment_type)
     if load and run.get("test_cof") == "Yes" and "confirm" in run.get("cof_endpoints", "").split(","):
-        add("CoF", "load", "Funds confirmation")
+        add("CoF", "load", "All: Funds confirmation")
     return out
 
 
@@ -2578,18 +2580,6 @@ def set_consent_role(pid, consent_id, role):
                     raise ValueError("Functional tests need a domestic payment consent.")
                 e["role"] = role
     update_tokens(put)
-
-
-CC_KEYS = {"AIS": "aisp", "PIS": "pisp", "CoF": "cof"}
-
-
-def fetch_cc_token(pid, area):
-    """A fresh client-credentials token for an area, from the tenant's token endpoint: (token, expires_in seconds)."""
-    if area not in SCOPE:
-        raise ValueError("Unknown area.")
-    auth = AuthClient(get_run(pid))
-    token = auth.client_credentials(SCOPE[area])
-    return token, int(auth._cc[SCOPE[area]]["expires_at"] - time.time())
 
 
 def mark_paid(pid, consent_id, payment_id, access_token=""):

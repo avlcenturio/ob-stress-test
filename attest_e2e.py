@@ -76,10 +76,6 @@ class Ctx:
                 for i in issues if i.get("severity") == "fail"]
 
     def cc(self, area):
-        prefix = {"AIS": "aisp", "PIS": "pisp"}[area]
-        if (self.t.get(area.lower() + "_source") == core.MANUAL and self.t.get(prefix + "_cc_token")
-                and self.t.get(prefix + "_cc_auto") != "Yes"):
-            return self.t[prefix + "_cc_token"].strip()
         return self.auth.client_credentials(core.SCOPE[area])
 
     def token(self, entry):
@@ -223,16 +219,16 @@ def catalogue(ctx):
         # functional consents authorised in advance
         add("ais-limited:no-balances", "A consent without ReadBalances can't read balances (403)", "business", "AIS",
             "GET /accounts/{AccountId}/balances", "must", _limited("/accounts/{id}/balances"),
-            why="Needs a consent with only ReadAccountsBasic: Test profile → AIS tokens → purpose “Functional: limited permissions”.")
+            why="Needs a consent with only ReadAccountsBasic: Test profile → AIS tokens → purpose “Functional: Limited permissions”.")
         add("ais-limited:no-transactions", "A consent without transactions permissions can't read transactions (403)",
             "business", "AIS", "GET /accounts/{AccountId}/transactions", "must", _limited("/accounts/{id}/transactions"),
-            why="Needs a consent with only ReadAccountsBasic (purpose “Functional: limited permissions”).")
+            why="Needs a consent with only ReadAccountsBasic (purpose “Functional: Limited permissions”).")
         add("ais-limited:basic-only", "With ReadAccountsBasic only, accounts come back without account identification "
             "(no Data.Account[].Account)", "business", "AIS", "GET /accounts", "must", _limited_basic(),
             why="ReadAccountsDetail is what releases the account identification (scheme, number, name).")
         add("ais-revoked:refused", "After the TPP deletes a consent, its access token is refused", "business", "AIS",
             "GET /accounts", "must", _revoked(),
-            why="Needs an authorised consent with purpose “Functional: to revoke”; it is deleted during the run (single use).")
+            why="Needs an authorised consent with purpose “Functional: Consent revoke”; it is deleted during the run (single use).")
 
     if "PIS" in ctx.areas:
         ep = "POST /domestic-payment-consents"
@@ -408,7 +404,8 @@ def _ais_read(rel):
         else:
             if not ids:
                 return skip("The consent gives access to no accounts.", [c0])
-            c = ctx.call("GET", "AIS", rel.replace("{id}", ids[0]), token=ctx.token(e))
+            c = ctx.call("GET", "AIS", rel.replace("{id}", ids[0]), token=ctx.token(e),
+                         params=core.ais_tx_params(ctx.t) if rel.endswith("/transactions") else None)
         if c.status != 200:
             return judge(False, "must", "HTTP 200", got_ob(c), [c])
         issues = ctx.schema_issues(c)
@@ -462,7 +459,7 @@ def _ais_paging():
         c0, ids = _accounts(ctx, e)
         if not ids:
             return skip("No accounts.", [c0])
-        c = ctx.call("GET", "AIS", f"/accounts/{ids[0]}/transactions", token=ctx.token(e))
+        c = ctx.call("GET", "AIS", f"/accounts/{ids[0]}/transactions", token=ctx.token(e), params=core.ais_tx_params(ctx.t))
         if c.status != 200:
             return skip(f"Transactions couldn't be read ({got_ob(c)}).", [c])
         nxt = ((c.json() or {}).get("Links") or {}).get("Next")
@@ -515,7 +512,7 @@ def _accept_xml():
 
 def _limited_entry(ctx):
     if not ctx.ais_limited:
-        raise skip("No consent with purpose “Functional: limited permissions” (Test profile → AIS tokens).")
+        raise skip("No consent with purpose “Functional: Limited permissions” (Test profile → AIS tokens).")
     return ctx.ais_limited[-1]
 
 
@@ -545,7 +542,7 @@ def _limited_basic():
 def _revoked():
     def run(ctx):
         if not ctx.ais_revoke:
-            return skip("No consent with purpose “Functional: to revoke” (Test profile → AIS tokens).")
+            return skip("No consent with purpose “Functional: Consent revoke” (Test profile → AIS tokens).")
         e = ctx.ais_revoke[-1]
         before = ctx.call("GET", "AIS", "/accounts", token=ctx.token(e))
         d = ctx.call("DELETE", "AIS", f"/account-access-consents/{e['consent_id']}", token=ctx.cc("AIS"))

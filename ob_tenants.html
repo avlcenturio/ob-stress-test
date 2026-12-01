@@ -86,14 +86,10 @@ html[data-theme="dark"] .step.on .n{background:var(--accent);color:var(--accent-
 h3.sub{margin:0;padding:14px 16px 0;font-size:14px} p.pad{margin:0;padding:16px;color:var(--muted)} p.pad.bad{color:var(--bad)}
 dl.found{display:grid;grid-template-columns:minmax(150px,max-content) 1fr;gap:6px 18px;margin:0;padding:16px}
 dl.found dt{color:var(--muted);font-size:13px} dl.found dd{margin:0;font:12.5px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
-.scope{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;padding:16px}
-.scope label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
-.scope label:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
-.scope input,.ep input{accent-color:var(--accent);width:16px;height:16px;margin:2px 0 0}
-.scope b{display:block} .scope span{color:var(--muted);font-size:12.5px}
 .panel{padding:16px;border-bottom:1px solid var(--line)}
 .panel h3{font-size:13px;margin:0}
 .eptools{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px 0}
+.ep-select{gap:14px}
 .eplist{padding:0 16px 16px}
 .group{margin-top:14px}
 .group h4{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 6px;font-weight:600}
@@ -133,6 +129,15 @@ footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--mut
 .mode-options{margin:0 16px 16px;padding:0;border:0;min-width:0}
 .mode-options legend{font-weight:700;padding:0}
 .mode-options .scope{padding:8px 0 0}
+.embed{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.mode-block{padding:0}
+.mode-block .mode-tabs{margin:0;padding:0 12px}
+.conn-tabs{margin:0;padding:0 16px}
+.conn-panel{position:relative}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.mode-options legend{display:flex;align-items:center;gap:6px}
+.mode-hint:empty{display:none}
+.scope.compact b{display:inline;white-space:nowrap}
 .mode-hint{margin:0;color:var(--muted);font-size:13px}
 .step-anchor{scroll-margin-top:125px}
 .save-state{font-size:13px;color:var(--muted)}
@@ -306,6 +311,10 @@ async function go(stepId, anchor, apiScope) {
     }
     await persist(); W.step = groupOf(stepId);
     if (apiScope) W.apiScope = apiScope;
+    if (CONNECTION_TABS.some(([a]) => a === anchor)) W.connTab = anchor;
+    if (CERTIFICATE_TABS.some(([a]) => a === anchor)) W.certTab = anchor;
+    const areaAnchor = /^(?:e2e|oc)-(AIS|PIS|CoF)$/.exec(anchor || "");
+    if (areaAnchor) W.apiArea = areaAnchor[1];
     renderWizard();
     window.scrollTo(0, 0);
     (anchor && document.getElementById(anchor) || $("#tenantStepHeading")).focus();
@@ -373,7 +382,7 @@ function renderWizard() {
   }},
     title: W.values.name || "New tenant profile", sub,
     actions: [el("span", {class: "save-state", id: "tenantSaveState", role: "status"},
-      W.saved ? (W.values.complete ? "Changes saved" : "Draft saved") : isNew ? "" : (W.values.complete ? "Saved tenant" : "Draft")),
+      W.saved === false && !isNew ? "Unsaved changes" : W.saved ? (W.values.complete ? "Changes saved" : "Draft saved") : isNew ? "" : (W.values.complete ? "Saved tenant" : "Draft")),
       isNew ? "" : el("button", {onclick: e => saveTenant(e.currentTarget)}, "Save changes")]}));
   m.addEventListener("input", markUnsaved);
   if (FROM_RUN && W.issues.length && W.step !== "review") m.append(el("div", {class: "fixbox"}, el("b", {}, "To fix before the test profile can run"), el("ul", {}, W.issues.map(i => el("li", {}, i)))));
@@ -387,7 +396,8 @@ function renderWizard() {
     review: "Resolve missing settings and review connection checks before finishing."};
   m.append(el("h2", {class: "steph step-anchor", id: "tenantStepHeading", tabindex: "-1"}, g.title),
     el("p", {class: "stepi"}, intro[g.id] || first.intro));
-  g.members.forEach(sid => {
+  if (TAB_GROUPS[g.id]) m.append(connectionTabs(g.members.flatMap(sid => stepContent(stepById(sid))), g.id));
+  else g.members.forEach(sid => {
     const s = stepById(sid);
     stepContent(s).forEach(n => m.append(n));
   });
@@ -476,6 +486,35 @@ function fieldNode(f) {
 const fieldsOf = (stepId, filter = () => true) => META.schema.filter(f => f.step === stepId && visible(f) && filter(f));
 const sectionHeading = (title, id) => el("h2", {id, class: "step-anchor", tabindex: "-1"}, title);
 const integrationCertFields = new Set(["oc_mtls", "oc_mtls_cert", "oc_mtls_key", "oc_ca_check", "oc_ca_file"]);
+// Connections and Certificates: one card, a tab per connection (End-to-end, Ozone headless, Ozone Connect).
+const CONNECTION_TABS = [["e2eConnection", "End-to-end"], ["ozoneHeadless", "Ozone headless"], ["ocConnection", "Ozone Connect"]];
+const CERTIFICATE_TABS = [["e2eCertificates", "End-to-end"], ["hhCertificates", "Ozone headless"], ["ocCertificates", "Ozone Connect"]];
+const TAB_GROUPS = {connections: [CONNECTION_TABS, "connTab", "conn"], certificates: [CERTIFICATE_TABS, "certTab", "cert"]};
+function connectionTabs(sections, group = "connections") {
+  const [defs, stateKey, prefix] = TAB_GROUPS[group];
+  const tabs = defs.map(([anchor, label]) => {
+    const section = sections.find(n => n && n.querySelector?.("#" + anchor));
+    return section && {anchor, label, section};
+  }).filter(Boolean);
+  if (!tabs.length) return el("span");
+  if (!tabs.some(t => t.anchor === W[stateKey])) W[stateKey] = tabs[0].anchor;
+  const show = anchor => { W[stateKey] = anchor; renderWizard(); document.getElementById(prefix + "-tab-" + anchor)?.focus(); };
+  const current = tabs.find(t => t.anchor === W[stateKey]);
+  const heading = current.section.querySelector("#" + current.anchor);
+  heading.classList.add("visually-hidden");
+  const panel = el("div", {id: prefix + "-panel", role: "tabpanel", "aria-labelledby": prefix + "-tab-" + current.anchor,
+    class: "conn-panel " + [...current.section.classList].filter(c => c !== "card").join(" ")}, [...current.section.childNodes]);
+  return el("section", {class: "card"},
+    el("div", {class: "tabs conn-tabs", role: "tablist", "aria-label": group === "connections" ? "Connections" : "Certificates"}, tabs.map((t, i) =>
+      el("button", {type: "button", role: "tab", id: prefix + "-tab-" + t.anchor, "aria-selected": String(t === current),
+        "aria-controls": prefix + "-panel", tabindex: t === current ? "0" : "-1", onclick: () => show(t.anchor),
+        onkeydown: e => {
+          const index = {Home: 0, End: tabs.length - 1, ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length}[e.key];
+          if (index == null) return;
+          e.preventDefault(); show(tabs[index].anchor);
+        }}, t.label))),
+    panel);
+}
 function connectionGroup(title, fields) {
   return el("div", {class: "connection-group"}, el("h3", {}, title),
     el("div", {class: "grid"}, fields.map(fieldNode)));
@@ -524,16 +563,21 @@ function stepContent(step) {
       : el("span", {class: "outcome"}, "Not fetched yet");
     return [el("section", {class: "card"},
       el("div", {class: "grid"}, [...orderedFields("tenant", ["name"]), ...orderedFields("capabilities", ["version"])].map(fieldNode)),
-      el("fieldset", {class: "mode-options", "aria-describedby": "modeHint"}, el("legend", {}, "Testing modes"),
-        el("p", {class: "mode-hint", id: "modeHint", role: "status"}, "Select one or both."),
-        el("div", {class: "scope"}, modeOptions.map(([scope, label, help]) => el("label", {},
+      el("fieldset", {class: "mode-options", "aria-describedby": "modeHint"},
+        el("legend", {}, "Testing modes", UI.fieldInfo("modeInfo", "Testing modes", ["Select one or both.",
+          modeOptions.map(([, label, help]) => el("span", {class: "hint-item"}, el("b", {}, label + ": "), help))])),
+        el("p", {class: "mode-hint", id: "modeHint", role: "status"}),
+        el("div", {class: "scope compact"}, modeOptions.map(([scope, label, help]) => el("label", {},
           el("input", {type: "checkbox", name: "setup-scope", id: "scope-" + scope, value: scope, checked: enabledModes().includes(scope), onchange: chooseMode}),
-          el("div", {}, el("b", {}, label), el("span", {}, help)))))),
-      e2eOn() ? el("fieldset", {class: "mode-options", "aria-describedby": "authHint"}, el("legend", {}, "Consent authorisation"),
-        el("p", {class: "mode-hint", id: "authHint", role: "status"}, "How test profiles get tokens. Select one or more; test profiles can use any of them."),
-        el("div", {class: "scope"}, AUTH_OPTIONS.map(([key, label, help]) => el("label", {},
+          el("b", {}, label))))),
+      e2eOn() ? el("fieldset", {class: "mode-options", "aria-describedby": "authHint"},
+        el("legend", {}, "Consent authorisation", UI.fieldInfo("authInfo", "Consent authorisation",
+          ["How test profiles get tokens. Select one or more; test profiles can use any of them.",
+            AUTH_OPTIONS.map(([, label, help]) => el("span", {class: "hint-item"}, el("b", {}, label + ": "), help))])),
+        el("p", {class: "mode-hint", id: "authHint", role: "status"}),
+        el("div", {class: "scope compact"}, AUTH_OPTIONS.map(([key, label, help]) => el("label", {},
           el("input", {type: "checkbox", name: "auth-methods", id: "auth-" + key, value: key, checked: authMethods().includes(key), onchange: chooseAuth}),
-          el("div", {}, el("b", {}, label), el("span", {}, help)))))) : ""),
+          el("b", {}, label))))) : ""),
       e2eOn() ? el("section", {class: "card"}, el("h2", {}, "OpenID discovery", el("small", {}, "optional if you enter connection settings manually")),
       el("div", {class: "grid"}, fieldsOf("tenant", f => f.key === "well_known")
         .map(f => fieldNode({...f, hint: "Usually ends in /.well-known/openid-configuration. Fetch the document to fill the available endpoints."}))),
@@ -559,7 +603,7 @@ function stepContent(step) {
           + "marks the consent authorised in Consent Manager and confirms the interaction, then swaps the code for tokens."),
         connectionGroup("URLs", orderedFields("addresses", ["hh_url", "cm_url"])),
         connectionGroup("Test PSU", orderedFields("addresses", ["psu_user_id", "psu_account_ids"])),
-        connectionGroup("Authentication", orderedFields("addresses", ["hh_mtls", "hh_mtls_cert", "hh_mtls_key", "hh_headers"]))) : ""];
+        connectionGroup("Headers", orderedFields("addresses", ["hh_headers"]))) : ""];
   }
   if (step.id === "certificates") {
     const transport = new Set(["mtls_cert", "mtls_key"]);
@@ -574,7 +618,9 @@ function stepContent(step) {
       ocOn() ? el("section", {class: "card"}, sectionHeading("Ozone Connect certificates", "ocCertificates"),
         el("div", {class: "grid"}, ocFields.map(fieldNode)),
         e2eOn() && sharedTransport() ? el("p", {class: "pad"}, "This connection uses the transport certificate and key in End-to-end certificates.") : "",
-        ocCredentials()) : ""];
+        ocCredentials()) : "",
+      e2eOn() && authMethods().includes("headless") ? el("section", {class: "card"}, sectionHeading("Ozone headless certificates", "hhCertificates"),
+        el("div", {class: "grid"}, orderedFields("addresses", ["hh_mtls", "hh_mtls_cert", "hh_mtls_key"]).map(fieldNode))) : ""];
   }
   if (step.id === "capabilities") return supportedApis();
   if (step.id === "review") return reviewContent();
@@ -649,7 +695,9 @@ async function fetchDiscovery(e) {
 async function upload(key, file) {
   if (!file) return;
   const fd = new FormData(); fd.append("file", file);
-  try { const j = await api(`/ob-tenants/api/tenants/${W.id}/upload/${key}`, {method: "POST", body: fd});
+  // Save what's been typed first: the response replaces W.values with the stored copy.
+  try { await persist();
+    const j = await api(`/ob-tenants/api/tenants/${W.id}/upload/${key}`, {method: "POST", body: fd});
     Object.assign(W, {values: j.values, files: j.files, tokens: j.tokens, issues: j.issues, credentials: j.credentials}); renderWizard();
     toast((j.info.ok === false ? "Uploaded, but: " : "Uploaded: ") + j.info.summary, j.info.ok === false);
   } catch (e) { toast(e.message, true); }
@@ -658,45 +706,49 @@ async function upload(key, file) {
 // ------------------------------------------------------------- area steps ----
 function supportedApis() {
   const checks = fieldsOf("capabilities", f => f.kind === "check" && (e2eOn() || f.key !== "test_cof"));
-  const areas = el("section", {class: "card"}, sectionHeading("API areas", "supportedAreas"),
-    el("div", {class: "scope"}, checks.map(f => el("label", {}, el("input", {type: "checkbox", checked: val(f.key) === "Yes",
-      onchange: e => { W.values[f.key] = e.target.checked ? "Yes" : "No"; renderWizard(); }}),
-      el("div", {}, el("b", {}, f.label), el("span", {}, f.hint))))));
-  const modes = enabledModes();
-  if (!modes.includes(W.apiScope)) W.apiScope = modes[0];
-  const panelId = scope => "tenantApis-" + scope;
-  const tabId = scope => panelId(scope) + "-tab";
-  const choose = (scope, focus = false) => {
-    W.apiScope = scope;
-    modes.forEach((mode, i) => {
-      const selected = mode === scope;
-      buttons[i].classList.toggle("on", selected);
-      buttons[i].setAttribute("aria-selected", String(selected));
-      buttons[i].tabIndex = selected ? 0 : -1;
-      panels[i].hidden = !selected;
-      if (selected && focus) buttons[i].focus();
-    });
+  if (!checks.some(f => f.label === W.apiArea)) W.apiArea = (checks.find(f => val(f.key) === "Yes") || checks[0]).label;
+  const area = W.apiArea, field = checks.find(f => f.label === area), on = val(field.key) === "Yes";
+  const arrows = (e, list, i, pick) => {
+    const index = {Home: 0, End: list.length - 1, ArrowLeft: (i + list.length - 1) % list.length, ArrowRight: (i + 1) % list.length}[e.key];
+    if (index == null) return;
+    e.preventDefault(); pick(list[index]);
   };
-  const buttons = modes.map((scope, i) => el("button", {
-    type: "button", role: "tab", id: tabId(scope), "aria-controls": panelId(scope), onclick: () => choose(scope),
-    onkeydown: e => {
-      const index = {Home: 0, End: modes.length - 1, ArrowLeft: (i + modes.length - 1) % modes.length,
-        ArrowRight: (i + 1) % modes.length}[e.key];
-      if (index == null) return;
-      e.preventDefault();
-      choose(modes[index], true);
+  const showArea = name => { W.apiArea = name; renderWizard(); document.getElementById("area-tab-" + name)?.focus(); };
+  const areaTabs = el("div", {class: "area-tabs", role: "tablist", "aria-label": "API areas"}, checks.map((f, i) => {
+    const selected = f.label === area;
+    return el("div", {class: "area-tab" + (selected ? " on" : "") + (val(f.key) === "Yes" ? "" : " off")},
+      el("input", {type: "checkbox", id: "area-on-" + f.label, checked: val(f.key) === "Yes", "aria-label": "Supported: " + f.label,
+        onchange: e => { W.values[f.key] = e.target.checked ? "Yes" : "No"; W.apiArea = f.label; markUnsaved(); renderWizard();
+          document.getElementById("area-on-" + f.label)?.focus(); }}),
+      el("button", {type: "button", role: "tab", id: "area-tab-" + f.label, "aria-selected": String(selected), "aria-controls": "area-panel",
+        tabindex: selected ? "0" : "-1", onclick: () => showArea(f.label),
+        onkeydown: e => arrows(e, checks.map(c => c.label), i, showArea)}, f.label));
+  }));
+  const enable = () => { W.values[field.key] = "Yes"; markUnsaved(); renderWizard(); };
+  let body;
+  if (!on) body = el("div", {class: "area-off"}, el("span", {}, area + " isn’t supported by this tenant. Tick it in the tab above to choose its endpoints."),
+    el("button", {type: "button", onclick: enable}, "Support " + area));
+  else {
+    const modes = enabledModes().filter(m => m === "E2E" || META.integration_areas.includes(area));
+    if (!modes.length) body = el("p", {class: "pad"}, "No enabled testing mode covers " + area + ".");
+    else {
+      if (!modes.includes(W.apiScope)) W.apiScope = modes[0];
+      const scope = W.apiScope, isE2E = scope === "E2E";
+      const showMode = m => { W.apiScope = m; renderWizard(); document.getElementById("mode-tab-" + m)?.focus(); };
+      body = el("div", {class: "embed nested-card mode-block"},
+        el("div", {class: "tabs mode-tabs", role: "tablist", "aria-label": area + " testing modes"}, modes.map((m, i) =>
+          el("button", {type: "button", role: "tab", id: "mode-tab-" + m, "aria-selected": String(m === scope), "aria-controls": "mode-panel",
+            tabindex: m === scope ? "0" : "-1", onclick: () => showMode(m), onkeydown: e => arrows(e, modes, i, showMode)},
+            modeName(m) + " APIs"))),
+        el("div", {id: "mode-panel", role: "tabpanel", "aria-labelledby": "mode-tab-" + scope},
+          el("h3", {id: (isE2E ? "e2e-" : "oc-") + area, class: "step-anchor visually-hidden", tabindex: "-1"},
+            isE2E ? area + " APIs for TPPs" : "Ozone Connect " + area + " APIs"),
+          endpointList(area, scope)));
     }
-  }, modeName(scope) + " APIs"));
-  const panels = modes.map(scope => {
-    const isE2E = scope === "E2E";
-    const enabled = areasOn().filter(area => isE2E || META.integration_areas.includes(area));
-    return el("div", {id: panelId(scope), role: "tabpanel", "aria-labelledby": tabId(scope), tabindex: "0"},
-      enabled.length ? enabled.map(area => el("section", {class: "card"},
-        sectionHeading(isE2E ? area + " APIs for TPPs" : "Ozone Connect " + area + " APIs", (isE2E ? "e2e-" : "oc-") + area),
-        endpointList(area, scope))) : el("p", {class: "pad"}, "Select an API area above to see its endpoints."));
-  });
-  choose(W.apiScope);
-  return [areas, el("div", {class: "tabs", role: "tablist", "aria-label": "API testing modes"}, buttons), ...panels];
+  }
+  return [el("section", {class: "card"}, sectionHeading("API areas", "supportedAreas"), areaTabs,
+    el("div", {id: "area-panel", role: "tabpanel", "aria-labelledby": "area-tab-" + area, class: "area-panel"},
+      el("p", {class: "area-hint"}, field.hint), body))];
 }
 function endpointList(area, scope) {
   const key = AREA_KEY[area] + "_endpoints", cat = catalog(area, scope), every = catalog(area), ck = area + ":" + scope;
@@ -721,8 +773,8 @@ function endpointList(area, scope) {
       return row;
     }))));
   const all = on => { W.cleared = {...(W.cleared || {}), [ck]: !on}; cat.forEach(e => on ? chosen.add(e.key) : chosen.delete(e.key)); save(); renderWizard(); };
-  return el("div", {}, el("div", {class: "eptools"}, el("b", {}, "Supported · " + mine() + " of " + cat.length),
-    el("div", {class: "row"}, el("button", {class: "link", onclick: () => all(true)}, "Select all"), el("button", {class: "link", onclick: () => all(false)}, "Clear"))),
+  return el("div", {}, el("div", {class: "eptools"}, el("div", {class: "row ep-select"}, el("b", {}, "Supported · " + mine() + " of " + cat.length),
+    el("button", {class: "link", onclick: () => all(true)}, "Select all"), el("button", {class: "link", onclick: () => all(false)}, "Clear"))),
     list, el("div", {style: "padding:0 16px 16px;color:var(--muted);font-size:12px"}, "Tick everything the financial institution offers. Which of these a test calls, and how often, is chosen in the test profile."));
 }
 function flowPanel(area) {
@@ -775,6 +827,8 @@ function issueLocation(issue) {
     return ["apis", (integration ? "oc-" : "e2e-") + area, integration ? "Integration" : "E2E"];
   }
   if (issue.includes("(Supported APIs)")) return ["apis", "supportedAreas"];
+  if (/^Ozone headless: upload the client certificate/.test(issue)) return ["certificates", "hhCertificates"];
+  if (issue.startsWith("Ozone headless:")) return ["connections", "ozoneHeadless"];
   if (issue.includes("(Certificates)")) return ["certificates", e2eOn() ? "e2eCertificates" : "ocCertificates"];
   if (/Ozone Connect CA file|Client certificate \(mTLS\) not set/.test(issue)) return ["certificates", "ocCertificates"];
   return ["connections", issue.includes("(Integration)") ? "ocConnection" : "e2eConnection"];

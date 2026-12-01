@@ -305,7 +305,7 @@ The report contains:
 
 - The tenant profile, test profile, standard, areas tested and every URL from the discovery document
 - The verdict and key figures, plus a note when many requests got errors other than 5xx (e.g. 429 rate limiting)
-- **Benchmarks:** throughput and users, performance, error rate, availability
+- **Benchmarks:** throughput and users, performance, error rate
 - *What we found*: only when the run fails, naming what failed and where
 - **1. Throughput and users:** requests per second and users, with the throughput target line
 - **2. Performance:** average response time per endpoint over time, average per endpoint, where the time goes (connection setup, network, server, download), network latency over time, percentiles (for engineers)
@@ -395,7 +395,6 @@ From the OBL Operational Guidelines v4.0.1, *Availability and performance*:
 | **Throughput and users** | ≥ peak-hour requests per second of the existing digital channel × stress factor (2) | Sustained requests per second once all users are running; *Not assessed* if no peak-hour figure is set |
 | **Performance** | Average response ≤ 750 ms per endpoint (AIS: per page of up to 100 records) | Every API endpoint's average must meet it |
 | **Error rate** | ≤ 0.5% 5xx responses | 5xx only; 4xx are attributable to the TPP |
-| **Availability** | 99.5% uptime per quarter | **Not in scope.** Availability is measured over a longer period and belongs in a dedicated availability report covering at least three months |
 
 A run **passes** when throughput (if a target is set), performance and error rate are all met. The throughput target is the busiest hour of the existing digital channel (PSU interface) multiplied by the stress factor, 2 by default, to add the stress element; within 2% counts as met. Token renewals and settings lines
 are shown in the tables but don't count towards the verdict. Percentiles (median, p95, p99) are

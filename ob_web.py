@@ -156,7 +156,6 @@ def register(app, environment, run_state=None):
         ("GET", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/export", "Test profile exported", P_),
         ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/consents", "Consents created", P_),
         ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/headless", "Consent authorised (Ozone headless)", P_),
-        ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/cc-token", "Client-credentials token fetched", P_),
         ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/tokens", "tokens", P_),
         ("POST", r"/ob-profiles/api/profiles/(?P<id>[^/]+)/consent-json", None, P_),
         ("POST", r"/ob-users/api/users", "User added", "User"),
@@ -822,15 +821,6 @@ def register(app, environment, run_state=None):
             return ok(body=attest_schema.consent_json_example(run["version"], area, path, core.consent_json_defaults(defaults)))
         except (KeyError, ValueError, TypeError, core.FlowError) as e:
             return fail(e)
-
-    @app.route("/ob-profiles/api/profiles/<pid>/cc-token", methods=["POST"])
-    def ob_profile_cc_token(pid):
-        area = (request.get_json(force=True) or {}).get("area")
-        try:
-            token, expires_in = core.fetch_cc_token(pid, area)
-        except (KeyError, ValueError, core.FlowError) as e:
-            return fail(e)
-        return ok(access_token=token, expires_in=expires_in)
 
     @app.route("/ob-profiles/api/profiles/<pid>/tokens", methods=["GET", "POST"])
     def ob_profile_tokens(pid):

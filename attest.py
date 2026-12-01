@@ -5,6 +5,10 @@
   attest.py run   --profile NAME                   run a test profile as configured; exit 0 passed, 1 failed, 2 error
   attest.py smoke --profile NAME [--duration 30s] [--users 2]
                                                    a short run: e.g. right after a redeployment
+  attest.py tokens --profile NAME [--renew] [--authorise]
+                                                   the profile's consent tokens; --renew renews expired ones with
+                                                   their refresh tokens; --authorise replaces the ones that can't be
+                                                   renewed with new consents approved through Ozone headless
   attest.py agent --server URL --token TOKEN [--name NAME] [--smoke-profile NAME]
                                                    run as an agent of a central Ozone Attestation: pick up runs,
                                                    execute them here and send the results back
@@ -66,6 +70,10 @@ def run_profile(profile, *, smoke=False, duration=None, users=None, quiet=False,
             m = LOG_LINE.match(line.rstrip())
             if m:
                 level, text = m.groups()
+                if re.match(r"Shutting down \(exit code \d+\)", text):
+                    continue   # Locust's exit code counts every 4xx; the verdict below is what counts
+                if (smoke or duration) and text.startswith("No run time limit set"):
+                    continue   # conformance checks run first; the load phase then runs for the set duration
                 if on_line:
                     on_line(text)
                 colour = C["r"] if level == "ERROR" else C["y"] if level == "WARNING" else C["d"]
@@ -81,12 +89,35 @@ def run_profile(profile, *, smoke=False, duration=None, users=None, quiet=False,
     return (new[-1] if new else None), code
 
 
-def summarise(run_id, workdir=None):
+def _top_failure(d):
+    """The most frequent failure of a run, as "16 × 403 Token has expired (GET /accounts)"."""
+    import csv
+    try:
+        with open(os.path.join(d, "run_failures.csv"), newline="") as fh:
+            rows = list(csv.DictReader(fh))
+    except OSError:
+        return ""
+    if not rows:
+        return ""
+    top = max(rows, key=lambda r: int(r.get("Occurrences") or 0))
+    err = top.get("Error") or ""
+    code = re.search(r"\b([1-5]\d\d)\b", err)
+    msg = re.search(r'"Message"\s*:\s*"(?:[\w.]+:\s*)?([^"]+)"', err.replace('""', '"'))
+    what = " ".join(x for x in (code.group(1) if code else "", msg.group(1) if msg else err[:80]) if x)
+    return f"{top.get('Occurrences')} × {what} ({top.get('Name')})"
+
+
+def summarise(run_id, workdir=None, smoke=False):
     """What a finished run found, from its saved files."""
     d = os.path.join(workdir or os.getcwd(), "results", run_id)
     with open(os.path.join(d, "run.json")) as fh:
         rec = json.load(fh)
     s = rec.get("summary") or {}
+    try:
+        with open(os.path.join(d, "run_suites.json")) as fh:
+            ran = json.load(fh).get("suites") or []
+    except (OSError, ValueError):
+        ran = []
     suites = {}
     for key, title in (("functional", "Functional conformance"), ("fapi", "FAPI security")):
         try:
@@ -101,8 +132,18 @@ def summarise(run_id, workdir=None):
         suites["schema"] = {"title": "Schema conformance", "validated": sc.get("validated", 0), "failed": sc.get("failed", 0)}
     except (OSError, ValueError):
         pass
+    verdict, verdict_text = s.get("verdict") or "No verdict", s.get("verdict_text") or ""
+    # A smoke test checks the deployment answers: if no request got a successful response, it failed, whatever
+    # the suites say (a 403 error body can still conform to the schema).
+    if smoke and "performance" in ran or smoke and "schema" in ran:
+        requests, failures = s.get("requests") or 0, s.get("failures") or 0
+        if not requests:
+            verdict, verdict_text = "Failed", "Smoke test: no requests were sent."
+        elif failures >= requests:
+            top = _top_failure(d)
+            verdict, verdict_text = "Failed", "Smoke test: no request succeeded" + (f": {top}." if top else ".")
     return {"run_id": run_id, "profile": rec.get("profile_name"), "tenant": rec.get("tenant_name"),
-            "verdict": s.get("verdict") or "No verdict", "verdict_text": s.get("verdict_text") or "",
+            "verdict": verdict, "verdict_text": verdict_text, "suites_run": ran, "smoke": smoke,
             "requests": s.get("requests"), "rps": s.get("rps"), "p95_ms": s.get("p95_ms"), "error_pct": s.get("error_pct"),
             "duration_s": rec.get("elapsed_s") or s.get("duration_s"), "suites": suites}
 
@@ -143,9 +184,13 @@ def write_junit(path, r):
         if "validated" in sx:
             body = f"<failure message=\"{sx['failed']} responses failed schema validation\"/>" if sx["failed"] else ""
             cases.append(f"<testcase classname=\"schema\" name=\"Schema conformance\">{body}</testcase>")
-    if r.get("requests"):
+    ran = r.get("suites_run") or []
+    if "performance" in ran or (r.get("requests") and not ran):
         body = "" if r["verdict"] == "Passed" or r["suites"] else f"<failure message={quoteattr(r['verdict_text'])}/>"
         cases.append(f"<testcase classname=\"performance\" name=\"Performance\">{body}</testcase>")
+    if r.get("smoke"):
+        body = "" if r["verdict"] == "Passed" else f"<failure message={quoteattr(r['verdict_text'])}/>"
+        cases.append(f"<testcase classname=\"smoke\" name=\"Smoke test\">{body}</testcase>")
     fails = sum("<failure" in c for c in cases)
     with open(path, "w") as fh:
         fh.write(f"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name={quoteattr('Ozone Attestation: ' + (r['profile'] or ''))} "
@@ -158,10 +203,107 @@ def cmd_list(_):
     if not rows:
         print("No test profiles in this data folder.")
         return 0
+    wn = max(len("Test profile"), *(len(p["name"]) for p in rows))
+    wt = max(len("Tenant"), *(len(p.get("tenant_name") or "") for p in rows))
+    print(f"  {C['d']}{'Test profile':<{wn}}  {'Tenant':<{wt}}  {'Status':<9}  ID{C['x']}")
     for p in rows:
-        state = f"{C['g']}ready{C['x']}" if p.get("ready") else f"{C['y']}not ready{C['x']}"
-        print(f"  {p['name']:<40} {p.get('tenant_name') or '':<30} {state}   ({p['id']})")
+        state = f"{C['g']}{'ready':<9}{C['x']}" if p.get("ready") else f"{C['y']}{'not ready':<9}{C['x']}"
+        print(f"  {p['name']:<{wn}}  {p.get('tenant_name') or '':<{wt}}  {state}  {p['id']}")
     return 0
+
+
+PURPOSES = {("ais", "load"): "All: Data access", ("ais", "func-limited"): "Functional: Limited permissions",
+            ("ais", "func-revoke"): "Functional: Consent revoke", ("pis", "payment"): "All: Payment submission",
+            ("pis", "checks"): "All: Funds checks", ("pis", "func"): "Functional: Domestic payment",
+            ("pis", "manual"): "All: Payment already made", ("cof", "load"): "All: Funds confirmation"}
+
+
+def cmd_tokens(a):
+    """List a profile's consent tokens and, with --renew, renew expired ones with their refresh tokens."""
+    import ob_core as core
+    try:
+        pid = core.resolve_profile(a.profile)
+        run = core.get_run(pid)
+    except KeyError as e:
+        print(f"{C['r']}{e}{C['x']}", file=sys.stderr)
+        return 2
+    soon = time.time() + 300   # renew anything expiring in the next 5 minutes too
+    renewed = failed = replaced = 0
+    stuck = []   # (area, entry) that are expired and couldn't be renewed
+    if a.renew or a.authorise:
+        auth = core.AuthClient(run)
+        for area, entries in core.tenant_tokens(pid).items():
+            if area == "pending":
+                continue
+            for e in entries:
+                if (e.get("expires_at") or 0) > soon or e.get("payment_id"):
+                    continue
+                if not e.get("refresh_token"):
+                    stuck.append((area, e))
+                    continue
+                try:
+                    tok = auth.refresh(e["refresh_token"])
+                except Exception as err:  # noqa: BLE001 - report and carry on with the others
+                    stuck.append((area, e))
+                    if not a.authorise:
+                        failed += 1
+                        print(f"{C['r']}  ✘ {area.upper()} {e.get('consent_id')}: {err}{C['x']}")
+                    else:
+                        print(f"{C['y']}  {area.upper()} {e.get('consent_id')} can't be renewed ({str(err)[:120]}); replacing it.{C['x']}")
+                    continue
+
+                def put(store, area=area, cid=e.get("consent_id"), tok=tok, old=e):
+                    for x in core._tok(store, pid)[area]:
+                        if x.get("consent_id") == cid:
+                            x.update(access_token=tok["access_token"], expires_at=tok["expires_at"],
+                                     refresh_token=tok.get("refresh_token") or old["refresh_token"])
+                core.update_tokens(put)
+                renewed += 1
+    if a.authorise:
+        for area, e in stuck:
+            role = e.get("role") or ("payment" if area == "pis" else "load")
+            try:
+                new = core.create_consents(pid, area.upper() if area != "cof" else "CoF", 1, e.get("ptype"), role)[0]
+                core.headless_authorise(pid, new["state"])
+            except Exception as err:  # noqa: BLE001
+                failed += 1
+                print(f"{C['r']}  ✘ {area.upper()} new consent for {PURPOSES.get((area, role), role)}: {err}{C['x']}")
+                continue
+            core.remove_tokens(pid, area.upper(), e.get("consent_id"))   # the old, dead consent
+            replaced += 1
+            print(f"{C['g']}  ✔ {area.upper()} {PURPOSES.get((area, role), role)}: new consent {new['consent_id']}{C['x']}")
+    rows = []
+    for area in ("ais", "pis", "cof"):
+        for e in core.tenant_tokens(pid)[area]:
+            exp = e.get("expires_at") or 0
+            left = exp - time.time()
+            state = (f"{C['g']}valid{C['x']} · {int(left // 3600)} h {int(left % 3600 // 60)} min left" if left > 0
+                     else f"{C['r']}expired{C['x']}" + (" · renewable" if e.get("refresh_token") else " · authorise a new consent"))
+            if e.get("payment_id"):
+                state = f"payment {e['payment_id']}"
+            rows.append((area.upper(), PURPOSES.get((area, e.get("role") or ("payment" if area == "pis" else "load")), e.get("role") or ""),
+                         e.get("consent_id") or "–", state))
+    pasted = {k: len(v) for k, v in (core.get_profile(pid).get("manual_tokens") or {}).items() if v}
+    print(f"{C['b']}Tokens: {core.get_profile(pid).get('name')}{C['x']}")
+    if rows:
+        wp = max(len(r[1]) for r in rows)
+        wc = max(len(r[2]) for r in rows)
+        for area, purpose, cid, state in rows:
+            print(f"  {area:<4} {purpose:<{wp}}  {cid:<{wc}}  {state}")
+    else:
+        print("  No consent tokens stored for this profile.")
+    if pasted:
+        print(f"  {C['d']}Pasted tokens (no expiry known): " + ", ".join(f"{k} {n}" for k, n in pasted.items()) + C["x"])
+    if a.renew or a.authorise:
+        print(f"  Renewed {renewed}" + (f", replaced {replaced}" if a.authorise else "")
+              + (f", {C['r']}{failed} failed{C['x']}" if failed else "") + ".")
+    expired = sum(1 for r in rows if "expired" in r[3])
+    if expired and not (a.renew or a.authorise):
+        print(f"  {expired} expired. Use --renew to renew them with their refresh tokens, or --authorise to also "
+              "replace the ones that can't be renewed (needs Ozone headless).")
+    elif expired and a.renew and not a.authorise and failed:
+        print("  Use --authorise to replace the ones that can't be renewed with new consents (needs Ozone headless).")
+    return 1 if failed else 0
 
 
 def cmd_run(a, smoke=False):
@@ -185,7 +327,7 @@ def cmd_run(a, smoke=False):
     if not run_id:
         print(f"{C['r']}The run didn't save any results (exit code {code}).{C['x']}", file=sys.stderr)
         return 2
-    r = summarise(run_id)
+    r = summarise(run_id, smoke=smoke)
     print_summary(r, a.quiet)
     if a.json:
         with open(a.json, "w") as fh:
@@ -269,7 +411,7 @@ def run_job(central, job, workroot, quiet):
                                               "OB_STARTED_BY_USER": job.get("created_by") or ""})
         if not run_id:
             raise RuntimeError(f"The run saved no results (exit code {code}). Last message: {state['line']}")
-        r = summarise(run_id, jobdir)
+        r = summarise(run_id, jobdir, smoke=job.get("kind") == "smoke")
         print_summary(r, quiet)
         zpath = os.path.join(jobdir, "result.zip")
         with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
@@ -351,6 +493,11 @@ def main(argv=None):
         sp.add_argument("--junit", help="write JUnit XML here")
         sp.add_argument("--json", help="write the summary as JSON here")
         sp.add_argument("--quiet", action="store_true")
+    tk = sub.add_parser("tokens", help="show a test profile's tokens; --renew renews expired ones")
+    tk.add_argument("--profile", required=True, help="test profile name or ID")
+    tk.add_argument("--renew", action="store_true", help="renew expired tokens with their refresh tokens")
+    tk.add_argument("--authorise", action="store_true",
+                    help="also replace tokens that can't be renewed with new consents approved through Ozone headless")
     ag = sub.add_parser("agent", help="work for a central Ozone Attestation")
     ag.add_argument("--server", default=os.getenv("OB_AGENT_SERVER", ""), help="the central app's address")
     ag.add_argument("--token", default=os.getenv("OB_AGENT_TOKEN", ""), help="this agent's token (Agents page)")
@@ -373,6 +520,8 @@ def main(argv=None):
         if not a.profile:
             ap.error("--profile is required")
         return cmd_run(a, smoke=a.cmd == "smoke")
+    if a.cmd == "tokens":
+        return cmd_tokens(a)
     if a.cmd == "agent":
         if not a.server or not a.token:
             ap.error("--server and --token are required (or OB_AGENT_SERVER / OB_AGENT_TOKEN)")

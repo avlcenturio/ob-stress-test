@@ -5,6 +5,9 @@
 @font-face{font-family:Poppins;src:url(Poppins-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
 
 html[data-theme]{
+  /* Slate palette: the dark theme's surfaces, also used by the guide in the light theme. */
+  --slate-900:#0a1324;--slate-850:#0e192c;--slate-800:#111d33;--slate-700:#1b2a45;--slate-line:#22324f;
+  --slate-ink:#e7ecf4;--slate-muted:#9aa8bd;
   --font:var(--font-sans);
   --bg:var(--surface);
   --card:var(--surface-raised);
@@ -21,9 +24,9 @@ html[data-theme]{
   --line:var(--border);
   --field:var(--surface-raised);
   --chip:color-mix(in srgb,var(--lav-100) 65%,var(--white));
-  --tab-selected:var(--white);
-  --tab-selected-ink:var(--navy);
-  --tab-hover:color-mix(in srgb,var(--lav-100) 35%,var(--white));
+  /* Tabs take the colour of the surface they sit on; hover shows the other surface. */
+  --tab-hover-on-card:color-mix(in srgb,var(--lav-100) 35%,var(--white));
+  --tab-hover-on-bg:var(--card);
   --accent-ink:var(--white);
   --accent-text:var(--navy-500);
   --control-border:var(--navy-500);
@@ -51,18 +54,16 @@ html[data-theme]{
 html[data-theme="light"]{--ink-muted:color-mix(in srgb,var(--ink) 65%,var(--card))}
 html[data-theme="dark"]{
   /* Slate base (preferred by the user over the brand navy surfaces). */
-  --surface:#0a1324;
-  --surface-raised:#111d33;
-  --filter-surface:#0e192c;
+  --surface:var(--slate-900);
+  --surface-raised:var(--slate-800);
+  --filter-surface:var(--slate-850);
   --table-heading-surface:var(--filter-surface);
-  --ink:#e7ecf4;
-  --ink-muted:#9aa8bd;
-  --border:#22324f;
+  --ink:var(--slate-ink);
+  --ink-muted:var(--slate-muted);
+  --border:var(--slate-line);
   --field:#0c172b;
-  --chip:#1b2a45;
-  --tab-selected:#1b3550;
-  --tab-selected-ink:var(--ink);
-  --tab-hover:var(--chip);
+  --chip:var(--slate-700);
+  --tab-hover-on-card:var(--chip);
   --panel-edge:var(--blue);
   --action-fill:var(--accent);
   --action-ink:var(--accent-ink);

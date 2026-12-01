@@ -6,11 +6,12 @@ button:hover,.btn:hover{border-color:var(--button-hover-border);background:var(-
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.55;cursor:default;transform:none}
 :is(button,.btn,input,select,textarea):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+button.small,.btn.small{height:28px;padding:0 10px;font-size:12px}
 button.primary,.btn.primary{background:var(--action-fill);border-color:var(--action-fill);color:var(--action-ink)}
 button.primary:hover,.btn.primary:hover{filter:brightness(1.06);background:var(--action-fill)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
-h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px;max-width:75ch}
+h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px} .lede{color:var(--muted);margin:0 0 18px}
 section.card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 18px}
 section.card>h2{font-size:15px;margin:0;padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
@@ -25,6 +26,11 @@ section.card>h2 small{font-weight:400;color:var(--muted);font-size:13px}
 #toast .msg{background:var(--card);border:1px solid var(--line);border-inline-start:4px solid var(--ok);border-radius:8px;
   padding:10px 12px;box-shadow:var(--shadow-card);white-space:pre-line;overflow-wrap:anywhere}
 #toast .msg.bad{border-inline-start-color:var(--bad)}
+#toast .msg{display:flex;align-items:flex-start;gap:10px}
+#toast .msg-text{flex:1;min-width:0}
+#toast .msg-close{flex:none;display:grid;place-items:center;width:22px;height:22px;min-height:0;margin:-2px -4px -2px 0;padding:0;
+  border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--muted);font:600 16px/1 var(--font);cursor:pointer}
+#toast .msg-close:hover{background:var(--chip);color:var(--ink);border:0}
 
 /* app header: light bar, Ozone mark + product name; Run a test dominates, set-up links sit apart */
 header.top{background:var(--header-surface)!important;color:var(--ink)!important;box-shadow:0 1px 0 var(--line)!important;position:sticky;top:0;z-index:10}
@@ -37,8 +43,8 @@ header.top .cfgnav{display:flex;gap:6px;overflow:visible;flex:none}
 .header-menu>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:9px 12px;border-radius:7px;color:var(--muted);font-weight:600;font-size:13px;white-space:nowrap}
 .header-menu>summary::-webkit-details-marker{display:none}
 .header-menu>summary::after{content:"";width:12px;height:8px;background:var(--select-chevron) center/contain no-repeat}
-.header-menu>summary:hover,.header-menu[open]>summary,.header-menu>summary.on{background:var(--chip);color:var(--ink)}
-.header-menu>summary.on{box-shadow:inset 0 -2px 0 var(--accent)}
+.header-menu>summary:hover,.header-menu[open]>summary{background:var(--tab-hover);color:var(--ink)}
+.header-menu>summary.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--panel-edge)}
 .header-pop{position:absolute;top:calc(100% + 8px);left:0;z-index:30;min-width:190px;padding:6px;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--panel-edge);border-radius:9px;box-shadow:var(--shadow-card)}
 header.top .header-pop a,header.top .header-pop button{display:block;width:100%;height:auto;text-align:left;text-decoration:none;border:0;border-radius:6px;padding:9px 10px;background:transparent;color:var(--ink);font:500 13px var(--font);white-space:nowrap}
 header.top .header-pop a:hover,header.top .header-pop button:hover,header.top .header-pop a.on{background:var(--chip);color:var(--ink)}
@@ -59,8 +65,8 @@ header.top .theme-switch{height:34px;padding-inline:var(--space-1);color:var(--i
 header.top .theme-switch:hover{background:var(--chip)}
 .cfgnav{display:flex;align-items:center;gap:2px;padding:0;border:0;background:transparent;min-width:0}
 .cfgnav a{color:var(--muted);text-decoration:none;font-weight:600;font-size:13px;padding:9px 10px;border-radius:6px;white-space:nowrap}
-.cfgnav a:hover{color:var(--ink);background:var(--chip)}
-.cfgnav a.on{color:var(--ink);background:var(--chip);box-shadow:inset 0 -2px 0 var(--accent)}
+.cfgnav a:hover{color:var(--ink);background:var(--tab-hover)}
+.cfgnav a.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--panel-edge)}
 .runbtn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:10px;background:var(--action-fill);color:var(--action-ink)!important;
 font-weight:700;font-size:14.5px;text-decoration:none;white-space:nowrap}
 .runbtn:hover{filter:brightness(1.05)}
@@ -166,8 +172,11 @@ border-bottom:1px solid var(--line);background:var(--bg);border-radius:12px 12px
 .ui-field{display:grid;gap:4px;min-width:0}
 .ui-field>select{min-width:0;width:100%;text-overflow:ellipsis}
 .ui-field .field-heading{display:flex;align-items:center;margin:0;font-size:13px;font-weight:600}
-.field-info{display:inline-flex;flex:none}
-.field-info button{width:19px;height:19px;padding:0;justify-content:center;border-radius:50%;color:var(--accent-text);font-size:12px;line-height:1}
+/* Info marker: a plain "i" right after the label, no circle. */
+.field-info{display:inline-flex;flex:none;margin-inline-start:-3px}
+.field-info button{display:inline-grid;place-items:center;width:14px;height:16px;min-height:0;padding:0;border:0;border-radius:3px;background:transparent;box-shadow:none;color:var(--accent-text);font:700 12px/1 var(--font);cursor:pointer}
+.field-info button:hover:not(:disabled){background:var(--chip);border:0}
+.field-info .hint .hint-item{display:block;margin-top:6px}
 .field-info .hint{display:none;position:fixed;z-index:50;width:max-content;max-width:min(320px,calc(100vw - 24px));margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-card);font-size:13px;font-weight:400;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
 .field-info:not([data-dismissed]):has(button:focus-visible) .hint,.field-info:has(button[aria-expanded="true"]) .hint{display:block}
 @media (hover:hover){.field-info:not([data-dismissed]):hover .hint{display:block}}
@@ -182,6 +191,15 @@ details.disc>summary small{font-weight:400;color:var(--muted)}
 details.disc>summary:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
 
 /* Mutually exclusive settings */
+/* Radio-card choices (one option at a time); .compact is a single row of short options. */
+.scope{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;padding:16px}
+.scope label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
+.scope label:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.scope input,.ep input{accent-color:var(--accent);width:16px;height:16px;margin:2px 0 0}
+.scope b{display:block} .scope span{color:var(--muted);font-size:12.5px}
+.scope.compact{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px}
+.scope.compact label{align-items:center;gap:8px;padding:9px 12px}
+.scope.compact input{margin:0}
 .seg{display:inline-flex;border:1px solid var(--control-border);border-radius:8px;overflow:hidden;background:var(--card)}
 .seg button{border:0;border-radius:0;height:34px}
 .seg button+button{border-left:1px solid var(--line)}
@@ -199,10 +217,10 @@ html[data-theme="dark"] .seg button[aria-pressed="true"]{background:var(--accent
   height:40px;padding:0 12px;border:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;
   background:transparent;color:var(--ink);font-weight:600;box-shadow:none}
 :is(.tabs,.suite-tablist,.result-tabs)>button:hover:not(:disabled){background:var(--tab-hover)}
-:is(.tabs,.suite-tablist,.result-tabs)>button:is(.on,[aria-current="step"],[aria-selected="true"]){background-color:var(--tab-selected);color:var(--tab-selected-ink);border-bottom-color:var(--panel-edge)}
-html[data-theme="light"] .tabs>button:is(.on,[aria-current="step"],[aria-selected="true"]),
-html[data-theme="light"] .suite-tablist>button[aria-selected="true"],
-html[data-theme="light"] .result-tabs>button[aria-selected="true"]{background-color:var(--white);color:var(--navy)}
+:is(.tabs,.suite-tablist,.result-tabs)>button:is(.on,[aria-current="step"],[aria-selected="true"]){border-bottom-color:var(--panel-edge)}
+/* Tabs match the surface under them; hover lifts to the other surface (grey on white, white on grey). */
+html[data-theme] body,.embed,.schema-sample,tr.detail>td,.result-panel.result-full,.fgroup{--tab-hover:var(--tab-hover-on-bg)}
+section.card,.rows,dialog,.tcard,.pane,.tile,.test-scope,.result-disclosure,.trend-bar,.latest,.hero,.mcard,.agent,details.picker,header.top{--tab-hover:var(--tab-hover-on-card)}
 /* Native inputs keep their keyboard, label and form behaviour. */
 html[data-theme] body input:is([type=checkbox],[type=radio]){
   box-sizing:border-box;width:16px;height:16px;flex:none;margin:0;padding:0;
@@ -226,24 +244,41 @@ html[data-theme] body input:is([type=checkbox],[type=radio]):focus-visible{outli
 .result-tabs>button{display:grid;gap:3px;align-content:start;flex:0 1 230px;min-width:0;height:auto;
   padding:10px 14px;text-align:left;white-space:normal}
 @media(max-width:600px){.result-tabs>button{padding:8px}}
+/* Tabs with a checkbox that switches the item on (tenant and test profile API areas, test suites). */
+.area-tabs{display:flex;gap:4px;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+.area-tab{display:inline-flex;align-items:center;gap:8px;flex:none;height:42px;padding:0 6px 0 12px;
+  border-bottom:3px solid transparent;border-radius:6px 6px 0 0}
+.area-tab:hover{background:var(--tab-hover)}
+.area-tab.on{border-bottom-color:var(--panel-edge)}
+.area-tab button{height:100%;padding:0 8px 0 0;border:0;background:none;color:var(--ink);font-weight:600;box-shadow:none;min-height:0}
+.area-tab button:hover{background:none}
+.area-tab button:focus-visible{outline-offset:-4px}
+.area-tab.off button{color:var(--muted)}
+.area-panel{padding:14px 16px 16px;display:grid;gap:12px}
+.area-hint{margin:0;color:var(--muted);font-size:13px}
+.area-off{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;
+  border:1px dashed var(--line);border-radius:10px;color:var(--muted)}
 .tabs button .dotwarn{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--note);margin-left:6px;vertical-align:2px}
-.steph{font-size:18px;margin:0 0 4px} .stepi{color:var(--muted);margin:0 0 16px;max-width:80ch}
+.steph{font-size:18px;margin:0 0 4px} .stepi{color:var(--muted);margin:0 0 16px}
 .fixbox{border:1px solid color-mix(in srgb,var(--note) 50%,transparent);background:var(--note-bg);color:var(--ink);border-radius:10px;padding:12px 14px;margin:0 0 16px}
 .fixbox b{color:var(--note)} .fixbox ul{margin:6px 0 0;padding-left:18px} .fixbox .row{margin-top:10px}
 
 /* Browser-session setup guide */
 header.top .guide-launch{height:34px;padding:0 9px;color:var(--ink);background:transparent;border:1px solid var(--control-border);white-space:nowrap}
 header.top .guide-launch:hover{background:var(--chip)}
+/* The guide uses the opposite theme: dark-theme colours on the light theme, light-theme colours on the dark theme. */
 :is(.guide-panel,.guide-report){
---guide-bg:var(--navy);--guide-ink:var(--white);--guide-edge:var(--orange);--guide-muted:var(--orange-200);
---guide-control:var(--navy-800);--guide-control-border:var(--navy-400);--guide-hover:var(--navy-600);--guide-focus:var(--yellow);
+--guide-bg:var(--slate-800);--guide-ink:var(--slate-ink);--guide-edge:var(--orange);--guide-muted:var(--slate-muted);
+--guide-control:var(--slate-800);--guide-control-border:var(--slate-line);--guide-hover:var(--slate-700);--guide-focus:var(--yellow);
+--guide-primary:var(--orange);--guide-primary-ink:var(--white);
 }
 .guide-panel{position:fixed;z-index:45;right:16px;bottom:16px;
 width:min(390px,calc(100% - 24px));border:1px solid var(--guide-edge);border-radius:12px;background:var(--guide-bg);
 color:var(--guide-ink);box-shadow:var(--shadow-card);animation:guide-enter var(--duration-micro) var(--ease-out)}
 html[data-theme="dark"] :is(.guide-panel,.guide-report){
---guide-bg:var(--light);--guide-ink:var(--navy);--guide-muted:color-mix(in srgb,var(--navy) 45%,var(--orange));
---guide-control:var(--white);--guide-control-border:var(--orange-400);--guide-hover:var(--orange-100);--guide-focus:#9c4423
+--guide-bg:var(--white);--guide-ink:var(--navy);--guide-edge:var(--orange);--guide-muted:color-mix(in srgb,var(--navy) 65%,var(--white));
+--guide-control:var(--white);--guide-control-border:var(--lav-200);--guide-hover:color-mix(in srgb,var(--lav-100) 65%,var(--white));--guide-focus:var(--navy-500);
+--guide-primary:var(--orange);--guide-primary-ink:var(--white)
 }
 .guide-panel button:focus-visible,.guide-panel a:focus-visible{outline-color:var(--guide-focus)}
 .guide-panel[data-mode="tour"]{width:min(480px,calc(100% - 24px))}
@@ -255,8 +290,8 @@ transform:translateX(-50%);background:var(--guide-edge);pointer-events:none}
 .guide-panel[data-point="down"]::before{bottom:-13px;clip-path:polygon(0 0,100% 0,50% 100%)}
 .guide-panel button,.guide-panel .btn{color:var(--guide-ink);border-color:var(--guide-control-border);background:var(--guide-control)}
 .guide-panel button:hover,.guide-panel .btn:hover{background:var(--guide-hover);color:var(--guide-ink)}
-.guide-panel .primary{background:var(--orange);color:var(--navy);border-color:var(--orange)}
-.guide-panel .primary:hover{background:var(--orange);color:var(--navy);filter:brightness(1.04)}
+.guide-panel .primary{background:var(--guide-primary);color:var(--guide-primary-ink);border-color:var(--guide-primary)}
+.guide-panel .primary:hover{background:var(--guide-primary);color:var(--guide-primary-ink);filter:brightness(1.06)}
 .guide-report{width:min(520px,calc(100% - 24px));background:var(--guide-bg);color:var(--guide-ink);border:1px solid var(--guide-edge);border-radius:12px;padding:20px}
 .guide-report::backdrop{background:#101b36a0}
 .guide-report dt{font-weight:650}
@@ -284,17 +319,18 @@ background:transparent;text-align:left;font-size:11.5px;white-space:normal;line-
 .guide-panel .guide-close{font-size:19px;background:none;border:0;padding:0 6px;height:25px}
 .guide-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .guide-panel .guide-actions>*{height:auto;min-height:32px;padding:5px 9px;white-space:normal}
-.guide-highlight{scroll-margin-top:125px;outline:2px solid var(--orange,#fdaa35);outline-offset:4px;border-radius:5px;animation:guide-highlight .45s ease-out}
-header.top .cfgnav a.guide-highlight,.scope.guide-highlight,.weight-presets.guide-highlight,
-.weight-presets .guide-highlight{outline-offset:-2px;animation:none}
+.guide-highlight{scroll-margin-top:125px}
+/* The highlight is a frame drawn around the visible part of the element (see visibleRect in ob_guide.js). */
+.guide-ring{position:fixed;z-index:44;pointer-events:none;border:2px solid var(--orange);border-radius:6px;animation:guide-ring .45s ease-out}
+.guide-ring[hidden]{display:none}
 @keyframes guide-enter{from{opacity:0;transform:translateY(6px)}}
-@keyframes guide-highlight{from{outline-offset:11px}}
+@keyframes guide-ring{from{opacity:0;transform:scale(1.04)}}
 @media(max-width:640px){
   header.top .hright{gap:6px;flex-wrap:wrap;justify-content:flex-start}
   header.top .cfgnav a,header.top .runbtn{padding-inline:8px;font-size:12px}
   .guide-panel{right:12px;bottom:12px}
 }
-@media(prefers-reduced-motion:reduce){.guide-panel,.guide-highlight{animation:none}}
+@media(prefers-reduced-motion:reduce){.guide-panel,.guide-ring{animation:none}}
 
 .date-range{position:relative;min-width:0}
 .date-range-trigger{display:flex;align-items:center;gap:7px;padding:0 9px;height:35px;border:1px solid var(--control-border);
@@ -353,7 +389,8 @@ background:var(--chip);color:var(--ink);white-space:nowrap}
 .trend-detail{border-top:1px solid var(--line);margin-top:12px;padding:12px 0 2px;overflow-x:auto}
 .trend-table{width:100%;border-collapse:collapse;font-size:13px}
 .trend-table th,.trend-table td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
-.trend-table th{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.trend-table th{font-size:12.5px;color:var(--muted);font-weight:600}
+.trend-table tr:last-child td{border-bottom:0}
 .trend-table td small{display:block;color:var(--muted);font-size:11.5px}
 .trend-table td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .trend-list h4{margin:14px 0 6px;font-size:13px}
@@ -367,11 +404,14 @@ html[data-theme="dark"] table.runs thead th,
 html[data-theme="dark"] .scroll table>:is(thead,tbody)>tr:first-child>th,
 html[data-theme="dark"] .scroll table>tr:first-child>th{background:var(--surface-raised);color:var(--muted)}
 html[data-theme] :is(input,select,textarea):not([type=checkbox],[type=radio],[type=hidden]){border-color:var(--control-border)}
+/* Inactive fields read as greyed out in every page and theme. */
+html[data-theme] body :is(input,select,textarea):not([type=checkbox],[type=radio],[type=hidden]):disabled{background-color:var(--chip);color:var(--muted);border-color:var(--line);cursor:not-allowed;opacity:1}
 
 /* A consistent top edge for page panels and dialogs in either theme. */
 html[data-theme] main :is(.card,.rows,.nested-card,.trend-bar,.agent,.hero,.mcard,.tile,.latest),
 html[data-theme] main>.empty,
 html[data-theme] dialog:not(.guide-topic-menu){border-block-start:3px solid var(--panel-edge)}
+html[data-theme] dialog.guide-report{border-block-start-color:var(--guide-edge)}
 /* Panels inside a panel keep a plain hairline, so the accent marks one level only. */
 html[data-theme] main :is(.card,.rows,.trend-bar,.agent,.hero,.latest) :is(.card,.rows,.nested-card,.agent,.hero,.latest){border-block-start:1px solid var(--line)}
 
@@ -387,7 +427,8 @@ html[data-theme="light"] header.top a.brand .ozone-logo{height:25px;width:auto}
 header.top .header-start{margin-right:12px}
 .workspace-nav{display:flex;gap:4px;margin-right:auto}
 .workspace-nav .mobile-menu{display:none}
-.workspace-nav .header-menu>summary.on{box-shadow:inset 0 -2px var(--panel-edge)}
+/* The section holding the current page reads like its highlighted menu item, open or closed. */
+.workspace-nav .header-menu>summary.on,.workspace-nav .header-menu>summary.on:hover{background:var(--chip);color:var(--ink);box-shadow:inset 0 -2px var(--panel-edge)}
 header.top .header-pop a[aria-current="page"]{background:var(--chip);box-shadow:inset 2px 0 var(--panel-edge)}
 header.top .runbtn.on{box-shadow:none}
 .appearance-row{display:flex;align-items:center;justify-content:space-between;padding:4px 10px;font-size:13px}
@@ -403,7 +444,7 @@ header.top .appearance-row .theme-switch{width:auto;background:var(--chip)}
   .mobile-menu .header-pop{max-height:65vh;overflow-y:auto}
 }
 
-html[data-theme="light"] .field-info button{background:transparent;border-color:var(--button-border);color:var(--accent-text)}
+html[data-theme="light"] .field-info button{background:transparent;color:var(--accent-text)}
 
 /* Match dropdowns to the light theme's secondary buttons. */
 html[data-theme="light"] select:not(.filter-control),

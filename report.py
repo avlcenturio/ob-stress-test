@@ -12,6 +12,7 @@ Reads   <prefix>_stats.csv, <prefix>_stats_history.csv,
 Writes  <prefix>_report.html (self-contained) and <prefix>_summary.md
 """
 import argparse
+import base64
 import csv
 import html
 import io
@@ -169,14 +170,19 @@ except Exception:  # noqa: BLE001
     BRAND, BRAND_LOGO = {"name": "", "product": "", "navy": "#0B1E3F", "accent": "#3D5AFE",
                          "accent_on_dark": "#8C9EFF", "font": "system-ui, sans-serif"}, None
 
-INK, GRID = "#7d8893", "#7d889333"
-C_P50, C_P95, C_P99 = BRAND.get("orange", "#9db0d8"), BRAND["accent"], BRAND.get("coral", "#8c6bc2")
-C_RPS, C_USERS, C_BAD = BRAND["accent"], BRAND.get("orange", "#FDAA35"), "#c8463d"
+# Charts are drawn with placeholder colours that to_svg() swaps for the app's theme variables, so the same SVG
+# follows the light and dark theme: --s1..--s5 series, --bad for limits and failures, --muted text, --grid lines.
+C_S1, C_S2, C_S3, C_S4, C_S5, C_BAD, INK, GRID = ("#010101", "#020202", "#030303", "#040404", "#080808",
+                                                  "#050505", "#060606", "#070707")
+SVG_VARS = {C_S1: "var(--s1)", C_S2: "var(--s2)", C_S3: "var(--s3)", C_S4: "var(--s4)", C_S5: "var(--s5)",
+            C_BAD: "var(--bad)", INK: "var(--muted)", GRID: "var(--grid)"}
+C_P50, C_P95, C_P99 = C_S2, C_S1, C_S3
+C_RPS, C_USERS = C_S1, C_S2
 
 plt.rcParams.update({
     "svg.fonttype": "none", "font.family": "sans-serif", "font.size": 10,
     "text.color": INK, "axes.labelcolor": INK, "xtick.color": INK, "ytick.color": INK,
-    "axes.edgecolor": GRID, "axes.grid": True, "grid.color": GRID,
+    "axes.edgecolor": GRID, "axes.grid": True, "grid.color": GRID, "grid.alpha": 0.8,
     "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
 })
 
@@ -187,8 +193,8 @@ def to_svg(fig):
     plt.close(fig)
     svg = buf.getvalue()
     svg = svg[svg.index("<svg"):]
-    svg = re.sub(r'(<svg[^>]*?)\s(width|height)="[^"]*"', r"\1", svg, count=1)
-    svg = re.sub(r'(<svg[^>]*?)\s(width|height)="[^"]*"', r"\1", svg, count=1)
+    for colour, var in SVG_VARS.items():
+        svg = svg.replace(colour, var)
     return svg.replace("<svg", '<svg role="img" class="chart"', 1)
 
 
@@ -349,10 +355,18 @@ def chart_avg_over_time(tl, slo, bp_ts=None, top=4):
     x = [(s - tl["t0"]) / 60 for s in tl["ts"]]
     overall = {k: (sum(tl["ep"][k][1]) / max(1, sum(tl["ep"][k][0]))) for k in tl["ep"]}
     ranked = sorted(overall, key=lambda k: -overall[k])
-    colours = [C_P95, C_P99, C_P50, "#8c6bc2"]
+    colours = [C_S1, C_S3, C_S4, C_S5]
     fig, ax = plt.subplots(figsize=(9, 3.6))
     for name, col in zip(ranked[:top], colours):
-        ax.plot(x, tl_avg(tl, name), color=col, lw=1.5, label=name)
+        cnt, ms = tl["ep"][name]
+        calls = [i for i, c in enumerate(cnt) if c]
+        if len(calls) * 5 < len(x):
+            # Called less than once every 5 s (payments, for example): a 10 s average would draw short, broken
+            # dashes, so show each second with calls as a dot, joined by a thin dotted line.
+            ax.plot([x[i] for i in calls], [ms[i] / cnt[i] for i in calls], color=col, lw=0.9, ls=":", marker="o",
+                    ms=4, label=f"{name} (each call)")
+        else:
+            ax.plot(x, tl_avg(tl, name), color=col, lw=1.5, label=name)
     rest = ranked[top:]
     if rest:
         series = [tl_avg(tl, k) for k in rest]
@@ -360,7 +374,7 @@ def chart_avg_over_time(tl, slo, bp_ts=None, top=4):
         for i in range(len(x)):
             vals = [s[i] for s in series if s[i] is not None]
             mean.append(sum(vals) / len(vals) if vals else None)
-        ax.plot(x, mean, color=C_USERS, lw=1.3, label=f"others ({len(rest)}, mean)")
+        ax.plot(x, mean, color=C_S2, lw=1.3, label=f"others ({len(rest)}, mean)")
     ax.axhline(slo, color=C_BAD, lw=1, ls="--", label=f"Benchmark {slo:g} ms")
     if bp_ts:
         bx = (bp_ts - tl["t0"]) / 60
@@ -392,7 +406,7 @@ def chart_other_errors(tl):
     if not others:
         return None
     order = sorted(others, key=lambda c: -sum(tl["err"][c]))
-    palette = [C_P50, C_P95, "#e07ab0", "#8fd18a", C_USERS, "#8c6bc2", C_P99, "#c9a227"]
+    palette = [C_S2, C_S1, C_S3, C_S4, C_S5]
     x = [(s - tl["t0"]) / 60 for s in tl["ts"]]
     fig, ax = plt.subplots(figsize=(9, 3.2))
     for c, col in zip(order, palette * 3):
@@ -406,8 +420,8 @@ def chart_other_errors(tl):
 
 def chart_time_split(split, slo):
     names = sorted(split, key=lambda k: split[k]["total"])
-    parts = [("setup", "Connection setup (TCP + TLS)", C_USERS), ("network", "Network round trip", C_P50),
-             ("server", "Server processing (estimated)", C_P95), ("download", "Download", C_P99)]
+    parts = [("setup", "Connection setup (TCP + TLS)", C_S4), ("network", "Network round trip", C_S2),
+             ("server", "Server processing (estimated)", C_S1), ("download", "Download", C_S3)]
     fig, ax = plt.subplots(figsize=(9, 0.42 * len(names) + 1.3))
     left = [0.0] * len(names)
     labels = list(names)                     # with the method: GET and POST of a resource stay apart
@@ -488,7 +502,6 @@ def fmt_duration(sec):
 
 
 # Open Banking Limited (OBL) Operational Guidelines v4.0.1 (March 2026), recommended benchmarks:
-#   availability  quarterly uptime of 99.5%: not in the scope of a stress test (needs a dedicated, ~3-month report)
 #   performance   average TTLB of 750 ms per response (AIS: per page of up to 100 records; PIS: per endpoint; CBPII: per response)
 #   error rate    5xx responses / all requests, average 0.5% across all endpoints (4xx are attributable to the TPP)
 OBL_REF = "OBL Operational Guidelines v4.0.1, Availability and performance"
@@ -590,10 +603,6 @@ def obl_assessment(endpoints, total, hist, failures, args, run_ctx=None, timelin
         {"name": "Error rate", "target": f"≤ {args.max_5xx_pct:g}% 5xx responses", "ok": pct5xx <= args.max_5xx_pct,
          "measured": f"{pct5xx:.2f}% ({n5xx:,} of {requests_:,} requests)"
          + (f"; {no_reply:,} got no reply" if no_reply else "")},
-        {"name": "Availability", "target": f"{args.availability_pct:g}% uptime per quarter", "ok": None,
-         "na": "Not in scope",
-         "measured": "Not in the scope of a stress test; reported in a dedicated availability report over at least "
-                     "three months"},
     ]
     findings = []
     if t_check["ok"] is False:
@@ -673,115 +682,170 @@ def errors_by_type(tl, failures, hist, api_requests):
     return rows
 
 
-CSS = """
-:root{--paper:#fbfcfd;--ink:#1b2430;--muted:#5b6672;--rule:#dfe4ea;--steel:%(accent)s;--navy:%(navy)s;
---pass:#2e7d5b;--pass-bg:#e7f3ed;--fail:#b3261e;--fail-bg:#fbeceb;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--paper:#161b22;--ink:#e3e8ee;--muted:#9aa5b1;
---rule:#2c3440;--steel:%(accent_dark)s;--pass:#6fcf9f;--pass-bg:#16301f;--fail:#f08c84;--fail-bg:#3a1a18;
-color-scheme:dark}}
+CSS = r"""
+html[data-theme]{--s4:var(--lav-400);--s5:var(--muted)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);
-font:15px/1.55 %(font)s;
-font-variant-numeric:tabular-nums}
-main{max-width:980px;margin:0 auto;padding:40px 24px 64px}
-h1{font-size:1.5rem;font-weight:600;margin:0 0 4px}
-.sub{color:var(--muted);margin:0 0 28px}
-.verdict{padding:22px 26px;border-radius:6px;margin-bottom:32px}
-.verdict.pass{background:var(--pass-bg)} .verdict.fail{background:var(--fail-bg)}
-.verdict strong{display:block;font-size:2.1rem;font-weight:700;line-height:1.1;margin-bottom:6px}
-.verdict.pass strong{color:var(--pass)} .verdict.fail strong{color:var(--fail)}
-.verdict p{margin:0;font-size:1.1rem;max-width:68ch}
-dl.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px 28px;
-margin:0 0 40px}
-dl.facts dt{color:var(--muted);font-size:.85rem} dl.facts dd{margin:2px 0 0;font-size:1.15rem;font-weight:600}
-h2{font-size:1.15rem;font-weight:600;margin:44px 0 6px;padding-top:18px;border-top:1px solid var(--rule)}
-h2+p.note{color:var(--muted);margin:0 0 12px;max-width:72ch}
-.chart{width:100%%;height:auto;display:block}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--font);font-variant-numeric:tabular-nums}
+a{color:var(--accent-text)}
+header.top{background:var(--header-surface);box-shadow:0 1px 0 var(--line)}
+header.top .bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:12px}
+header.top .ozone-logo{width:132px}
+header.top .name{font-weight:700;font-size:18px;color:var(--ink);padding-left:12px;border-left:1px solid var(--line)}
+main{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
+.titlebar{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin:0 0 16px}
+h1{font-size:clamp(21px,2.6vw,26px);margin:0 0 4px}
+.sub{color:var(--muted);margin:0}
+button.pdf{font:600 13.5px var(--font);height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--action-fill);
+  background:var(--action-fill);color:var(--action-ink);cursor:pointer;flex:none}
+button.pdf:hover{filter:brightness(1.06)}
+/* Sections: collapsible cards like the app's result panels; the note stays visible when a card is closed. */
+details.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--panel-edge);border-radius:12px;margin:0 0 18px}
+details.card>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:13px 16px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::before{content:"▸";color:var(--muted);font-size:12px;transition:transform .15s}
+details.card[open]>summary::before{transform:rotate(90deg)}
+details.card[open]>summary{border-bottom:1px solid var(--line)}
+details.card>summary h2{font-size:15px;margin:0}
+details.card>summary small{color:var(--muted);font-size:13px}
+.card-body{padding:14px 16px}
+.card-body>:first-child{margin-top:0}
+.card-body>:last-child{margin-bottom:0}
+h3{font-size:13px;margin:22px 0 6px}
+p.note{color:var(--muted);margin:0 0 12px}
+.chart{display:block;max-width:100%;height:auto;margin:8px auto 12px}
+/* Overview: verdict badge, one summary line, then the key figures. */
+.vrow{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}
+.vbadge{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:14px;border-radius:9px;padding:5px 12px;color:var(--status-on-fill)}
+.vbadge.pass{background:var(--ok)} .vbadge.fail{background:var(--bad)}
+.vlead{color:var(--muted);font-size:13px}
+ul.vlines{list-style:none;margin:10px 0 0;padding:0}
+ul.vlines li{margin:4px 0;line-height:1.45}
+ul.vlines b{font-weight:600} ul.vlines .sep{color:var(--muted);padding:0 4px}
+ul.vlines li.na{color:var(--muted)} ul.vlines li.na b{color:var(--ink)}
+ul.vlines a{white-space:nowrap;margin-left:8px;font-weight:600;text-decoration:none}
+ul.vlines a:hover{text-decoration:underline}
+dl.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px 24px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+dl.facts dt{color:var(--muted);font-size:12.5px} dl.facts dd{margin:2px 0 0;font-size:16px;font-weight:600}
+.callout{background:color-mix(in srgb,var(--orange) 13%,transparent);color:var(--notice-ink);
+  border:1px solid color-mix(in srgb,var(--orange) 42%,transparent);border-radius:8px;padding:10px 14px;margin:14px 0 0}
+.callout b{color:inherit}
+details.ctx{margin:14px 0 0}
+details.ctx>summary{cursor:pointer;list-style:none;color:var(--accent-text);font-size:13px;display:inline-block}
+details.ctx>summary::-webkit-details-marker{display:none}
+details.ctx>summary::before{content:"▸";display:inline-block;width:1em;color:var(--muted);transition:transform .15s}
+details.ctx[open]>summary::before{transform:rotate(90deg)}
+details.ctx>summary .std{color:var(--muted)}
+details.ctx[open]>.details{margin-top:8px}
+.scroll table thead th,table thead th{background:var(--table-heading-surface);color:var(--muted);font-weight:600;font-size:12.5px}
+footer{margin-top:24px;color:var(--muted);font-size:12px}
+@media print{
+  /* Paper: no card chrome, a coloured rule per section, tables that wrap to the page and break between rows. */
+  body{font-size:11px;background:var(--white)}
+  button.pdf{display:none}
+  header.top,.vbadge,.callout,.fst,.ok,.bad{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  header.top{box-shadow:none;border-bottom:1px solid var(--line);background:none}
+  header.top .bar,main{max-width:none;padding-left:0;padding-right:0}
+  main{padding-top:12px}
+  details.card{border:0;border-top:2px solid var(--panel-edge);border-radius:0;background:none;margin:0 0 16px}
+  details.card>summary{padding:8px 0;break-after:avoid}
+  details.card>summary::before,details.ctx>summary::before{display:none}
+  .card-body{padding:8px 0 0}
+  details::details-content{content-visibility:visible;display:block}   /* closed sections still print */
+  .scroll{overflow:visible}
+  table{font-size:10px;break-inside:auto}
+  thead{display:table-header-group}
+  tr,.issue,svg.chart,dl.facts{break-inside:avoid}
+  th,td{padding:5px 6px} th{white-space:normal!important}
+  td.l,td.err{white-space:normal!important;overflow-wrap:anywhere}
+  td.err{min-width:0!important;max-width:none!important}
+  table.ftable{table-layout:fixed}
+  table.bench.ftable th:nth-child(1){width:9%} table.bench.ftable th:nth-child(2){width:37%}
+  table.bench.ftable th:nth-child(3){width:10%} table.bench.ftable th:nth-child(4){width:20%} table.bench.ftable th:nth-child(5){width:24%}
+  table.ftable td{overflow-wrap:anywhere}  table.ftable td:nth-child(1),table.ftable td:nth-child(3){overflow-wrap:normal}
+  table.bench{table-layout:auto}
+  .fev pre{font-size:8.5px;max-height:160px}
+  h2,h3,p.note{break-after:avoid}
+  dl.facts dd{font-size:13px}
+}
+@page{size:A4;margin:14mm 12mm}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%%;font-size:.92rem}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--muted);font-weight:500}
 th:first-child,td:first-child{text-align:left}
 td.err{white-space:normal;text-align:left;max-width:520px;font-family:ui-monospace,Consolas,monospace;font-size:.82rem}
-.ok{color:var(--pass);font-weight:600} .bad{color:var(--fail);font-weight:600} .na{color:var(--muted);font-weight:600}
+.ok{color:var(--ok);font-weight:600} .bad{color:var(--bad);font-weight:600} .na{color:var(--muted);font-weight:600}
 ul.obs{padding-left:20px;max-width:75ch} ul.obs li{margin-bottom:8px}
-footer{margin-top:48px;color:var(--muted);font-size:.85rem}
-.brandbar{background:var(--navy);color:#fff;box-shadow:inset 0 -3px 0 var(--steel)}
-.brandbar div{max-width:980px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:12px}
-.brandbar img{height:24px;display:block} .brandbar b{font-size:16px;letter-spacing:.2px;margin-left:-2px}
-.brandbar span{opacity:.8;font-size:13px;padding-left:12px;border-left:1px solid rgba(255,255,255,.3)}
-.titlebar{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-button.pdf{font:600 13.5px/1 %(font)s;height:36px;padding:0 16px;border-radius:8px;border:1px solid var(--steel);
-background:var(--steel);color:#fff;cursor:pointer;flex:none;margin-top:4px}
-button.pdf:hover{filter:brightness(1.08)}
-.details{border:1px solid var(--rule);border-radius:10px;padding:14px 18px;margin:0 0 24px}
+.details{border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:0 0 24px}
 dl.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 24px;margin:0 0 12px}
 dl.meta dt{color:var(--muted);font-size:.8rem} dl.meta dd{margin:2px 0 0;font-weight:600}
 table.bench{table-layout:fixed}
 table.ftable{table-layout:auto} table.ftable td{vertical-align:top}
-.fst{font-weight:700} .fst.failed,.fst.error{color:var(--fail)} .fst.warning{color:#8a5300} .fst.passed{color:var(--pass)}
-.fmeta{font:.78rem ui-monospace,Consolas,monospace;color:var(--muted);margin-top:2px} .freq{border:1px solid var(--rule);border-radius:4px;padding:0 4px;color:var(--ink)}
+.fst{font-weight:700} .fst.failed,.fst.error{color:var(--bad)} .fst.warning{color:var(--warn)} .fst.passed{color:var(--ok)}
+.fmeta{font:.78rem ui-monospace,Consolas,monospace;color:var(--muted);margin-top:2px} .freq{border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--ink)}
 .flevel{font-size:.7rem;letter-spacing:.04em}
 .fev{margin-top:6px;font-size:.8rem} .fev code{font-size:.78rem;word-break:break-all}
-.fev pre{margin:4px 0 0;max-height:220px;overflow:auto;font-size:.75rem;white-space:pre-wrap;word-break:break-all;background:color-mix(in srgb,var(--ink) 5%%,transparent);padding:6px 8px;border-radius:4px}
-.callout{border-left:4px solid var(--steel);background:color-mix(in srgb,var(--steel) 8%%,transparent);padding:10px 14px;border-radius:6px;margin:0 0 20px;font-size:.95rem}
+.fev pre{margin:4px 0 0;max-height:220px;overflow:auto;font-size:.75rem;white-space:pre-wrap;word-break:break-all;background:color-mix(in srgb,var(--ink) 5%,transparent);padding:6px 8px;border-radius:4px}
 td.l,th.l{text-align:left!important;white-space:normal!important}
-td.err{white-space:normal!important;min-width:220px;max-width:340px;color:var(--muted);font-size:.85rem;font-family:ui-monospace,Consolas,monospace}
+td.err{white-space:normal!important;min-width:220px;max-width:340px;color:var(--muted);font-size:.85rem;font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 .na{color:var(--muted);font-weight:600}
-main h3{font-size:1rem;margin:22px 0 4px}
 table.bench th,table.bench td{text-align:left!important;white-space:normal!important;vertical-align:top}
-table.bench th:nth-child(1){width:18%%} table.bench th:nth-child(2){width:30%%} table.bench th:nth-child(4){width:14%%}
-table.urls{width:100%%;border-collapse:collapse;font-size:.88rem;table-layout:fixed}
-.issue{border:1px solid var(--rule);border-left:4px solid var(--fail);border-radius:6px;padding:12px 16px;margin:0 0 12px;break-inside:avoid}
+table.bench th:nth-child(1){width:18%} table.bench th:nth-child(2){width:30%} table.bench th:nth-child(4){width:14%}
+table.urls{width:100%;border-collapse:collapse;font-size:.88rem;table-layout:fixed}
+.issue{border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:6px;padding:12px 16px;margin:0 0 12px;break-inside:avoid}
 .issue.warn{border-left-color:var(--muted)}
 .issue p{margin:6px 0} .issue .ihead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.issue .ihead b{min-width:0;overflow-wrap:anywhere}
 .issue .cnt{margin-left:auto;color:var(--muted);font-size:.9rem}
 .issue .where,.issue ul.ex{color:var(--muted);font-size:.88rem} .issue ul.ex{margin:4px 0 0;padding-left:18px}
 .issue code,ul.obs code{font-family:ui-monospace,Consolas,monospace;font-size:.85em;overflow-wrap:anywhere}
-main a{color:var(--steel)}
+main a{color:var(--accent-text)}
 table.urls caption{text-align:left;color:var(--muted);font-size:.8rem;padding:4px 0 6px}
-table.urls th{text-align:left!important;font-weight:500;color:var(--muted);width:24%%;padding:6px 12px 6px 0;vertical-align:top;border-top:1px solid var(--rule);white-space:normal!important}
-table.urls td{text-align:left;white-space:normal!important;word-break:break-all;padding:6px 0;border-top:1px solid var(--rule);font-family:ui-monospace,Consolas,monospace;font-size:.82rem;overflow-wrap:anywhere}
+table.urls th{text-align:left!important;font-weight:500;color:var(--muted);width:24%;padding:6px 12px 6px 0;vertical-align:top;border-top:1px solid var(--line);white-space:normal!important}
+table.urls td{text-align:left;white-space:normal!important;word-break:break-all;padding:6px 0;border-top:1px solid var(--line);font-family:ui-monospace,Consolas,monospace;font-size:.82rem;overflow-wrap:anywhere}
 table.urls a{color:inherit;text-decoration:none}
-@media (max-width:640px){table.urls th{width:auto;display:block;border-top:1px solid var(--rule);padding-bottom:0}
+@media (max-width:640px){table.urls th{width:auto;display:block;border-top:1px solid var(--line);padding-bottom:0}
 table.urls td{display:block;border-top:0}}
-.verdict{display:flex;gap:24px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-.verdict .vmain{flex:1 1 420px;min-width:0}
-ul.vlines{list-style:none;margin:10px 0 0;padding:0;font-size:1rem}
-ul.vlines li{margin:4px 0;line-height:1.45}
-ul.vlines b{font-weight:600} ul.vlines .sep{color:var(--muted);padding:0 4px}
-ul.vlines li.na{color:var(--muted);font-weight:400} ul.vlines li.na b{color:var(--ink)}
-ul.vlines a{white-space:nowrap;margin-left:8px;font-weight:600;text-decoration:none}
-ul.vlines a:hover{text-decoration:underline}
-.verdict .metric{flex:none;text-align:right;padding-left:20px;border-left:1px solid color-mix(in srgb,var(--ink) 15%%,transparent)}
-.verdict .metric span{display:block;color:var(--muted);font-size:.85rem}
-.verdict .metric b{display:block;font-size:1.5rem;font-weight:700;line-height:1.2}
-.verdict .metric small{display:block;color:var(--muted);font-size:.75rem;max-width:19ch;margin-left:auto}
-@media (max-width:640px){.verdict .metric{text-align:left;border-left:0;padding-left:0}.verdict .metric small{margin-left:0}}
-details.ctx{margin:-16px 0 8px}
-details.ctx>summary{cursor:pointer;list-style:none;color:var(--steel);font-size:.9rem;padding:4px 0;display:inline-block}
-details.ctx>summary::-webkit-details-marker{display:none}
-details.ctx>summary::before{content:"›";display:inline-block;width:1em;text-align:center;margin-right:2px;transition:transform .15s}
-details.ctx[open]>summary::before{transform:rotate(90deg)}
-details.ctx>summary .std{color:var(--muted)}
-details.ctx>summary:hover .lbl{text-decoration:underline}
-details.ctx[open]>.details{margin-top:8px}
-.ctx-print{display:none}
-@media print{details.ctx{display:none}.ctx-print{display:block}.ctx-print h2{margin-top:0}}
-@media print{button.pdf{display:none}.brandbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{background:#fff!important;color:#000}main{max-width:none;padding:0 4mm}
-section,table,.verdict,svg{break-inside:avoid}h2{break-after:avoid}}
-@page{size:A4;margin:14mm 12mm}
 """
 
 
-CSS_VARS = {"accent": BRAND.get("accent_text", BRAND["accent"]), "accent_dark": BRAND.get("accent_on_dark", BRAND["accent"]),
-            "navy": BRAND["navy"], "font": BRAND["font"]}
-_mark = ((f'<img src="{BRAND_LOGO}" alt="">' if BRAND_LOGO else "") +
-         (f'<b>{html.escape(BRAND["name"])}</b>' if not BRAND_LOGO or BRAND.get("show_name_with_logo", True) else "")
-         ) if BRAND.get("name") else ""
-BRAND_BAR = (f'<header class="brandbar"><div>{_mark}<span>{html.escape(BRAND.get("product", ""))}</span></div></header>'
-             if _mark else "")
+DESIGN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brand", "design")
+
+
+def _design_file(name, binary=False):
+    try:
+        with open(os.path.join(DESIGN_DIR, name), "rb" if binary else "r") as fh:
+            return fh.read()
+    except OSError:
+        return b"" if binary else ""
+
+
+def _data_uri(name, mime):
+    raw = _design_file(name, binary=True)
+    return f"data:{mime};base64,{base64.b64encode(raw).decode()}" if raw else ""
+
+
+def theme_css():
+    """The app's design tokens and theme layer, with Poppins embedded so the file (and its PDF) works on its own."""
+    fonts = "".join(f"@font-face{{font-family:Poppins;src:url({_data_uri(f'Poppins-{w}.woff2', 'font/woff2')}) "
+                    f"format(\"woff2\");font-weight:{n};font-display:swap}}"
+                    for w, n in (("Regular", 400), ("SemiBold", 600), ("Bold", 700)) if _design_file(f"Poppins-{w}.woff2", True))
+    app = re.sub(r"@font-face\{[^}]*\}\s*", "", _design_file("attestation.css"))
+    return fonts + _design_file("tokens.css") + app
+
+
+LOGO_LIGHT = _data_uri("logo-horizontal-full-colour.svg", "image/svg+xml")
+LOGO_DARK = _data_uri("logo-horizontal-white.svg", "image/svg+xml")
+APP_HEADER = ('<header class="top"><div class="bar">'
+              + (f'<img class="ozone-logo ozone-logo-light" src="{LOGO_LIGHT}" alt="Ozone API">' if LOGO_LIGHT else "")
+              + (f'<img class="ozone-logo ozone-logo-inverse" src="{LOGO_DARK}" alt="">' if LOGO_DARK else "")
+              + '<span class="name">Attestation</span></div></header>')
+# The app's theme when opened from it (same browser storage); otherwise the system setting. Printing is always light.
+THEME_JS = """<script>(function () {
+  var t; try { t = localStorage.getItem("ozone-attestation-theme"); } catch (e) {}
+  if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  document.documentElement.dataset.theme = t;
+})();</script>"""
 
 
 def details_html(ctx):
@@ -802,7 +866,7 @@ def details_html(ctx):
 
 
 def context_html(ctx):
-    """Run context: a collapsed disclosure on screen, plus a print-only copy so the PDF always carries it."""
+    """Run context: a collapsed disclosure in the overview; printing opens it."""
     body = details_html(ctx)
     if not body:
         return ""
@@ -810,8 +874,7 @@ def context_html(ctx):
     e = html.escape
     tag = " · ".join(x for x in (rc.get("mode"), rc.get("standard")) if x)
     return (f"<details class=\"ctx\"><summary><span class=\"lbl\">Run context and tenant URLs</span>"
-            + (f"<span class=\"std\"> · {e(tag)}</span>" if tag else "") + f"</summary>{body}</details>"
-            f"<div class=\"ctx-print\"><h2>Run context and tenant URLs</h2>{body}</div>")
+            + (f"<span class=\"std\"> · {e(tag)}</span>" if tag else "") + f"</summary>{body}</details>")
 
 
 def verdict_lines(ctx):
@@ -846,7 +909,7 @@ def verdict_lines(ctx):
                 text = re.sub(r"\s*See What we found\.?$", "", ctx["perf_verdict"][1]).rstrip(".")
                 lines.append({"kind": "fail", "label": SUITE_TITLES[s], "text": text,
                               "link": ("View benchmarks ›", "benchmarks")})
-            for c in ctx["checks"]:   # "Not in scope" (availability) is by design, not a gap in this run
+            for c in ctx["checks"]:   # "Not in scope" is by design, not a gap in this run
                 if c["ok"] is None and "scope" not in (c.get("na") or "").lower():
                     na.append({"kind": "na", "label": c["name"],
                                "text": c.get("na_reason") or c.get("measured") or c.get("na") or "",
@@ -856,22 +919,55 @@ def verdict_lines(ctx):
 
 def verdict_html(ctx):
     e = html.escape
-    status = "pass" if ctx["verdict"][0] == "Passed" else "fail"
+    passed = ctx["verdict"][0] == "Passed"
     items = verdict_lines(ctx)
     lis = "".join(
         f"<li class=\"{x['kind']}\">" + ("Not assessed<span class=\"sep\">·</span>" if x["kind"] == "na" else "")
         + f"<b>{e(x['label'])}</b>" + ("<span class=\"sep\">·</span>" if x["kind"] == "fail" else ": ")
         + e(x["text"]) + (f"<a href=\"#{x['link'][1]}\">{e(x['link'][0])}</a>" if x["link"] else "") + "</li>"
         for x in items)
-    lead = "" if any(x["kind"] == "fail" for x in items) else f"<p>{e(ctx['verdict'][1])}</p>"
-    metric = ""
-    if ctx.get("api_requests"):
-        cap = ("operational metric; the OBL error rate benchmark is part of Performance"
-               if "performance" in ctx["suites"] else "operational metric, separate from the verdict")
-        metric = (f"<div class=\"metric\"><span>5xx rate</span><b>{ctx['pct5xx']:.2f}%</b>"
-                  f"<small>{e(cap)}</small></div>")
-    return (f"<section class=\"verdict {status}\"><div class=\"vmain\"><strong>{ctx['verdict'][0]}</strong>{lead}"
-            + (f"<ul class=\"vlines\">{lis}</ul>" if lis else "") + f"</div>{metric}</section>")
+    lead = "" if any(x["kind"] == "fail" for x in items) else f"<span class=\"vlead\">{e(ctx['verdict'][1])}</span>"
+    return (f"<div class=\"vrow\"><span class=\"vbadge {'pass' if passed else 'fail'}\"><span aria-hidden=\"true\">"
+            f"{'✓' if passed else '✕'}</span>{e(ctx['verdict'][0])}</span>{lead}</div>"
+            + (f"<ul class=\"vlines\">{lis}</ul>" if lis else ""))
+
+
+def card(cid, title, note, body, open_=True):
+    """A collapsible section card; its note stays visible in the header when the card is closed."""
+    e = html.escape
+    return (f"<details class=\"card\" id=\"{e(cid)}\"{' open' if open_ else ''}><summary><h2>{e(title)}</h2>"
+            + (f"<small>{e(note)}</small>" if note else "") + f"</summary><div class=\"card-body\">{body}</div></details>")
+
+
+def card_from(fragment, note, cid=None):
+    """Turn a section that starts with its own <h2> into a card."""
+    m = re.match(r'\s*<h2(?: id="([^"]*)")?>(.*?)</h2>(.*)\Z', fragment, re.S)
+    if not m:
+        return fragment
+    title = re.sub(r"^\d+\.\s*", "", html.unescape(m.group(2)))
+    return card(cid or m.group(1) or re.sub(r"\W+", "-", title.lower()), title, note, m.group(3))
+
+
+def suite_note(ctx, key):
+    """Header note for a functional or FAPI card: how its cases ended."""
+    res = (ctx.get(key) or {}).get("results") or []
+    count = {}
+    for r in res:
+        count[r["status"]] = count.get(r["status"], 0) + 1
+    bad = count.get("failed", 0) + count.get("error", 0)
+    parts = [f"{count.get('passed', 0)} passed", f"{bad} failed" if bad else "",
+             f"{count['warning']} warning{'s' if count['warning'] != 1 else ''}" if count.get("warning") else "",
+             f"{count['skipped']} skipped" if count.get("skipped") else ""]
+    return " · ".join(x for x in parts if x)
+
+
+def schema_note(ctx):
+    sc = ctx.get("schema") or {}
+    if not sc.get("validated"):
+        return ctx["schema_assess"]["text"].rstrip(".")
+    eps = sc.get("endpoints") or []
+    return (f"{sc['validated'] - sc.get('failed', 0):,} of {sc['validated']:,} responses conforming · "
+            f"{sum(1 for x in eps if x['failed'])} of {len(eps)} endpoints with failures")
 
 
 PDF_JS = """
@@ -886,6 +982,29 @@ document.getElementById("pdfBtn").addEventListener("click", async function () {
   }
   window.print();
 });
+// Times are written in UTC; show them in the reader's time zone, as the app does.
+document.querySelectorAll("time[datetime]").forEach(function (t) {
+  var d = new Date(t.getAttribute("datetime"));
+  if (!isNaN(d)) t.textContent = d.toLocaleString("en-GB", {day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", timeZoneName: "short"});
+});
+// A link to a closed section opens it.
+function openTarget() {
+  var t = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (t && t.tagName === "DETAILS") t.open = true;
+}
+addEventListener("hashchange", openTarget);
+openTarget();
+// Print every section open and in the light theme.
+var printTheme;
+addEventListener("beforeprint", function () {
+  document.querySelectorAll("details").forEach(function (d) { d.dataset.wasOpen = d.open; d.open = true; });
+  printTheme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = "light";
+});
+addEventListener("afterprint", function () {
+  document.querySelectorAll("details").forEach(function (d) { d.open = d.dataset.wasOpen === "true"; });
+  if (printTheme) document.documentElement.dataset.theme = printTheme;
+});
 </script>
 """
 
@@ -899,7 +1018,7 @@ def _result_cell(c):
 BENCH_NOTE = ("Throughput is set from the existing digital channel: the requests per second it handles in its peak "
               "hour, multiplied by 2 to add the stress element. Performance and error rate are the recommended "
               f"benchmarks from the {OBL_REF}; only 5xx responses count as errors, as 4xx are attributable to the "
-              "TPP. Availability is not in the scope of a stress test.")
+              "TPP.")
 
 
 SUITE_TITLES = {"functional": "Functional conformance", "fapi": "FAPI security", "performance": "Performance",
@@ -1104,113 +1223,142 @@ def build_html(ctx):
                     for c in ctx["checks"])
     et = "".join(
         f"<tr><td class=\"l\"><b>{e(r['label'])}</b></td><td class=\"l\">{'Yes' if r['counts'] else 'No'}"
-        f"{' · availability out of scope' if r['code'] == 'no reply' else ''}</td>"
+        f"</td>"
         f"<td>{r['count']:,}</td><td>{r['share']:.2f}%</td>"
         f"<td class=\"l\">{e(r['where'] or '–')}{('; ' + e(r['when'])) if r['when'] else ''}</td>"
         f"<td class=\"l err\">{e(r['example'] or '–')}</td></tr>" for r in ctx["error_types"])
-    facts = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in ctx["facts"]
-                    if not (k == "5xx error rate" and ctx.get("api_requests")))   # shown in the verdict box
+    facts = "".join(f"<div><dt>{e(k)}</dt><dd>{e(v)}</dd></div>" for k, v in ctx["facts"])
     obs = "".join(f"<li>{e(n)}</li>" for n in ctx["notes"])
-    parts = [f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{e(ctx['title'])}</title><style>{CSS % CSS_VARS}</style></head><body>{BRAND_BAR}<main>
-<div class="titlebar"><div><h1>{e(ctx['title'])}</h1><p class="sub">{e(ctx['subtitle'])}</p></div>
-<button class="pdf" type="button" id="pdfBtn" data-run="{e(run_id)}">Download PDF</button></div>
-{verdict_html(ctx)}
-<dl class="facts">{facts}</dl>
-{context_html(ctx)}"""]
+    check = {c["name"]: c for c in ctx["checks"]}
+    met = [c for c in ctx["checks"] if c["ok"] is not None]
+
+    # Overview: verdict, key figures, run context and anything that needs the reader's attention.
+    overview = [verdict_html(ctx), f"<dl class=\"facts\">{facts}</dl>", context_html(ctx)]
+    if "performance" in ctx["suites"] and ctx.get("callout"):
+        overview.append(f"<div class=\"callout\">{ctx['callout']}</div>")
+    if "performance" in ctx["suites"] and ctx.get("run_notes"):
+        notes = "".join(f"<li>{e(n)}</li>" for n in ctx["run_notes"])
+        overview.append(f"<div class=\"callout\"><b>Notes from the run</b><ul class=\"obs\" style=\"margin:6px 0 0\">"
+                        f"{notes}</ul></div>")
+    if len(ctx["suites"]) > 1 or ctx["suites"] != ["performance"]:
+        rows_s = suite_rows(ctx)
+        over_note = f"{ctx['verdict'][0]} · {sum(1 for _, st, _ in rows_s if st == 'passed')} of {len(rows_s)} tests passed"
+    else:
+        over_note = f"{ctx['verdict'][0]} · {sum(1 for c in met if c['ok'])} of {len(met)} benchmarks met"
+    cards = [card("overview", "Overview", over_note, "".join(overview))]
+
     if len(ctx["suites"]) > 1 or ctx["suites"] != ["performance"]:
         srows = "".join(f"<tr><td class=\"l\"><b>{e(t)}</b></td><td class=\"{'ok' if s == 'passed' else 'bad' if s == 'failed' else 'na'}\">"
                         f"{_status_word(s)}</td><td class=\"l\">{e(x)}</td></tr>" for t, s, x in suite_rows(ctx))
-        parts.append("<h2>Attestation summary</h2><p class=\"note\">The tests included in this run. The overall result "
-                     "is passed only when every included test passes.</p><div class=\"scroll\"><table class=\"bench\">"
-                     "<thead><tr><th class=\"l\">Test</th><th>Result</th><th class=\"l\">Summary</th></tr></thead>"
-                     f"<tbody>{srows}</tbody></table></div>")
+        cards.append(card("summary", "Attestation summary", "The overall result passes only when every test passes",
+                          "<div class=\"scroll\"><table class=\"bench\"><thead><tr><th class=\"l\">Test</th><th>Result</th>"
+                          f"<th class=\"l\">Summary</th></tr></thead><tbody>{srows}</tbody></table></div>"))
     if "functional" in ctx["suites"]:
-        parts.append(functional_html(ctx))
+        cards.append(card_from(functional_html(ctx), suite_note(ctx, "functional")))
     if "fapi" in ctx["suites"]:
-        parts.append(functional_html(ctx, "fapi"))
-    if "performance" not in ctx["suites"]:
-        if "schema" in ctx["suites"]:
-            parts.append(schema_html(ctx, 1))
-        parts.append(f"<footer>Generated {e(fmt_time(datetime.now(timezone.utc).timestamp()))} from "
-                     f"{e(os.path.basename(ctx['prefix']))}_*</footer></main>{PDF_JS}</body></html>")
-        return "".join(parts)
-    if ctx.get("callout"):
-        parts.append(f"<div class=\"callout\">{ctx['callout']}</div>")
-    if ctx.get("run_notes"):
-        notes = "".join(f"<li>{e(n)}</li>" for n in ctx["run_notes"])
-        parts.append(f"<div class=\"callout\"><b>Notes from the run</b><ul class=\"obs\" style=\"margin:6px 0 0\">"
-                     f"{notes}</ul></div>")
-    parts.append(f"<h2 id=\"benchmarks\">Benchmarks</h2><p class=\"note\">{e(BENCH_NOTE)}</p>"
-                 "<div class=\"scroll\"><table class=\"bench\"><thead><tr><th>Requirement</th><th>Benchmark</th>"
-                 f"<th>This run</th><th>Result</th></tr></thead><tbody>{bench}</tbody></table></div>")
-    if obs and ctx["perf_verdict"][0] != "Passed":
-        parts.append(f"<h2>What we found</h2><ul class=\"obs\">{obs}</ul>")
-    if charts.get("throughput"):
-        tnote = ("Requests per second and concurrent users over the run." +
-                 (f" The target line is the peak-hour usage of the existing digital channel ({tgt['peak']:g} req/s) "
-                  f"multiplied by {tgt['factor']:g}, the stress element. Sustained throughput is measured once all "
-                  "users are running." if tgt else " No throughput target: set the peak-hour usage in the test profile."))
-        parts.append(f"<h2>1. Throughput and users</h2><p class=\"note\">{e(tnote)}</p>{charts['throughput']}")
-    bp = ctx.get("bp")
-    perf_note = (f"The configured limit is an average of {a.avg_ms:g} ms per endpoint response. " +
-                 (f"Degradation point at about {bp['users']:,.0f} concurrent users: from there, an endpoint’s average "
-                  f"or the 5xx share stayed over the benchmark for {a.sustain} seconds or more." if bp else
-                  f"No degradation point: no endpoint’s average stayed above {a.avg_ms:g} ms for {a.sustain} "
-                  "seconds or more."))
-    parts.append(f"<h2>2. Performance</h2><p class=\"note\">{e(perf_note)}</p>")
-    if charts.get("avg_time"):
-        parts.append("<h3>Average response time per endpoint over time</h3><p class=\"note\">10-second rolling "
-                     "average. The slowest four endpoints are shown separately; the rest as their mean.</p>"
-                     + charts["avg_time"])
-    parts.append("<h3>Average response time per endpoint</h3><p class=\"note\">Over the whole run, slowest first, "
-                 f"against the benchmark.</p>{charts['endpoints']}")
-    if charts.get("split"):
-        parts.append("<h3>Where the time goes</h3><p class=\"note\">Average per request, per endpoint. "
-                     "<b>Connection setup</b> is paid only when a new connection is opened (TCP and TLS handshake), "
-                     "so it is spread over all requests. <b>Network round trip</b> is the measured time to reach the "
-                     "resource server and back. <b>Server processing</b> is the rest of the wait for the first byte: "
-                     "an estimate of the financial institution’s own time. <b>Download</b> is receiving the response "
-                     "body, which grows with response size.</p>" + charts["split"])
-    if charts.get("network"):
-        parts.append("<h3>Network latency over time</h3><p class=\"note\">The network round trip is measured every "
-                     "5 seconds by opening a TCP connection to the resource server. If both lines rise together, the "
-                     "network slowed down; if only the wait for the first byte rises, the server did. A TCP connect "
-                     "also includes the server accepting the connection, so it can rise briefly when many connections "
-                     "open at once, for example at the start of a run.</p>" + charts["network"])
-    if charts.get("latency"):
-        parts.append("<h3>Response time percentiles</h3><p class=\"note\">For engineers: p50, p95 and p99 across all "
-                     "endpoints. Informational only; Locust rounds these (10 ms steps between 100 ms and 1 s).</p>"
-                     + charts["latency"])
-    parts.append("<h2>3. Error rate</h2><p class=\"note\">Only 5xx responses count towards the benchmark. Other "
-                 "errors are shown separately so their cause is visible.</p>")
-    if charts.get("e5xx"):
-        parts.append(f"<h3>5xx errors</h3>{charts['e5xx']}")
-        parts.append("<h3>Other errors</h3><p class=\"note\">Every error that isn’t a 5xx, by type: 4xx responses, "
-                     "which OBL attributes to the TPP, and requests that got no reply. Shown so their cause is visible; "
-                     "they don’t count towards the error rate benchmark.</p>"
-                     + (charts.get("eother") or "<p class=\"note\">No other errors in this run.</p>"))
-    elif charts.get("errors"):
-        parts.append("<h3>All errors</h3><p class=\"note\">This run was recorded before errors were split by type, so "
-                     "5xx and other errors are shown together here; the error rate benchmark above counts 5xx only.</p>"
-                     + charts["errors"])
-    parts.append("<h3>Errors by type</h3><p class=\"note\">Every error the financial institution returned, grouped by "
-                 "type, with where and when it happened and an example message.</p>"
-                 "<div class=\"scroll\"><table><thead><tr><th class=\"l\">Type</th><th class=\"l\">Counts towards "
-                 "benchmark</th><th>Requests</th><th>Share</th><th class=\"l\">Where / when</th><th class=\"l\">"
-                 f"Example message</th></tr></thead><tbody>{et}</tbody></table></div>")
-    parts.append(f"<h2>4. Endpoints summary</h2><p class=\"note\">Sorted by average response time. An endpoint passes "
-                 f"when its average is ≤ {a.avg_ms:g} ms and 5xx ≤ {a.max_5xx_pct:g}%. Token and settings lines "
-                 "are shown for information only.</p><div class=\"scroll\"><table><thead><tr><th class=\"l\">"
-                 "Endpoint</th><th>Requests</th><th>Average</th><th>Server (est.)</th><th>p95</th><th>5xx</th><th>4xx</th>"
-                 "<th>Status</th>"
-                 f"</tr></thead><tbody>{rows}</tbody></table></div>")
+        cards.append(card_from(functional_html(ctx, "fapi"), suite_note(ctx, "fapi")))
+
+    if "performance" in ctx["suites"]:
+        bench_note = ("All benchmarks met" if all(c["ok"] for c in met) else
+                      ", ".join(c["name"] for c in met if not c["ok"]) + " not met")
+        cards.append(card("benchmarks", "Benchmarks", bench_note,
+                          f"<p class=\"note\">{e(BENCH_NOTE)}</p><div class=\"scroll\"><table class=\"bench\"><thead><tr>"
+                          "<th>Requirement</th><th>Benchmark</th><th>This run</th><th>Result</th></tr></thead>"
+                          f"<tbody>{bench}</tbody></table></div>"))
+        if obs and ctx["perf_verdict"][0] != "Passed":
+            cards.append(card("found", "What we found", f"{len(ctx['notes'])} finding{'s' if len(ctx['notes']) != 1 else ''}",
+                              f"<ul class=\"obs\">{obs}</ul>"))
+        if charts.get("throughput"):
+            tnote = ("Requests per second and concurrent users over the run." +
+                     (f" The target line is the peak-hour usage of the existing digital channel ({tgt['peak']:g} req/s) "
+                      f"multiplied by {tgt['factor']:g}, the stress element. Sustained throughput is measured once all "
+                      "users are running." if tgt else " No throughput target: set the peak-hour usage in the test profile."))
+            th = check.get("Throughput and users") or {}
+            cards.append(card("throughput", "Throughput and users", th.get("measured", ""),
+                              f"<p class=\"note\">{e(tnote)}</p>{charts['throughput']}"))
+        bp = ctx.get("bp")
+        perf_note = (f"The configured limit is an average of {a.avg_ms:g} ms per endpoint response. " +
+                     (f"Degradation point at about {bp['users']:,.0f} concurrent users: from there, an endpoint’s average "
+                      f"or the 5xx share stayed over the benchmark for {a.sustain} seconds or more." if bp else
+                      f"No degradation point: no endpoint’s average stayed above {a.avg_ms:g} ms for {a.sustain} "
+                      "seconds or more."))
+        perf = [f"<p class=\"note\">{e(perf_note)}</p>"]
+        if charts.get("avg_time"):
+            perf.append("<h3>Average response time per endpoint over time</h3><p class=\"note\">10-second rolling "
+                        "average. The slowest four endpoints are shown separately; the rest as their mean. Endpoints "
+                        "called less than once every 5 seconds, such as payment submissions, show each call as a dot.</p>"
+                        + charts["avg_time"])
+        if charts.get("split"):   # one chart: each bar is the endpoint's average, split into where the time went
+            perf.append("<h3>Average response time per endpoint</h3><p class=\"note\">Over the whole run, slowest first, "
+                        "against the benchmark (dashed line). Each bar is split into where the time goes: "
+                        "<b>connection setup</b> is paid only when a new connection is opened (TCP and TLS handshake), so "
+                        "it is spread over all requests; <b>network round trip</b> is the measured time to reach the "
+                        "resource server and back; <b>server processing</b> is the rest of the wait for the first byte, an "
+                        "estimate of the financial institution’s own time; <b>download</b> is receiving the response body, "
+                        "which grows with response size.</p>" + charts["split"])
+        else:
+            perf.append("<h3>Average response time per endpoint</h3><p class=\"note\">Over the whole run, slowest first, "
+                        f"against the benchmark.</p>{charts['endpoints']}")
+        if charts.get("network"):
+            perf.append("<h3>Network latency over time</h3><p class=\"note\">The network round trip is measured every "
+                        "5 seconds by opening a TCP connection to the resource server. If both lines rise together, the "
+                        "network slowed down; if only the wait for the first byte rises, the server did. A TCP connect "
+                        "also includes the server accepting the connection, so it can rise briefly when many connections "
+                        "open at once, for example at the start of a run.</p>" + charts["network"])
+        if charts.get("latency"):
+            perf.append("<h3>Response time percentiles</h3><p class=\"note\">For engineers: p50, p95 and p99 across all "
+                        "endpoints. Informational only; Locust rounds these (10 ms steps between 100 ms and 1 s).</p>"
+                        + charts["latency"])
+        pc = check.get("Performance") or {}
+        cards.append(card("performance", "Performance", pc.get("measured", ""), "".join(perf)))
+
+        errs = ["<p class=\"note\">Only 5xx responses count towards the benchmark. Other errors are shown separately "
+                "so their cause is visible.</p>"]
+        if charts.get("e5xx"):
+            errs.append(f"<h3>5xx errors</h3>{charts['e5xx']}")
+            errs.append("<h3>Other errors</h3><p class=\"note\">Every error that isn’t a 5xx, by type: 4xx responses, "
+                        "which OBL attributes to the TPP, and requests that got no reply. Shown so their cause is "
+                        "visible; they don’t count towards the error rate benchmark.</p>"
+                        + (charts.get("eother") or "<p class=\"note\">No other errors in this run.</p>"))
+        elif charts.get("errors"):
+            errs.append("<h3>All errors</h3><p class=\"note\">This run was recorded before errors were split by type, "
+                        "so 5xx and other errors are shown together here; the error rate benchmark above counts 5xx "
+                        "only.</p>" + charts["errors"])
+        errs.append("<h3>Errors by type</h3><p class=\"note\">Every error the financial institution returned, grouped by "
+                    "type, with where and when it happened and an example message.</p>"
+                    "<div class=\"scroll\"><table><thead><tr><th class=\"l\">Type</th><th class=\"l\">Counts towards "
+                    "benchmark</th><th>Requests</th><th>Share</th><th class=\"l\">Where / when</th><th class=\"l\">"
+                    f"Example message</th></tr></thead><tbody>{et}</tbody></table></div>")
+        ec = check.get("Error rate") or {}
+        other = sum(r["count"] for r in ctx["error_types"] if not r["counts"])
+        enote = ec.get("measured", "") + (f" · {other:,} other errors" if other else "")
+        cards.append(card("errors", "Error rate", enote, "".join(errs)))
+
+        api_eps = [x for x in ctx["endpoints"] if is_api(x)]
+        failing = sum(1 for x in api_eps if not x["ok"])
+        cards.append(card("endpoints", "Endpoints summary",
+                          f"{len(api_eps)} endpoints · " + (f"{failing} failing" if failing else "all pass"),
+                          f"<p class=\"note\">Sorted by average response time. An endpoint passes when its average is "
+                          f"≤ {a.avg_ms:g} ms and 5xx ≤ {a.max_5xx_pct:g}%. Token and settings lines are shown for "
+                          "information only.</p><div class=\"scroll\"><table><thead><tr><th class=\"l\">Endpoint</th>"
+                          "<th>Requests</th><th>Average</th><th>Server (est.)</th><th>p95</th><th>5xx</th><th>4xx</th>"
+                          f"<th>Status</th></tr></thead><tbody>{rows}</tbody></table></div>"))
     if "schema" in ctx["suites"]:
-        parts.append(schema_html(ctx, 5))
-    parts.append(f"<footer>Generated {e(fmt_time(datetime.now(timezone.utc).timestamp()))} from "
-                 f"{e(os.path.basename(ctx['prefix']))}_*.csv</footer></main>{PDF_JS}</body></html>")
-    return "".join(parts)
+        cards.append(card_from(schema_html(ctx, 0), schema_note(ctx)))
+
+    source = os.path.basename(ctx["prefix"]) + ("_*.csv" if "performance" in ctx["suites"] else "_*")
+    page = (f"<!doctype html><html lang=\"en\" data-theme=\"light\"><head><meta charset=\"utf-8\">"
+            f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{e(ctx['title'])}</title>"
+            f"{THEME_JS}<style>{theme_css()}{CSS}</style></head><body>{APP_HEADER}<main>"
+            f"<div class=\"titlebar\"><div><h1>{e(ctx['title'])}</h1><p class=\"sub\">{e(ctx['subtitle'])}</p></div>"
+            f"<button class=\"pdf\" type=\"button\" id=\"pdfBtn\" data-run=\"{e(run_id)}\">Download PDF</button></div>"
+            + "".join(cards)
+            + f"<footer>Generated {e(fmt_time(datetime.now(timezone.utc).timestamp()))} from {e(source)}</footer>"
+            f"</main>{PDF_JS}</body></html>")
+    # Every "dd Mon YYYY, HH:MM UTC" becomes a <time> the page shows in the reader's time zone.
+    return re.sub(r"\b(\d{2} \w{3} \d{4}, \d{2}:\d{2}) UTC",
+                  lambda m: f"<time datetime=\"{datetime.strptime(m.group(1), '%d %b %Y, %H:%M').strftime('%Y-%m-%dT%H:%M:00Z')}\">"
+                            f"{m.group(0)}</time>", page)
 
 
 def build_md(ctx):
@@ -1289,7 +1437,6 @@ def main():
     p.add_argument("--target", default=os.getenv("OB_BASE_URL", ""), help="API base URL tested")
     p.add_argument("--avg-ms", type=float, help="Maximum average response per endpoint in ms (default from the saved profile or 750 ms)")
     p.add_argument("--max-5xx-pct", type=float, help="Maximum 5xx rate (default from the saved profile or 0.5%%)")
-    p.add_argument("--availability-pct", type=float, default=99.5, help="OBL benchmark: uptime (default 99.5%%)")
     p.add_argument("--sustain", type=int, default=30,
                    help="seconds the target must be missed continuously to call a breaking point (default 30)")
     p.add_argument("--warmup", type=int, default=60,
@@ -1354,10 +1501,10 @@ def main():
     if other_share >= 1.0:
         top = max(other, key=lambda r: r["count"])
         callout_text = (f"Not counted towards the verdict: {other_share:.1f}% of requests got an error other than 5xx, "
-                        f"mostly {top['label']}" + (f", {top['when']}" if top["when"] else "") + ". See 3. Error rate.")
+                        f"mostly {top['label']}" + (f", {top['when']}" if top["when"] else "") + ". See Error rate.")
         callout = (f"<b>Not counted towards the verdict:</b> {other_share:.1f}% of requests got an error other than 5xx, "
                    f"mostly <b>{html.escape(top['label'])}</b>" + (f", {html.escape(top['when'])}" if top["when"] else "")
-                   + ". See <i>3. Error rate</i>.")
+                   + ". See <a href=\"#errors\">Error rate</a>.")
 
     charts = {"endpoints": chart_endpoints([e for e in endpoints if is_api(e)], args.avg_ms)}
     if len(hist) > 1:

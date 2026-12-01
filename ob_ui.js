@@ -49,7 +49,10 @@
     box.addEventListener("toggle", event => {
       if (event.target.open) box.querySelectorAll("details.header-menu[open]").forEach(menu => { if (menu !== event.target) menu.open = false; });
     }, true);
-    document.addEventListener("click", event => { if (!box.contains(event.target)) box.querySelectorAll("details.header-menu[open]").forEach(menu => { menu.open = false; }); });
+    document.addEventListener("click", event => {
+      if (box.contains(event.target) || event.target.closest?.(".guide-panel")) return;   // the guide may open a menu to point into it
+      box.querySelectorAll("details.header-menu[open]").forEach(menu => { menu.open = false; });
+    });
     box.addEventListener("keydown", event => { if (event.key === "Escape") { const menu = event.target.closest("details.header-menu"); if (menu) { menu.open = false; menu.querySelector("summary").focus(); } } });
     window.OzoneTheme?.sync();
     // Who is signed in; admins also get the Users page.
@@ -248,7 +251,9 @@
   }
 
   function toast(text, bad = false) {
-    const message = h("div", {class: "msg" + (bad ? " bad" : ""), role: bad ? "alert" : "status"}, text);
+    const message = h("div", {class: "msg" + (bad ? " bad" : ""), role: bad ? "alert" : "status"},
+      h("span", {class: "msg-text"}, text),
+      h("button", {type: "button", class: "msg-close", "aria-label": "Dismiss notification", title: "Dismiss", onclick: () => message.remove()}, "×"));
     document.querySelector("#toast").append(message);
     setTimeout(() => message.remove(), bad ? 9000 : 4500);
   }
