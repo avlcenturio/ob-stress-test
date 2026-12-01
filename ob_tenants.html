@@ -40,6 +40,10 @@ header button.primary{background:var(--action-fill);border-color:var(--action-fi
 .connection-group + .connection-group{border-top:1px solid var(--line)}
 .connection-group h3{font-size:13px;margin:0;padding:13px 16px 0}
 .connection-group .grid{padding-top:8px}
+.signing-group h3{display:flex;align-items:center;gap:6px}
+.signing-checks{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:10px 16px 16px 32px}
+.signing-checks label{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.signing-checks input{accent-color:var(--accent);width:16px;height:16px;margin:0}
 .oc-credentials{border-top:1px solid var(--line)}
 .oc-credentials>h3{margin:0;padding:14px 16px 0;font-size:15px}
 .oc-credentials>h4{margin:0;padding:14px 16px 0;font-size:14px}
@@ -137,8 +141,6 @@ footer.credit{max-width:1240px;margin:0 auto;padding:0 20px 28px;color:var(--mut
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .mode-options legend{display:flex;align-items:center;gap:6px}
 .mode-hint:empty{display:none}
-.signing-group .scope{display:flex;flex-wrap:wrap;gap:10px 28px;padding:10px 0 0}
-.signing-option{display:inline-flex;align-items:center;gap:6px}
 .scope.compact b{display:inline;white-space:nowrap}
 .mode-hint{margin:0;color:var(--muted);font-size:13px}
 .step-anchor{scroll-margin-top:125px}
@@ -519,13 +521,18 @@ function connectionTabs(sections, group = "connections") {
     panel);
 }
 function signingGroup() {
-  const fields = orderedFields("addresses", [...(consentFlowOn() ? ["sign_auth_requests"] : []),
-    ...(areasOn().includes("PIS") ? ["sign_payments"] : [])]);
-  return el("div", {class: "connection-group signing-group"}, el("h3", {}, "Signing"),
-    el("div", {class: "scope compact"}, fields.map(f => el("span", {class: "signing-option"},
-      el("label", {}, el("input", {type: "checkbox", id: "tenant-" + f.key, checked: val(f.key) === "Yes",
-        onchange: e => { W.values[f.key] = e.target.checked ? "Yes" : "No"; markUnsaved(); }}), el("b", {}, f.label)),
-      f.hint ? UI.fieldInfo("tenant-" + f.key, f.label, f.hint) : ""))));
+  const keys = [...(consentFlowOn() ? ["sign_auth_requests"] : []), ...(areasOn().includes("PIS") ? ["sign_payments"] : [])];
+  const fields = orderedFields("addresses", keys);
+  const info = UI.fieldInfo("signingInfo", "Signing", [
+    el("span", {class: "hint-item"}, el("b", {}, "Sign authorisation requests: "), "the request object in the consent "
+      + "approval link is signed with the tenant’s signing key (PS256), as FAPI requires. Untick to send it unsigned "
+      + "(alg none, ending in a dot) to servers registered to accept that. FAPI security checks always sign."),
+    el("span", {class: "hint-item"}, el("b", {}, "Sign payment requests: "), "end-to-end payment requests carry an "
+      + "x-jws-signature header made with the tenant’s signing key.")]);
+  return el("div", {class: "connection-group signing-group"}, el("h3", {}, "Signing", info),
+    el("div", {class: "signing-checks"}, fields.map(f => el("label", {},
+      el("input", {type: "checkbox", id: "tenant-" + f.key, checked: val(f.key) === "Yes",
+        onchange: e => { W.values[f.key] = e.target.checked ? "Yes" : "No"; markUnsaved(); }}), f.label))));
 }
 function connectionGroup(title, fields) {
   return el("div", {class: "connection-group"}, el("h3", {}, title),
