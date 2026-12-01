@@ -826,6 +826,15 @@ def register(app, environment, run_state=None):
     def ob_profile_tokens(pid):
         if request.method == "POST":
             body = request.get_json(force=True) or {}
+            if body.get("renew"):   # Run preview: renew tokens that expire soon, before starting
+                try:
+                    ids = body.get("consent_ids")
+                    res = core.renew_tokens(pid, consent_ids=set(map(str, ids)) if isinstance(ids, list) else None)
+                except (KeyError, ValueError, core.FlowError) as e:
+                    return fail(e)
+                return ok(tokens=core.token_overview(pid), renewed=res["renewed"],
+                          failed=[{"area": a.upper(), "consent_id": c, "error": err[:200]} for a, c, err in res["failed"]],
+                          stuck=len(res["stuck"]))
             try:
                 if body.get("submit_now"):
                     core.submit_payment_now(pid, body.get("consent_id"))

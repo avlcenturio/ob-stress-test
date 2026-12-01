@@ -302,13 +302,15 @@
     return wrap;
   }
 
-  async function startProfile(profileId) {
+  /* overrides: one-off changes for this run only (see ob_core.run_overrides); the saved profile stays as it is. */
+  async function startProfile(profileId, overrides) {
     const status = await window.OBGuide.fetch("/ob-run/api/status");
     if (!status.ok) throw new Error("Could not check the runner status.");
     const {now} = await status.json();
     if (!Number.isFinite(now)) throw new Error("The runner status was incomplete.");
     const response = await window.OBGuide.fetch("/swarm", {method: "POST",
-      body: new URLSearchParams({ob_profile: profileId, ob_start: "1"})});
+      body: new URLSearchParams({ob_profile: profileId, ob_start: "1",
+        ...(overrides && Object.keys(overrides).length ? {ob_overrides: JSON.stringify(overrides)} : {})})});
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result.success) throw new Error(result.message || "The runner could not start the test.");
     return now;

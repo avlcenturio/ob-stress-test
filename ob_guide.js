@@ -261,7 +261,8 @@
     "run.setup": [
       ['.pick input[name="profile"]', "Select the demo test profile", "Select the ready profile. Next tip can select it for you and open the preview."],
       ["#summary", "Review the run preview", "Confirm the destination, test suites and load settings. For a real test, review any payment submissions before proceeding."],
-      ["#summary button", "Start the simulated test", "Click Run to open the simulated results. Next tip can start it for you."],
+      [".run-settings", "Check the run settings", "Use Adjust to switch tests or API areas on or off and move the load sliders for this run only: the test profile stays as saved. Renew tokens lets you refresh consent tokens before starting."],
+      ["#summary button.big", "Start the simulated test", "Click Run to open the simulated results. Next tip can start it for you."],
     ],
     "run.dashboard": [
       ["#lvFailureOverview", "Compare results against targets", "Compare the measured values and targets. A missed check shows which benchmark was exceeded."],
