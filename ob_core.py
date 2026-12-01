@@ -346,13 +346,12 @@ SCHEMA = [
     F("hh_headers", "addresses", "textarea", "Extra headers", "", "Sent with every FI-facing authorisation server and "
       "Consent Manager call, one per line as Name: value (e.g. Authorization: Bearer …). Stored as a secret.", wide=True,
       show={"auth_methods": "has:headless"}),
-    F("sign_auth_requests", "addresses", "choice", "Sign authorisation requests", "Yes",
+    F("sign_auth_requests", "addresses", "check", "Sign authorisation requests", "Yes",
       "Yes: the request object is signed with the tenant’s signing key (PS256), as FAPI requires. No: it is sent "
       "unsigned (alg none, ending in a dot), for servers registered to accept that. Applies to Browser redirect "
-      "and Ozone headless; FAPI security checks always sign.", choices=["Yes", "No"]),
-    F("sign_payments", "addresses", "choice", "Sign payment requests", "No",
-      "Sign end-to-end payment requests with the tenant’s signing key (x-jws-signature).",
-      choices=["No", "Yes"]),
+      "and Ozone headless; FAPI security checks always sign."),
+    F("sign_payments", "addresses", "check", "Sign payment requests", "No",
+      "Sign end-to-end payment requests with the tenant’s signing key (x-jws-signature)."),
     F("oc_enabled", "addresses", "check", "Integration testing", "No",
       "Also test the financial institution's integration with the platform (for Ozone: its Ozone Connect "
       "implementation). Adds the Integration settings below and the Ozone Connect APIs."),
