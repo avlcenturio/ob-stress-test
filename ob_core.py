@@ -1222,11 +1222,19 @@ class AuthClient:
             with open(key_path, "rb") as fh:
                 request = jwt.encode(claims, fh.read(), algorithm="PS256",
                                      headers={"kid": self.t.get("signing_kid", ""), "typ": "JWT"})
-        else:   # unsigned request object: header.payload. with an empty signature
+            q = {"client_id": self.t["client_id"], "response_type": claims["response_type"], "scope": scope,
+                 "redirect_uri": claims["redirect_uri"], "state": state, "nonce": nonce, "request": request}
+        else:
+            # Unsigned, in the minimal form banks' own test links use: alg none, an empty signature, the
+            # consent in the ID token claims only, and just client_id, response_type, scope and request in the URL.
+            claims = {"aud": d["issuer"], "exp": now + 500, "iss": self.t["client_id"], "scope": scope,
+                      "redirect_uri": self.t.get("redirect_uri", ""), "response_type": claims["response_type"],
+                      "client_id": self.t["client_id"], "nonce": nonce, "state": state, "nbf": now,
+                      "claims": {"id_token": intent}}
             b64 = lambda o: base64.urlsafe_b64encode(json.dumps(o, separators=(",", ":")).encode()).rstrip(b"=").decode()
             request = b64({"alg": "none"}) + "." + b64(claims) + "."
-        q = {"client_id": self.t["client_id"], "response_type": claims["response_type"], "scope": scope,
-             "redirect_uri": claims["redirect_uri"], "state": state, "nonce": nonce, "request": request}
+            q = {"client_id": self.t["client_id"], "response_type": claims["response_type"], "scope": scope,
+                 "request": request}
         ep = d["authorization_endpoint"]
         return ep + ("&" if "?" in ep else "?") + urllib.parse.urlencode(q, quote_via=urllib.parse.quote), state, nonce
 
