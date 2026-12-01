@@ -33,7 +33,7 @@ import time
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 TTY = sys.stdout.isatty() and not os.getenv("NO_COLOR")
 C = {k: (v if TTY else "") for k, v in {"g": "\033[32m", "r": "\033[31m", "y": "\033[33m", "b": "\033[1m",
                                          "d": "\033[2m", "x": "\033[0m"}.items()}
