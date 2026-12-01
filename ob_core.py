@@ -1963,9 +1963,12 @@ def resolve_profile(name_or_id=None):
     return ready[0]["id"]
 
 
-def get_run(pid):
-    """Everything a test needs: the tenant's stable configuration with the profile on top."""
+def get_run(pid, overrides=None):
+    """Everything a test needs: the tenant's stable configuration with the profile on top
+    (and any one-off overrides for this run on top of that, see run_overrides)."""
     p = get_profile(pid)
+    if overrides:
+        p = {**p, **{k: v for k, v in overrides.items() if k in OVERRIDE_KEYS}}
     if not p.get("tenant"):
         raise KeyError("No tenant profile chosen for this test profile.")
     t = get_tenant(p["tenant"])
@@ -1986,7 +1989,108 @@ def get_run(pid):
             on = False
         run["test_" + a.lower()] = "Yes" if on else "No"
         run[a.lower() + "_endpoints"] = ",".join(chosen)   # what the test calls
+    if overrides:
+        run["_overrides"] = override_changes(get_profile(pid), overrides)
     return run
+
+
+# One-off changes for a single run from the Run preview: the saved profile stays as it is.
+OVERRIDE_SUITES = (("suite_functional", "Functional conformance"), ("suite_fapi", "FAPI security"),
+                   ("suite_performance", "Performance"), ("suite_schema", "Schema conformance"))
+OVERRIDE_LOAD = (("users", "Users"), ("user_tps", "Requests per second per user"), ("run_time", "Duration"),
+                 ("spawn_rate", "Ramp-up (users/s)"), ("load_warmup_s", "Warm-up (s)"))
+OVERRIDE_KEYS = {k for k, _ in OVERRIDE_SUITES + OVERRIDE_LOAD} | {"run_" + a.lower() for a in AREAS}
+
+
+def run_overrides(pid, raw):
+    """Checks one-off changes for a run and returns only the ones that differ from the profile.
+    Areas can only be switched off: an area that isn't in the profile has no endpoints or tokens set up."""
+    p, out = get_profile(pid), {}
+    raw = raw if isinstance(raw, dict) else {}
+
+    def number(key, label, lo, hi, whole):
+        v = raw.get(key)
+        if v is None or str(v).strip() == "":
+            return
+        try:
+            n = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"{label}: enter a number.") from None
+        if not lo <= n <= hi:
+            raise ValueError(f"{label} must be between {lo:g} and {hi:g}.")
+        out[key] = str(int(n)) if whole else f"{n:g}"
+    number("users", "Users", 1, 10000, True)
+    number("spawn_rate", "Ramp-up", 0.1, 1000, False)
+    number("user_tps", "Requests per second per user", 0, 1000, False)
+    if raw.get("load_warmup_s") not in (None, ""):
+        try:
+            out["load_warmup_s"] = str(phase_delay_seconds(raw["load_warmup_s"]))
+        except ValueError as e:
+            raise ValueError(f"Warm-up: {e}") from None
+    if raw.get("run_time") not in (None, ""):
+        run_time_seconds(raw["run_time"])
+        out["run_time"] = str(raw["run_time"]).strip()
+    for key, _ in OVERRIDE_SUITES:
+        if key in raw:
+            out[key] = "Yes" if raw[key] in (True, "Yes", "yes", "1", 1) else "No"
+    for a in AREAS:
+        key = "run_" + a.lower()
+        if key in raw and not raw[key] and p.get(key) == "Yes":
+            out[key] = "No"
+    default = {"suite_performance": "Yes", "users": "20", "spawn_rate": "2", "user_tps": "2", "load_warmup_s": "0"}
+    same = lambda k, v: str(p.get(k, default.get(k, "No" if k.startswith("suite_") else ""))).strip() == v
+    out = {k: v for k, v in out.items() if not same(k, v)}
+    if out and all(p.get("run_" + a.lower()) != "Yes" or out.get("run_" + a.lower()) == "No" for a in AREAS):
+        raise ValueError("Keep at least one API area in this run.")
+    return out
+
+
+def override_changes(p, overrides):
+    """[{label, from, to}] for the run's dashboard and report."""
+    labels = dict(OVERRIDE_SUITES + OVERRIDE_LOAD) | {"run_" + a.lower(): a for a in AREAS}
+    toggles = {k for k, _ in OVERRIDE_SUITES} | {"run_" + a.lower() for a in AREAS}
+    shown = lambda k, v: ("On" if v == "Yes" else "Off") if k in toggles else (v or "–")
+    return [{"key": k, "label": labels[k], "from": shown(k, p.get(k, "Yes" if k == "suite_performance" else "")),
+             "to": shown(k, v)} for k, v in overrides.items() if k in labels]
+
+
+def renew_tokens(pid, within=300, consent_ids=None):
+    """Renews consent tokens that have expired or expire within `within` seconds (or exactly the ones in
+    `consent_ids`, whatever their expiry), using their refresh tokens.
+    Returns {"renewed": n, "failed": [(area, consent_id, error)], "stuck": [(area, entry)]} where stuck
+    tokens have no refresh token or couldn't be renewed (authorise a new consent for those)."""
+    auth = AuthClient(get_run(pid))
+    soon = time.time() + within
+    out = {"renewed": 0, "failed": [], "stuck": []}
+    for area, entries in tenant_tokens(pid).items():
+        if area == "pending":
+            continue
+        for e in entries:
+            if e.get("payment_id"):
+                continue
+            if consent_ids is not None:
+                if e.get("consent_id") not in consent_ids:
+                    continue
+            elif (e.get("expires_at") or 0) > soon:
+                continue
+            if not e.get("refresh_token"):
+                out["stuck"].append((area, e))
+                continue
+            try:
+                tok = auth.refresh(e["refresh_token"])
+            except Exception as err:  # noqa: BLE001 - report and carry on with the others
+                out["failed"].append((area, e.get("consent_id"), str(err)))
+                out["stuck"].append((area, e))
+                continue
+
+            def put(store, area=area, cid=e.get("consent_id"), tok=tok, old=e):
+                for x in _tok(store, pid)[area]:
+                    if x.get("consent_id") == cid:
+                        x.update(access_token=tok["access_token"], expires_at=tok["expires_at"],
+                                 refresh_token=tok.get("refresh_token") or old["refresh_token"])
+            update_tokens(put)
+            out["renewed"] += 1
+    return out
 
 
 RUN_TIME = re.compile(r"^\s*(\d+\s*$|(\d+h)?\s*(\d+m)?\s*(\d+s)?\s*$)", re.I)
@@ -2944,7 +3048,7 @@ def run_dashboard(run_id, *, include_history=True):
             "profile": {"id": rec.get("profile_id"), "name": rec.get("profile_name") or ctx.get("profile"),
                         "tenant": rec.get("tenant_name") or ctx.get("tenant"), "mode": ctx.get("mode") or "E2E",
                         "areas": rec.get("areas") or ctx.get("areas") or [], "suites": suites or ["performance"],
-                        "standard": ctx.get("standard")},
+                        "standard": ctx.get("standard"), "changes": ctx.get("changes") or []},
             "traffic": traffic, "benchmarks": benchmarks, "benchmark_rps": sustained,
             "timing": dashboard_timing(tl) if include_history else None,
             "warmup": tl.get("warmup") if include_history else None,
@@ -3020,7 +3124,7 @@ def run_context(run, run_id):
                 **profile_benchmark_limits(run),
                 "standard": f"Ozone Connect · {run.get('oc_spec') or 'UK OBIE'}",
                 "areas": [a for a in INTEGRATION_AREAS if run.get("test_" + a.lower()) == "Yes"],
-                "urls": [{"label": k, "url": v} for k, v in urls if v]}
+                "urls": [{"label": k, "url": v} for k, v in urls if v], "changes": run.get("_overrides") or []}
     d = run.get("discovery") or {}
     urls = [("Discovery document", run.get("well_known")),
             ("Issuer", run.get("issuer") or d.get("issuer")),
@@ -3034,4 +3138,4 @@ def run_context(run, run_id):
             **profile_benchmark_limits(run),
             "standard": f"UK Open Banking v{run.get('version', '')}",
             "areas": [a for a in AREAS if run.get("test_" + a.lower()) == "Yes"],
-            "urls": [{"label": k, "url": v} for k, v in urls if v]}
+            "urls": [{"label": k, "url": v} for k, v in urls if v], "changes": run.get("_overrides") or []}

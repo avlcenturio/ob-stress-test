@@ -79,6 +79,50 @@ details.blocked>summary{color:var(--note)}
 .preview-empty button:disabled{background:var(--chip);color:var(--muted);opacity:1}
 .preview-detail{display:block;color:var(--muted);font-size:13px;margin-top:3px}
 .preview-last{margin:12px 0 0;font-size:13px}
+.run-settings{margin:14px 0 0;border:1px solid var(--line);border-radius:10px;padding:4px 12px 10px}
+.run-settings.editing{border-color:var(--action-fill)}
+.settings-head{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;padding:6px 0 6px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.settings-head h3{margin:0;font-size:14px;font-weight:650}
+.settings-note{color:var(--muted);font-size:12.5px;order:9;flex-basis:100%}
+.settings-note:empty{display:none}
+.settings-head .tweak-count{margin-left:auto}
+.settings-btns{display:flex;gap:6px;margin-left:auto}
+.settings-head .tweak-count:not([hidden])+.settings-btns{margin-left:0}
+.settings-btns button[hidden],.settings-head .tweak-count[hidden]{display:none}
+.run-settings .preview-facts>div{padding:7px 0}
+.run-settings .preview-facts>div[hidden]{display:none}
+.preview-facts dd.rv{display:flex;flex-direction:column;gap:2px}
+.preview-facts .changed>dt{color:var(--note);font-weight:600}
+.run-settings:not(.editing) .changed>dd.rv>.v{color:var(--note)}
+.rv>.v.note{color:var(--note);font-weight:600}
+.rv .was,.slide .was{color:var(--note);font-size:11.5px}
+.rv .was:empty{display:none}
+.rv .lm{display:block}
+.togs{display:flex;flex-wrap:wrap;gap:6px}
+.tog{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:20px;font-size:13px;cursor:pointer;background:var(--card);width:max-content}
+.tog:has(input:checked){border-color:var(--action-fill);background:var(--selected-bg)}
+.tog input{margin:0;width:14px;height:14px;accent-color:var(--action-fill)}
+.sliders{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.slide{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:13px}
+.slide .sl{display:flex;flex-direction:column;line-height:1.25}
+.slide input[type=range]{width:100%;margin:0;accent-color:var(--action-fill);cursor:pointer}
+.slide output{font-variant-numeric:tabular-nums;text-align:right}
+.slide:has(.was:not(:empty)) output{color:var(--note);font-weight:600}
+@media (max-width:560px){.run-settings.editing .preview-facts>div{grid-template-columns:1fr;gap:6px}.slide{grid-template-columns:1fr auto}.slide input[type=range]{grid-column:1/-1;grid-row:2}}
+.tweak-hint{display:block;margin:0;color:var(--muted);font-size:12.5px}
+.tstate{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-bottom:4px}
+.tstate .ok{color:var(--ok)} .tstate .warn{color:var(--note)}
+.renew-dialog{width:min(640px,calc(100% - 32px))}
+.renew-wrap{max-height:50vh;overflow:auto;margin-bottom:14px}
+.renew-table{width:100%;font-size:13px;border-collapse:collapse}
+.renew-table :is(th,td){padding:7px 6px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.renew-table th{font-weight:600;color:var(--muted)}
+.renew-table tr>:first-child{width:22px}
+.renew-table input{margin:2px 0 0;accent-color:var(--action-fill)}
+.renew-table small{display:block;color:var(--muted)}
+.renew-table code{display:inline-block;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.renew-table .warn{color:var(--note)} .renew-table .bad{color:var(--bad)}
+.renew-dialog p.renew-note{font-size:13px}
 .failure-overview .pad{gap:10px}
 .failure-overview ul{margin:0;padding-left:20px}
 .failure-overview li+li{margin-top:4px}
@@ -198,7 +242,15 @@ tr.fdetail td{background:var(--bg)} .fwhy{margin:0 0 8px;color:var(--muted)}
 .run-phase-key span{white-space:nowrap}
 .run-status #lvTime{margin-top:0}
 .run-status .run-facts{gap:14px;margin-top:0}
-.run-status .run-context:not(:empty){padding-top:20px}
+.run-status .run-context:not(:empty){padding-top:12px}
+.run-meta{margin-top:14px;border-top:1px solid var(--line);padding-top:10px;font-size:13px}
+.run-meta>summary{cursor:pointer;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px;list-style:none;width:max-content}
+.run-meta>summary::-webkit-details-marker{display:none}
+.run-meta>summary::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}
+.run-meta[open]>summary::before{transform:rotate(45deg)}
+.run-meta>summary:hover{color:var(--ink)}
+.run-meta>summary small{color:var(--note);font-weight:600}
+.run-meta .run-context:not(:empty){border-top:0;margin-top:10px;padding-top:0}
 .state.done{font-size:16px} .state.done.ok{color:var(--ok)} .state.done.bad{color:var(--bad)}
 .live-head{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
 .state{display:inline-flex;align-items:center;gap:8px;font-weight:600}
@@ -510,60 +562,244 @@ function blockedList(blocked, want) {
         el("a", {class: "btn", href: fixHref(p, fix), "aria-label": "Fix profile " + p.name}, "Fix profile"));
     })));
 }
+// One-off changes for the next run, per profile (kept while the page is open). The saved profile is never changed.
+const TWEAKS = {}, TOKENS = {};
+let editing = false;
+const SUITE_KEYS = [["suite_functional", "Functional conformance", "Functional"], ["suite_fapi", "FAPI security", "FAPI"],
+  ["suite_performance", "Performance", "Performance"], ["suite_schema", "Schema conformance", "Schema"]];
+const LOAD_KEYS = ["users", "user_tps", "run_time", "spawn_rate", "load_warmup_s"];
+const PURPOSE = {"AIS:load": "All: Data access", "AIS:func-limited": "Functional: Limited permissions", "AIS:func-revoke": "Functional: Consent revoke",
+  "PIS:payment": "All: Payment submission", "PIS:checks": "All: Funds checks", "PIS:func": "Functional: Domestic payment", "CoF:load": "All: Funds confirmation"};
+const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800, 14400, 21600, 28800];
+const secondsOf = v => {
+  v = String(v || "").trim().toLowerCase();
+  if (!v) return 0;
+  if (/^\d+$/.test(v)) return Number(v);
+  let t = 0; for (const [, n, u] of v.matchAll(/(\d+)\s*([hms])/g)) t += Number(n) * {h: 3600, m: 60, s: 1}[u];
+  return t;
+};
+const runTimeText = s => s ? [[3600, "h"], [60, "m"], [1, "s"]].reduce((out, [n, u]) => {
+  const k = Math.floor(s / n); s %= n; return k ? out + k + u : out; }, "") : "";
+const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? "" : "s"}`;
+const round1 = n => Math.round(n * 10) / 10;
+const isLoad = e => e.suites.some(s => s === "Performance" || s === "Schema conformance");
+function effective(p) {
+  const t = TWEAKS[p.id] || {};
+  const suites = SUITE_KEYS.filter(([k, name]) => k in t ? t[k] : p.suites.includes(name)).map(([, name]) => name);
+  return {...p, ...Object.fromEntries(LOAD_KEYS.filter(k => k in t).map(k => [k, t[k]])),
+    suites, areas: p.areas.filter(a => t["run_" + a.toLowerCase()] !== false)};
+}
+const changes = p => Object.keys(TWEAKS[p.id] || {}).filter(k => k !== "renew_tokens");
+function setTweak(p, key, value, original) {
+  const t = TWEAKS[p.id] ||= {};
+  if (String(value) === String(original)) delete t[key]; else t[key] = value;
+}
+const areasText = (p, areas) => areas.map(a => `${a} · ${plural(p.tests[a], "endpoint")}`).join(" / ");
+const loadMain = e => {
+  const u = parseFloat(e.users) || 0, r = parseFloat(e.user_tps) || 0;
+  return `${r > 0 ? `~${round1(u * r)} req/s` : `${plural(u, "user")}, random pauses`} · ${humanTime(e.run_time)}`;
+};
+function paymentsText(p, e) {
+  const out = [];
+  if (e.suites.includes("Functional conformance") && e.areas.includes("PIS")) out.push("Functional checks can create test payments.");
+  if (isLoad(e) && e.areas.includes("PIS") && p.pis_submits > 0) out.push(`Load phase: ${p.pis_submits} payment submission${p.pis_submits === 1 ? "" : "s"}, ${p.pis_submit_mode.toLowerCase()}.`);
+  return out;
+}
 function renderSummary() {
   const box = $("#summary"); if (!box) return;
   const p = PROFILES.find(x => x.id === chosen && x.ready);
   box.innerHTML = "";
   box.append(el("h2", {id: "previewTitle"}, "Run preview"));
   if (!p) {
+    editing = false;
     box.append(el("div", {class: "pad preview-empty"},
       el("p", {id: "previewPrompt"}, "Select a test profile to preview and start the run."),
       el("div", {class: "preview-actions"}, el("span"),
         el("button", {class: "big", disabled: true, "aria-describedby": "previewPrompt"}, "Run"))));
     return;
   }
-  const u = parseFloat(p.users) || 0, r = parseFloat(p.user_tps) || 0, peak = parseFloat(p.peak_rps) || 0, f = parseFloat(p.stress_factor) || 2;
-  const functional = p.suites.includes("Functional conformance");
-  const load = p.suites.some(s => s === "Performance" || s === "Schema conformance");
-  const payments = [];
-  if (functional && p.areas.includes("PIS")) payments.push("Functional checks can create test payments.");
-  if (load && p.pis_submits > 0) payments.push(`Load phase: ${p.pis_submits} payment submission${p.pis_submits === 1 ? "" : "s"}, ${p.pis_submit_mode.toLowerCase()}.`);
+  const t = TWEAKS[p.id] || {};
   const last = (p.runs || [])[0];
   const go = el("button", {class: "primary big", onclick: () => start(p, go)}, "Run");
-  const areas = p.areas.map(a => `${a} · ${p.tests[a]} endpoint${p.tests[a] === 1 ? "" : "s"}`).join(" / ");
-  const facts = [["Suites", p.suites.join(" · ")], ["API areas", areas]];
-  if (functional && Number(p.functional_delay_s) > 0)
-    facts.push(["Functional timing", `Starts after ${fmtDur(Number(p.functional_delay_s))}`]);
-  if (load) {
-    const main = `${u} user${u === 1 ? "" : "s"} · ${humanTime(p.run_time)}`;
-    const rate = r > 0 ? `~${Math.round(u * r * 10) / 10} req/s total · ${r} req/s per user` : "Users pause 1–3 s between requests";
-    facts.push(["Load", [main,
-      el("span", {class: "preview-detail"}, rate),
-      el("span", {class: "preview-detail"}, `Ramp-up: ${p.spawn_rate} user${Number(p.spawn_rate) === 1 ? "" : "s"}/s`),
-      Number(p.load_warmup_s) > 0 ? el("span", {class: "preview-detail"}, `${fmtDur(Number(p.load_warmup_s))} warm-up before recording`) : "",
-      p.suites.includes("Performance") && p.benchmark_avg_ms != null ? el("span", {class: "preview-detail"},
-        `Benchmarks · Avg ≤ ${formatLimit(p.benchmark_avg_ms)} ms per endpoint · 5xx ≤ ${formatBenchmarkRate(p.benchmark_5xx_pct)}`) : "",
-      p.suites.includes("Performance") && peak > 0 ? el("span", {class: "preview-detail"}, `Throughput target: ${Math.round(peak * f * 10) / 10} req/s (peak ${peak} × ${f})`) : ""]]);
-  }
-  if (p.areas.includes("PIS")) facts.push(["Payments", payments.join(" ") || "No payment submissions configured.", payments.length ? "note" : ""]);
+  const row = label => { const dd = el("div", {class: "v"}), was = el("small", {class: "was"}), r = el("div", {}, el("dt", {}, label), el("dd", {class: "rv"}, dd, was)); Object.assign(r, {dd, was}); return r; };
+  const rTests = row("Tests"), rAreas = row("API areas"), rTiming = row("Functional timing"), rLoad = row("Load"), rPay = row("Payments"), rTok = row("Tokens");
+  rTok.hidden = true;
+  const badge = el("span", {class: "chip warn tweak-count"});
+  const reset = el("button", {type: "button", class: "small", onclick: () => { for (const k of changes(p)) delete TWEAKS[p.id][k]; renderSummary(); }}, "Reset to profile");
+  const adjust = el("button", {type: "button", class: "small" + (editing ? " primary" : ""), "aria-pressed": String(editing),
+    onclick: () => { editing = !editing; renderSummary(); box.querySelector(".settings-head .adjust")?.focus(); }}, editing ? "Done" : "Adjust");
+  adjust.classList.add("adjust");
+  const loadText = el("div"), sliders = [];
+  // Edit mode: toggles for suites and areas, sliders for load.
+  const toggle = (key, label, on, original, title) => el("label", {class: "tog", "data-tweak": key, title},
+    el("input", {type: "checkbox", checked: on, onchange: ev => {
+      const group = ev.target.closest(".togs");
+      if (![...group.querySelectorAll("input")].some(b => b.checked)) { ev.target.checked = true; toast(`Keep at least one ${group.dataset.what} in the run.`, true); return; }
+      setTweak(p, key, ev.target.checked, original); paint(); }}), el("span", {}, label));
+  const slider = (key, label, {min, max, step, value, original, show, toValue = v => v, fromValue = v => v}) => {
+    const out = el("output"), was = el("small", {class: "was"});
+    const input = el("input", {type: "range", min, max, step, value: fromValue(value), "aria-label": label});
+    const sync = () => {
+      const v = toValue(Number(input.value));
+      out.textContent = show(v); input.setAttribute("aria-valuetext", show(v));
+      was.textContent = String(v) === String(original) ? "" : "Profile: " + show(original);
+    };
+    input.addEventListener("input", () => { sync(); setTweak(p, key, toValue(Number(input.value)), original); paint(); });
+    sync();
+    return el("div", {class: "slide", "data-tweak": key}, el("span", {class: "sl"}, label, was), input, out);
+  };
+  if (editing) {
+    rTests.dd.append(el("div", {class: "togs", "data-what": "test suite"},
+      SUITE_KEYS.filter(([k]) => k !== "suite_fapi" || p.mode !== "Integration").map(([k, name, short]) =>
+        toggle(k, short, k in t ? t[k] : p.suites.includes(name), p.suites.includes(name), name))));
+    if (p.areas.length > 1) rAreas.dd.append(el("div", {class: "togs", "data-what": "API area"},
+      p.areas.map(a => toggle("run_" + a.toLowerCase(), a, t["run_" + a.toLowerCase()] !== false, true, `${a} · ${plural(p.tests[a], "endpoint")}`))));
+    const u = Number(p.users) || 1, r = Number(p.user_tps) || 0, ramp = Number(p.spawn_rate) || 1, warm = Number(p.load_warmup_s) || 0;
+    const dur = secondsOf(p.run_time), rMax = Math.max(5, Math.ceil(r * 3));
+    const steps = [...new Set([...(dur ? [] : [0]), ...DURATIONS, dur])].sort((a, b) => a - b);
+    sliders.push(
+      slider("users", "Users", {min: 1, max: Math.max(50, u * 3), step: 1, value: Number(t.users ?? u), original: u, show: v => plural(v, "user")}),
+      slider("user_tps", "Requests/s per user", {min: 0, max: rMax, step: rMax > 20 ? 1 : 0.1, value: Number(t.user_tps ?? r), original: r,
+        toValue: v => round1(v), show: v => v > 0 ? `${v} req/s` : "Random 1–3 s pauses"}),
+      slider("run_time", "Duration", {min: 0, max: steps.length - 1, step: 1, value: t.run_time ?? runTimeText(dur), original: runTimeText(dur),
+        fromValue: v => steps.indexOf(secondsOf(v)), toValue: i => runTimeText(steps[i]), show: v => humanTime(v)}),
+      slider("spawn_rate", "Ramp-up", {min: 0.5, max: Math.max(20, u), step: 0.5, value: Number(t.spawn_rate ?? ramp), original: ramp,
+        show: v => `${v} user${v === 1 ? "" : "s"}/s`}),
+      slider("load_warmup_s", "Warm-up", {min: 0, max: Math.max(300, warm * 2), step: 5, value: Number(t.load_warmup_s ?? warm), original: warm,
+        show: v => v ? fmtDur(v) : "None"}));
+    rLoad.dd.append(loadText, el("div", {class: "sliders"}, sliders));
+  } else rLoad.dd.append(loadText);
+  const loadHint = el("div", {class: "tweak-hint"}, "Load settings apply when Performance or Schema is in the run.");
+  const rLoadOff = row("Load"); rLoadOff.dd.append(loadHint);
+  const paint = () => {
+    const e = effective(p), tw = TWEAKS[p.id] || {}, n = changes(p).length, load = isLoad(e);
+    const has = keys => keys.some(k => k in tw);
+    const suiteKeys = SUITE_KEYS.map(([k]) => k), areaKeys = p.areas.map(a => "run_" + a.toLowerCase());
+    if (!editing) rTests.dd.textContent = e.suites.join(" · ") || "–";
+    if (!editing || p.areas.length < 2) rAreas.dd.textContent = areasText(p, e.areas);
+    loadText.replaceChildren(el("span", {class: "lm"}, loadMain(e)));
+    rTests.was.textContent = !editing && has(suiteKeys) ? "Profile: " + p.suites.join(" · ") : "";
+    rAreas.was.textContent = !editing && has(areaKeys) ? "Profile: " + areasText(p, p.areas) : "";
+    rLoad.was.textContent = !editing && has(LOAD_KEYS) ? "Profile: " + loadMain(p) : "";
+    rTests.classList.toggle("changed", has(suiteKeys)); rAreas.classList.toggle("changed", has(areaKeys)); rLoad.classList.toggle("changed", has(LOAD_KEYS));
+    rLoad.hidden = !load; rLoadOff.hidden = load || !editing;
+    rTiming.hidden = !(e.suites.includes("Functional conformance") && Number(p.functional_delay_s) > 0);
+    rTiming.dd.textContent = `Starts after ${fmtDur(Number(p.functional_delay_s))}`;
+    const pay = paymentsText(p, e);
+    rPay.hidden = !e.areas.includes("PIS");
+    rPay.dd.textContent = pay.join(" ") || "No payment submissions configured.";
+    rPay.dd.className = "v" + (pay.length ? " note" : "");
+    badge.textContent = n ? plural(n, "change") : ""; badge.hidden = !n; reset.hidden = !n;
+    go.textContent = n ? "Run with changes" : "Run";
+  };
+  const settings = el("section", {class: "run-settings" + (editing ? " editing" : ""), "aria-labelledby": "runSettingsTitle"},
+    el("div", {class: "settings-head"},
+      el("h3", {id: "runSettingsTitle"}, "Run settings"),
+      el("small", {class: "settings-note"}, editing ? "Changes apply to this run only. The profile stays as saved." : ""),
+      badge, el("span", {class: "settings-btns"}, reset, adjust)),
+    el("dl", {class: "preview-facts", "aria-live": "polite"}, rTests, rAreas, rTiming, rLoad, rLoadOff, rPay, rTok));
   box.append(el("div", {class: "pad"},
     el("div", {class: "sname"}, p.name),
     el("div", {class: "preview-target"}, el("strong", {}, p.tenant_name),
       el("span", {}, modeLabel(p)), el("code", {}, p.rs_host || "Target URL unavailable")),
-    el("dl", {class: "preview-facts"}, facts.map(([label, value, cls]) =>
-      el("div", {}, el("dt", {}, label), el("dd", {class: cls}, value)))),
+    settings,
     // Footer pinned to the bottom of the card: last run on the left, actions in the bottom-right corner.
     el("div", {class: "preview-actions"},
       el("p", {class: "preview-last"}, last ? el("a", {href: "/ob-run/" + encodeURIComponent(last.id)},
         `Last run · ${last.summary?.verdict || "Saved"} · ${UI.when(last.summary?.started)}`) : "No saved runs yet."),
       el("div", {class: "row", style: "gap:16px"},
         el("a", {class: "link", href: "/ob-profiles#" + encodeURIComponent(p.id)}, "Edit test profile"), go))));
+  paint();
+  tokenStatus(p, rTok);
+}
+// Consent tokens of the profile: how long they last, renewal before the run, and a dialog to renew any of them.
+const liveTokens = (p, data) => p.areas.flatMap(a => (data[a] || []).filter(x => !x.payment_id && !(a === "PIS" && x.used)).map(x => ({...x, area: a})));
+async function tokenStatus(p, row, force = false) {
+  let data = force ? null : TOKENS[p.id];
+  if (!data) {
+    try { data = TOKENS[p.id] = (await getJSON(`/ob-profiles/api/profiles/${encodeURIComponent(p.id)}/tokens`)).tokens; } catch { return; }
+  }
+  if (chosen !== p.id || !row.isConnected) return;
+  const live = liveTokens(p, data);
+  if (!live.length) { row.hidden = true; return; }
+  const soon = live.filter(x => x.expires_in < 300), renewable = soon.filter(x => x.refresh), stuck = soon.filter(x => !x.refresh);
+  const t = TWEAKS[p.id] ||= {};
+  if (!renewable.length) delete t.renew_tokens;
+  else if (!("renew_tokens" in t)) t.renew_tokens = true;
+  const next = Math.min(...live.map(x => x.expires_in));
+  const state = !soon.length ? el("span", {class: "ok"}, `${plural(live.length, "consent token")} · all valid, next expires in ${fmtDur(next)}`)
+    : el("span", {class: "warn"}, [renewable.length ? `${renewable.length} expired or expiring, renewable` : "",
+        stuck.length ? `${stuck.length} expired with no refresh token: authorise a new consent` : ""].filter(Boolean).join(" · "));
+  row.dd.replaceChildren(
+    el("div", {class: "tstate"}, state, el("button", {type: "button", class: "small", onclick: () => renewDialog(p, row)}, "Renew tokens…")),
+    renewable.length ? el("label", {class: "tog"}, el("input", {type: "checkbox", checked: t.renew_tokens,
+      onchange: ev => { t.renew_tokens = ev.target.checked; }}), el("span", {}, "Renew expiring tokens before starting")) : "",
+    el("small", {class: "tweak-hint"}, "During the run, tokens that expire are renewed automatically."));
+  row.hidden = false;
+}
+function renewDialog(p, row) {
+  const live = liveTokens(p, TOKENS[p.id] || {});
+  const count = el("span");
+  const submit = el("button", {type: "submit", value: "ok", class: "primary"}, "Renew selected");
+  const update = () => { const n = dialog.querySelectorAll("tbody input:checked").length; submit.disabled = !n; submit.textContent = n ? `Renew ${plural(n, "token")}` : "Renew selected"; };
+  const rows = live.map(x => {
+    const left = x.expires_in, exp = left <= 0 ? el("span", {class: "bad"}, "Expired") : el("span", {class: left < 300 ? "warn" : ""}, fmtDur(left) + " left");
+    return el("tr", {},
+      el("td", {}, el("input", {type: "checkbox", value: x.consent_id, disabled: !x.refresh, checked: x.refresh && left < 300,
+        "aria-label": `Renew ${x.area} ${PURPOSE[x.area + ":" + x.role] || x.role} token ${x.consent_id}`, onchange: update})),
+      el("td", {}, el("b", {}, x.area), el("small", {}, PURPOSE[x.area + ":" + x.role] || x.role || "")),
+      el("td", {}, el("code", {title: x.consent_id}, x.consent_id)),
+      el("td", {}, exp, x.refresh ? "" : el("small", {}, "No refresh token")));
+  });
+  const dialog = el("dialog", {class: "stop-dialog renew-dialog", "aria-labelledby": "renewTitle"},
+    el("form", {method: "dialog"},
+      el("h2", {id: "renewTitle"}, "Renew consent tokens"),
+      el("p", {}, "Get fresh access tokens with each consent's refresh token. The consents stay the same."),
+      el("div", {class: "renew-wrap"}, el("table", {class: "renew-table"},
+        el("thead", {}, el("tr", {}, el("th", {}, el("input", {type: "checkbox", "aria-label": "Select all renewable tokens",
+          onchange: ev => { dialog.querySelectorAll("tbody input:not(:disabled)").forEach(b => { b.checked = ev.target.checked; }); update(); }})),
+          el("th", {}, "Consent"), el("th", {}, "ID"), el("th", {}, "Expires"))),
+        el("tbody", {}, rows))),
+      live.some(x => !x.refresh) ? el("p", {class: "renew-note"}, "Tokens without a refresh token can't be renewed: authorise a new consent under ",
+        el("a", {href: "/ob-profiles#" + encodeURIComponent(p.id)}, "Test profiles → Tokens"), ".") : "",
+      el("div", {class: "row"}, el("button", {type: "submit", value: "cancel"}, "Cancel"), submit)));
+  dialog.addEventListener("submit", async ev => {
+    if (ev.submitter?.value !== "ok") return;
+    ev.preventDefault();
+    const ids = [...dialog.querySelectorAll("tbody input:checked")].map(b => b.value);
+    submit.disabled = true; submit.textContent = "Renewing…";
+    try {
+      const r = await (await window.OBGuide.fetch(`/ob-profiles/api/profiles/${encodeURIComponent(p.id)}/tokens`,
+        {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({renew: true, consent_ids: ids})})).json();
+      if (!r.ok) throw new Error(r.error || "Token renewal failed.");
+      TOKENS[p.id] = r.tokens;
+      if (r.failed?.length) toast(`${plural(r.failed.length, "token")} couldn't be renewed: ${r.failed[0].error}`, true);
+      else toast(`Renewed ${plural(r.renewed, "token")}.`);
+      dialog.close();
+      tokenStatus(p, row);
+    } catch (e) { toast(e.message, true); update(); }
+  });
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  update();
+  dialog.showModal();
 }
 async function start(p, btn) {
   const label = btn.textContent;
   btn.disabled = true; btn.textContent = "Starting…";
+  const {renew_tokens: renew, ...changes} = TWEAKS[p.id] || {};
   try {
-    followStart(await UI.startProfile(p.id));
+    if (renew) {
+      btn.textContent = "Renewing tokens…";
+      const r = await (await window.OBGuide.fetch(`/ob-profiles/api/profiles/${encodeURIComponent(p.id)}/tokens`,
+        {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({renew: true})})).json();
+      if (!r.ok) throw new Error(r.error || "Token renewal failed.");
+      delete TOKENS[p.id];
+      if (r.failed?.length) toast(`${plural(r.failed.length, "token")} couldn't be renewed: ${r.failed[0].error}`, true);
+      else if (r.renewed) toast(`Renewed ${plural(r.renewed, "token")}.`);
+      btn.textContent = "Starting…";
+    }
+    followStart(await UI.startProfile(p.id, changes));
   } catch (e) { toast("Could not start: " + e.message, true); btn.disabled = false; btn.textContent = label; }
 }
 function followStart(since) {
@@ -811,7 +1047,9 @@ function showDash() {
             el("span", {class: "run-progress-value", "aria-hidden": "true"})),
           el("div", {id: "lvPhaseKey", class: "run-phase-key"}),
           el("div", {id: "lvTime"}),
-          el("dl", {class: "run-facts run-context", id: "lvMeta"})))),
+          el("details", {class: "run-meta"},
+            el("summary", {}, "Run details", el("small", {id: "lvMetaNote"})),
+            el("dl", {class: "run-facts run-context", id: "lvMeta"}))))),
     el("div", {id: "lvTrend"}),
     el("div", {class: "result-tabs", id: "resultTabs", role: "tablist", "aria-label": "Test scope"}),
     el("div", {id: "result-load", role: "tabpanel", "aria-labelledby": "tab-load", tabindex: 0, hidden: true},
@@ -1171,13 +1409,16 @@ function renderDash(st) {
   const p = st.profile || {};
   setText($("#lvTitle"), p.name || "Running");
   const meta = $("#lvMeta");
+  const nChanged = (p.changes || []).length;
+  setText($("#lvMetaNote"), nChanged ? `${nChanged} changed for this run` : "");
   const suites = (p.suites || []).map(s => ({
     performance: "Performance", schema: "Schema conformance", functional: "Functional conformance", fapi: "FAPI security",
   }[s] || s));
   const profile = PROFILES.find(item => item.id === p.id);
   const facts = [["Test profile", p.name, profile && "/ob-profiles#" + encodeURIComponent(profile.id)],
     ["Tenant profile", p.tenant, profile?.tenant && profile.tenant_name === p.tenant && "/ob-tenants#" + encodeURIComponent(profile.tenant)], ["Testing mode", p.mode && (p.mode === "Integration" ? "Ozone Connect" : "End-to-end")],
-    ["API scope", (p.areas || []).join(" · ")], ["Test suites", suites.join(" · ")], ["Standard", p.standard]];
+    ["API scope", (p.areas || []).join(" · ")], ["Test suites", suites.join(" · ")], ["Standard", p.standard],
+    ["Changed for this run", (p.changes || []).map(c => `${c.label} ${c.from} → ${c.to}`).join(" · ")]];
   if (contentChanged(meta, facts)) meta.replaceChildren(...facts.filter(([, value]) => value).map(([label, value, href]) =>
     el("div", {}, el("dt", {}, label), el("dd", {}, value, href ? el("a", {class: "profile-edit", href, "aria-label": "Edit " + label.toLowerCase() + " " + value}, "Edit") : ""))));
   const stopping = !finished && (st.state === "stopping" || st.state === "cleanup" || (st.state === "stopped" && !st.record));

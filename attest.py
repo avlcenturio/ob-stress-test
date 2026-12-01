@@ -227,38 +227,17 @@ def cmd_tokens(a):
     except KeyError as e:
         print(f"{C['r']}{e}{C['x']}", file=sys.stderr)
         return 2
-    soon = time.time() + 300   # renew anything expiring in the next 5 minutes too
     renewed = failed = replaced = 0
     stuck = []   # (area, entry) that are expired and couldn't be renewed
     if a.renew or a.authorise:
-        auth = core.AuthClient(run)
-        for area, entries in core.tenant_tokens(pid).items():
-            if area == "pending":
-                continue
-            for e in entries:
-                if (e.get("expires_at") or 0) > soon or e.get("payment_id"):
-                    continue
-                if not e.get("refresh_token"):
-                    stuck.append((area, e))
-                    continue
-                try:
-                    tok = auth.refresh(e["refresh_token"])
-                except Exception as err:  # noqa: BLE001 - report and carry on with the others
-                    stuck.append((area, e))
-                    if not a.authorise:
-                        failed += 1
-                        print(f"{C['r']}  ✘ {area.upper()} {e.get('consent_id')}: {err}{C['x']}")
-                    else:
-                        print(f"{C['y']}  {area.upper()} {e.get('consent_id')} can't be renewed ({str(err)[:120]}); replacing it.{C['x']}")
-                    continue
-
-                def put(store, area=area, cid=e.get("consent_id"), tok=tok, old=e):
-                    for x in core._tok(store, pid)[area]:
-                        if x.get("consent_id") == cid:
-                            x.update(access_token=tok["access_token"], expires_at=tok["expires_at"],
-                                     refresh_token=tok.get("refresh_token") or old["refresh_token"])
-                core.update_tokens(put)
-                renewed += 1
+        res = core.renew_tokens(pid)   # anything expired or expiring in the next 5 minutes
+        renewed, stuck = res["renewed"], res["stuck"]
+        for area, cid, err in res["failed"]:
+            if a.authorise:
+                print(f"{C['y']}  {area.upper()} {cid} can't be renewed ({err[:120]}); replacing it.{C['x']}")
+            else:
+                failed += 1
+                print(f"{C['r']}  ✘ {area.upper()} {cid}: {err}{C['x']}")
     if a.authorise:
         for area, e in stuck:
             role = e.get("role") or ("payment" if area == "pis" else "load")

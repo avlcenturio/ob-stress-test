@@ -105,19 +105,27 @@ def add_pages(environment, **_):
             if (run.get("finishing") or (runner and runner.state in ("spawning", "running", "cleanup", "stopping"))
                     or any(g is not None and not g.dead for g in pending)):
                 return jsonify(success=False, message="A test is already running or preparing its report."), 409
+        pid = request.form["ob_profile"]
         try:
-            p = core.get_profile(request.form["ob_profile"])
-            run_cfg = core.get_run(request.form["ob_profile"])
+            overrides = run.get("overrides") or {}
+            if fresh_start:   # one-off changes from the Run preview, for this run only
+                overrides = core.run_overrides(pid, json.loads(request.form.get("ob_overrides") or "{}"))
+            p = {**core.get_profile(pid), **overrides}
+            run_cfg = core.get_run(pid, overrides)
         except KeyError:
             if fresh_start:
                 return jsonify(success=False, message="The test profile is unavailable."), 404
             return None
+        except ValueError as e:
+            return jsonify(success=False, message=str(e)), 400
         if fresh_start:
             issues = core.validate_profile(run_cfg)
             if issues:
                 return jsonify(success=False, message=" ".join(issues)), 400
+        if fresh_start:
+            run["overrides"] = overrides
         form = [(k, v) for k, v in request.form.items(multi=True)
-                if k not in ("user_count", "spawn_rate", "run_time", "host", "ob_user_tps", "ob_start")]
+                if k not in ("user_count", "spawn_rate", "run_time", "host", "ob_user_tps", "ob_start", "ob_overrides")]
         form += [("user_count", str(int(float(p.get("users") or 1)))), ("spawn_rate", str(p.get("spawn_rate") or 1)),
                  ("host", run_cfg.get("rs_host", "")), ("ob_user_tps", str(p.get("user_tps") or ""))]
         run["deferred_run_time"] = None
@@ -337,7 +345,7 @@ def set_rate(tps):
 def configure(environment):
     o = environment.parsed_options
     pid = core.resolve_profile((getattr(o, "ob_profile", "") or "").strip() or None)
-    t = core.get_run(pid)
+    t = core.get_run(pid, run.get("overrides") if not getattr(o, "headless", False) else None)
     issues = core.validate_profile(t)
     if issues:
         raise ValueError(f"Test profile '{t.get('name')}' isn't ready: " + " ".join(issues))
@@ -1343,7 +1351,8 @@ def add_run_status(environment, **_):
             "now": now, "live_rps": live_rps(now),
             "profile": ({"id": cfg.tid, "name": cfg.t.get("profile_name") or cfg.t.get("name"),
                          "tenant": cfg.t.get("tenant_name"), "mode": cfg.mode, "areas": cfg.areas,
-                         "suites": cfg.suites, "host": cfg.host} if cfg.ready else None),
+                         "suites": cfg.suites, "host": cfg.host, "changes": cfg.t.get("_overrides") or []}
+                        if cfg.ready else None),
             "error": cfg.error,
             "users": r.user_count if r else 0, "target_users": getattr(r, "target_user_count", None),
             "user_tps": getattr(cfg, "tps", None),
