@@ -7,6 +7,7 @@ Files, all in the folder Locust is started from:
   ob_tokens.json         tokens and pending authorisations, per tenant
   certs/<tenant-id>/     uploaded certificates and keys
 """
+import base64
 import json
 import math
 import os
@@ -345,6 +346,10 @@ SCHEMA = [
     F("hh_headers", "addresses", "textarea", "Extra headers", "", "Sent with every FI-facing authorisation server and "
       "Consent Manager call, one per line as Name: value (e.g. Authorization: Bearer …). Stored as a secret.", wide=True,
       show={"auth_methods": "has:headless"}),
+    F("sign_auth_requests", "addresses", "choice", "Sign authorisation requests", "Yes",
+      "Yes: the request object is signed with the tenant’s signing key (PS256), as FAPI requires. No: it is sent "
+      "unsigned (alg none, ending in a dot), for servers registered to accept that. Applies to Browser redirect "
+      "and Ozone headless; FAPI security checks always sign.", choices=["Yes", "No"]),
     F("sign_payments", "addresses", "choice", "Sign payment requests", "No",
       "Sign end-to-end payment requests with the tenant’s signing key (x-jws-signature).",
       choices=["No", "Yes"]),
@@ -476,6 +481,7 @@ def list_tenants():
 def _migrate_tenant(raw):
     t = {**new_tenant_values(), **raw}
     t["sign_payments"] = "Yes" if t.get("sign_payments") == "Yes" else "No"
+    t["sign_auth_requests"] = "No" if t.get("sign_auth_requests") == "No" else "Yes"
     if "oc_enabled" not in raw and raw.get("mode") == "Integration":   # older profiles: testing mode on the tenant
         t["oc_enabled"] = "Yes"
     if "oc_ca_check" not in raw and raw.get("oc_base_uri"):
@@ -1197,9 +1203,11 @@ class AuthClient:
 
     def authorise_url(self, consent_id, area):
         import jwt  # PyJWT
+        signed = self.t.get("sign_auth_requests") != "No"
         key_path = fpath(self.t.get("signing_key"))
-        if not key_path or not os.path.exists(key_path):
-            raise FlowError("The signing key is needed to sign the request object (Certificates).")
+        if signed and (not key_path or not os.path.exists(key_path)):
+            raise FlowError("The signing key is needed to sign the request object (Certificates), or set "
+                            "Sign authorisation requests to No (Connections → Signing).")
         d = self.endpoints(for_consent=True)
         state, nonce = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
         scope = "openid " + SCOPE[area]
@@ -1211,9 +1219,13 @@ class AuthClient:
                   "redirect_uri": self.t.get("redirect_uri", ""), "scope": scope, "state": state, "nonce": nonce,
                   "max_age": 86400, "iat": now, "nbf": now, "exp": now + 3600, "jti": str(uuid.uuid4()),
                   "claims": {"userinfo": intent, "id_token": {**intent, "acr": acr}}}
-        with open(key_path, "rb") as fh:
-            request = jwt.encode(claims, fh.read(), algorithm="PS256",
-                                 headers={"kid": self.t.get("signing_kid", ""), "typ": "JWT"})
+        if signed:
+            with open(key_path, "rb") as fh:
+                request = jwt.encode(claims, fh.read(), algorithm="PS256",
+                                     headers={"kid": self.t.get("signing_kid", ""), "typ": "JWT"})
+        else:   # unsigned request object: header.payload. with an empty signature
+            b64 = lambda o: base64.urlsafe_b64encode(json.dumps(o, separators=(",", ":")).encode()).rstrip(b"=").decode()
+            request = b64({"alg": "none"}) + "." + b64(claims) + "."
         q = {"client_id": self.t["client_id"], "response_type": claims["response_type"], "scope": scope,
              "redirect_uri": claims["redirect_uri"], "state": state, "nonce": nonce, "request": request}
         ep = d["authorization_endpoint"]

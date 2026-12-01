@@ -290,6 +290,7 @@ async function openWizard(id, startStep) {
     values.client_auth = "client_secret_basic";
     values.ca_check = values.oc_ca_check = "Accept self-signed certificates";
     values.sign_payments = "No";
+    values.sign_auth_requests = "Yes";
     if (!values.redirect_uri) values.redirect_uri = META.callback;   // approvals come straight back to this app
     Object.assign(values, OBGuide.demoDefaults("tenant"));
     W = {id: null, values, files: {}, tokens: null, issues: [], credentials: null, step: "basics", discovery: {}};
@@ -596,7 +597,8 @@ function stepContent(step) {
           hint: "Only used to approve consents. Tokens are pasted for this tenant, so it can stay empty."} : f)),
       connectionGroup("Client credentials", orderedFields("addresses", ["client_auth", "client_id", "client_secret"])),
 
-      areasOn().includes("PIS") ? connectionGroup("Payment signing", orderedFields("addresses", ["sign_payments"])) : ""),
+      consentFlowOn() || areasOn().includes("PIS") ? connectionGroup("Signing", orderedFields("addresses",
+        [...(consentFlowOn() ? ["sign_auth_requests"] : []), ...(areasOn().includes("PIS") ? ["sign_payments"] : [])])) : ""),
       authMethods().includes("headless") ? el("section", {class: "card"}, sectionHeading("Ozone headless", "ozoneHeadless"),
         el("p", {class: "pad", style: "margin:0;color:var(--muted)"}, "This tool plays the financial institution’s side of "
           + "the consent journey for a test PSU: it passes the authorisation request to the FI-facing authorisation server, "
