@@ -346,6 +346,12 @@ html.result-full-open{overflow:hidden}
 .tile.bad .v{color:var(--bad)}
 .charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 @media(max-width:880px){.charts{grid-template-columns:minmax(0,1fr)}}
+.load-chart-head:has(.rt-pick){flex-wrap:wrap}
+.rt-head{display:flex;align-items:center;gap:8px}
+.rt-head .seg button{height:30px;padding:0 10px;font-size:13px}
+.rt-pick{flex-basis:100%;display:flex}
+.rt-pick:has(.rt-endpoint[hidden]){display:none}
+.rt-endpoint{height:32px;width:100%;max-width:340px;font-size:13px}
 .load-chart-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;border-bottom:1px solid var(--line)}
 .load-chart-head h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 10px;margin:0;font-size:15px}
 .load-chart-head h2 small{font-size:13px;color:var(--muted);font-weight:400}
@@ -988,7 +994,7 @@ function resultDisclosure(id, title, countId, tableId) {
 }
 const LOAD_CHARTS = {
   chRps: ["Throughput", "requests/s and concurrent users"],
-  chRt: ["Average response time by endpoint", ""],
+  chRt: ["Response times", ""],
   chPercentiles: ["Response time percentiles", "rolling p50, p95 and p99"],
   chHttp: ["HTTP error and failure rates", "per second"],
   chNetwork: ["Network latency over time", "TCP probes and wait for the first byte"],
@@ -1004,20 +1010,42 @@ function chartIcon(label, path, onclick, opensDialog = false) {
     autofocus: !opensDialog, onclick}, icon);
 }
 
+/* Response times: average per endpoint (bars) or the average over time (line), for all endpoints or one. */
+const rtPref = (key, fallback) => { try { return localStorage.getItem("ob.rt." + key) ?? fallback; } catch { return fallback; } };
+const rtView = {mode: rtPref("mode", "bars"), endpoint: rtPref("endpoint", "")};
+function setRtView(change) {
+  Object.assign(rtView, change);
+  try { for (const [k, v] of Object.entries(change)) localStorage.setItem("ob.rt." + k, v); } catch { /* per-viewer only */ }
+  const box = $("#chRt");
+  if (box) { box.replaceChildren(); delete box.dataset.key; box._lineGeometry = null; box._setCursor = null; }
+  if (S) renderLoadChart("chRt", box, S);
+}
+function rtControls() {
+  const seg = el("div", {class: "seg rt-mode", role: "group", "aria-label": "Response time view"},
+    [["bars", "By endpoint"], ["line", "Over time"]].map(([mode, label]) => el("button", {type: "button",
+      "data-mode": mode, "aria-pressed": String(rtView.mode === mode), onclick: () => setRtView({mode})}, label)));
+  const pick = el("select", {class: "rt-endpoint", "aria-label": "Endpoint", hidden: rtView.mode !== "line",
+    onchange: e => setRtView({endpoint: e.target.value})}, el("option", {value: ""}, "All endpoints"));
+  return [seg, el("div", {class: "rt-pick"}, pick)];
+}
+
 function loadChartCard(id, title, note) {
   const expand = chartIcon("Expand " + title, "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5", () => openLoadChart(id), true);
-  expand.hidden = id === "chRt";
+  expand.hidden = id === "chRt" && rtView.mode === "bars";
   return el("section", {class: "card"},
-    el("div", {class: "load-chart-head"}, el("h2", {}, title, note ? el("small", {}, note) : ""), expand),
-    el("div", {class: id === "chRt" ? "endpoint-bars" : "chart", id}));
+    el("div", {class: "load-chart-head"}, el("h2", {}, title, note || id === "chRt" ? el("small", {}, note) : ""),
+      ...(id === "chRt" ? (([seg, pick]) => [el("div", {class: "rt-head"}, seg, expand), pick])(rtControls()) : [expand])),
+    el("div", {class: id === "chRt" && rtView.mode === "bars" ? "endpoint-bars" : "chart", id}));
 }
 
 function openLoadChart(id) {
   const dialog = $("#loadChartDialog"), box = $("#loadChartLarge");
-  const [title, note] = LOAD_CHARTS[id];
+  const [title, baseNote] = LOAD_CHARTS[id];
+  const note = id === "chRt" && rtView.mode === "line" ? (rtView.endpoint || "all endpoints") + " · average per second" : baseNote;
   dialog.dataset.chart = id;
   $("#loadChartDialogTitle").replaceChildren(title, note ? el("small", {}, note) : "");
-  box.className = id === "chRt" ? "endpoint-bars" : "chart";
+  box.className = id === "chRt" && rtView.mode === "bars" ? "endpoint-bars" : "chart";
+  box.replaceChildren();
   delete box.dataset.key;
   box._setCursor = null;
   box._lineGeometry = null;
@@ -1517,10 +1545,24 @@ function renderLoad(st, finished) {
       el("td", {class: "n", style: b.avg_ms != null && e.avg_ms > b.avg_ms ? "color:var(--bad)" : ""}, fmtMs(e.avg_ms)),
       el("td", {class: "n"}, fmtMs(e.p95_ms)), el("td", {class: "n"}, formatRps(e.rps)))))
     : el("div", {class: "pad"}, finished ? "No API requests were recorded." : "Waiting for the first responses…"));
-  const errors = st.errors;
-  $("#failureCount").textContent = errors.length === 15 ? "Top 15 groups" : `${errors.length} ${errors.length === 1 ? "group" : "groups"}`;
+  const errors = st.errors, slowGroups = st.slow || [], slowMs = st.slow_ms || b.avg_ms;
+  const groups = errors.length + slowGroups.length;
+  $("#failureCount").textContent = (errors.length === 15 ? "Top 15 groups" : `${groups} ${groups === 1 ? "group" : "groups"}`)
+    + (slowGroups.length ? ` · ${slowGroups.length} slow` : "");
   const errorTable = $("#lvErrors");
-  if (contentChanged(errorTable, [st.run_id, errors])) errorTable.replaceChildren(errors.length ? el("table", {class: "request-errors-table"},
+  const slowRow = e => {
+    const endpoint = e.name.match(/^(?:[A-Z]+\s+)?(\/[^\s?]*)/)?.[1];
+    const filters = new URLSearchParams({tab: "requests", run_id: st.run_id, method: e.method, kept: "slow"});
+    if (endpoint) filters.set("endpoint", endpoint);
+    return el("tr", {},
+      el("td", {}, el("span", {class: "chip warn"}, "Slow")),
+      el("td", {}, el("span", {class: "m " + e.method}, e.method)),
+      el("td", {class: "mono"}, e.name),
+      el("td", {class: "error-detail"}, `Successful, but slower than ${fmtMs(slowMs)}. Slowest: ${fmtMs(e.max_ms)}.`),
+      el("td", {class: "n"}, fmtNum(e.count)),
+      el("td", {}, st.run_id && endpoint ? el("a", {class: "link", href: "/ob-logs?" + filters}, "View logs") : "–"));
+  };
+  if (contentChanged(errorTable, [st.run_id, errors, slowGroups])) errorTable.replaceChildren(groups ? el("table", {class: "request-errors-table"},
     el("tr", {}, ["HTTP status", "Method", "Endpoint", "Error details", "Count", "Logs"].map(label => el("th", {}, label))),
     errors.map(e => {
       const status = e.status == null ? null : Number(e.status);
@@ -1538,8 +1580,8 @@ function renderLoad(st, finished) {
         el("td", {class: "error-detail"}, code ? el("span", {class: "freq"}, code) : "", e.error),
         el("td", {class: "n"}, fmtNum(e.count)),
         el("td", {}, st.run_id && endpoint ? el("a", {class: "link", href: "/ob-logs?" + filters}, "View logs") : "–"));
-    }))
-    : el("div", {class: "pad"}, "No request failures recorded."));
+    }), slowGroups.map(slowRow))
+    : el("div", {class: "pad"}, "No request failures or slow calls recorded."));
 }
 
 function endpointBarViewport(box, list, ...children) {
@@ -1564,6 +1606,7 @@ function renderEndpointChart(box, st) {
   const endpoints = st.endpoints.filter(e => e.http_4xx != null && e.requests > 0 && e.avg_ms != null)
     .sort((a, b) => b.avg_ms - a.avg_ms || a.name.localeCompare(b.name) || a.method.localeCompare(b.method));
   if (box.id === "chRt") box.previousElementSibling.querySelector(".chart-icon").hidden = endpoints.length < 2;
+  if (box.id === "chRt") box.previousElementSibling.querySelector("h2 small")?.replaceChildren("average per endpoint");
   const key = JSON.stringify([target, st.state === "finished", endpoints.map(e => [e.name, e.method, e.avg_ms, e.requests])]);
   if (box.dataset.key === key) {
     box._updateEndpointCue?.();
@@ -1674,8 +1717,8 @@ function measuredThroughput(st, history) {
 
 function renderLoadChart(id, box, st) {
   if (id === "chRt") {
-    renderEndpointChart(box, st);
-    return;
+    syncRtControls(box, st);
+    if (rtView.mode === "bars") { renderEndpointChart(box, st); return; }
   }
   if (id === "chTiming") {
     renderTimingSplit(box, st);
@@ -1694,7 +1737,9 @@ function renderLoadChart(id, box, st) {
     network.at(-1)?.[0] ?? start, warmup?.end ?? start);
   const time = {start, end: end === start && !requests.length && !rows.length && !network.length && !warmup ? start + 60 : end,
     warmup: warmup && [warmup.start, warmup.end]};
-  if (id === "chRps") {
+  if (id === "chRt") {
+    renderResponseLine(box, st, st.traffic.history, time);
+  } else if (id === "chRps") {
     const throughput = warmup ? [...(warmup.requests || []), ...measuredThroughput(st, series)] : requests;
     lineChart(box, throughput, [{i: 2, name: "Requests/s", color: "var(--s1)"},
       {i: 1, name: "Users", color: "var(--s2)", right: true}], time, formatRps,
@@ -1718,6 +1763,38 @@ function renderLoadChart(id, box, st) {
     box._setCursor = null;
     box.replaceChildren(el("p", {}, "This run has no per-second HTTP status data."));
   }
+}
+
+function syncRtControls(box, st) {
+  const card = box.id === "chRt" ? box.previousElementSibling : null;
+  box.className = rtView.mode === "bars" ? "endpoint-bars" : "chart";
+  if (!card) return;
+  card.querySelectorAll(".rt-mode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === rtView.mode)));
+  const pick = card.querySelector(".rt-endpoint");
+  pick.hidden = rtView.mode !== "line";
+  const names = [...new Set(st.endpoints.filter(e => e.requests > 0 && e.http_4xx != null).map(e => e.name))].sort();
+  if (rtView.endpoint && !names.includes(rtView.endpoint)) names.push(rtView.endpoint);
+  if (contentChanged(pick, names)) pick.replaceChildren(el("option", {value: ""}, "All endpoints"),
+    ...names.map(n => el("option", {value: n}, n)));
+  pick.value = rtView.endpoint;
+  if (rtView.mode === "line") {
+    card.querySelector(".chart-icon").hidden = false;
+    card.querySelector("h2 small")?.replaceChildren(rtView.endpoint ? "average per second, one endpoint" : "average per second, all endpoints");
+  }
+}
+
+function renderResponseLine(box, st, history, time) {
+  const name = rtView.endpoint;
+  const rows = name
+    ? history.map(r => { const t = r[5]?.[name]; return [r[0], null, t && t[0] ? t[1] / t[0] : null]; }).filter(r => r[2] != null)
+    : history.filter(r => r[2] != null);
+  if (!rows.length && st.state === "finished") {
+    if (contentChanged(box, ["no-rt", name])) { box._setCursor = null; box.replaceChildren(el("p", {}, name
+      ? "No per-second response times were recorded for this endpoint." : "This run has no per-second response times.")); }
+    return;
+  }
+  lineChart(box, rows, [{i: 2, name: name ? "Average response time" : "Average response time (all endpoints)",
+    color: "var(--s1)"}], time, fmtMs, {value: st.benchmarks.avg_ms, label: "Response time benchmark"});
 }
 
 function renderLoadCharts(st) {
@@ -2037,11 +2114,24 @@ async function stop() {
   }
   poll();
 }
+/* Live polls send only the last 15 minutes of per-second chart data; keep the whole run on the page. */
+const liveCharts = {run: null, traffic: new Map(), timing: new Map()};
+function keepChartHistory(st) {
+  if (liveCharts.run !== st.run_id) Object.assign(liveCharts, {run: st.run_id, traffic: new Map(), timing: new Map()});
+  for (const [key, rows] of [["traffic", st.traffic?.history], ["timing", st.timing?.history]]) {
+    if (!rows) continue;
+    for (const row of rows) liveCharts[key].set(row[0], row);
+    const all = [...liveCharts[key].values()].sort((a, b) => a[0] - b[0]);
+    if (key === "traffic") st.traffic.history = all; else st.timing.history = all;
+  }
+}
+
 async function poll() {
   if (polling) return;
   polling = true;
   clearTimeout(timer);
   try {
+    const firstLoad = lastTs === 0;   // since=0 returns the whole run's chart history
     const st = await getJSON("/ob-run/api/status?since=" + lastTs);
     if (lastTs === 0 || (st.history.length && st.started && series.length && series[0][0] < st.started - 2)) series = [];
     if (st.started) st.history = st.history.filter(r => r[0] >= Math.floor(st.started));
@@ -2050,6 +2140,8 @@ async function poll() {
     if (active) {
       series.push(...st.history); if (series.length) lastTs = series[series.length - 1][0];
       startedAt = null; S = st; liveId = st.run_id;
+      if (firstLoad) liveCharts.run = null;
+      keepChartHistory(st);
       if (location.pathname !== "/ob-run/" + st.run_id) history.replaceState(null, "", "/ob-run/" + st.run_id);
       if (view !== "dash" || resultRunId !== st.run_id) showDash();
       renderDash(st);

@@ -103,7 +103,7 @@ const RANGES = [["1h", "Last hour", 3600], ["24h", "Last 24 hours", 86400], ["7d
 const fmt = t => new Date(t * 1000).toLocaleString([], {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit"});
 const toLocalInput = t => { if (!t) return ""; const d = new Date(t * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const bytes = n => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.round(n / 1e3) + " kB";
-const KEPT = {failure: "Failure", first: "First calls", sample: "Sample", all: "Everything"};
+const KEPT = {failure: "Failure", slow: "Over benchmark", first: "First calls", sample: "Sample", all: "Everything"};
 
 function params(tab) {
   const f = {...L.filters[tab]}, p = new URLSearchParams();
@@ -306,9 +306,9 @@ function settingsCard() {
   const field = (label, k, hint) => UI.field(label, v[k], hint);
   return el("section", {class: "card"}, el("h2", {}, "What’s kept", el("small", {}, "set-up calls, consents and functional tests are always kept in full")),
     el("div", {class: "grid"},
-      field("Sample during load (%)", "sample_percent", "Share of successful load-phase calls kept. Failures are always kept."),
+      field("Sample during load (%)", "sample_percent", "Share of successful load-phase calls kept. Failures and calls slower than the profile’s response-time benchmark are always kept."),
       field("First calls per endpoint", "first_per_endpoint", "Successful load-phase calls kept for each endpoint in every run, before sampling."),
-      field("Most entries per second", "max_per_second", "Caps successful entries during heavy load. Failures aren’t capped."),
+      field("Most entries per second", "max_per_second", "Caps successful entries during heavy load. Failures and calls over the benchmark aren’t capped."),
       field("Keep requests for (days)", "request_days", "Older request entries are deleted every hour."),
       field("Keep the audit trail for (days)", "audit_days", "At least 7 days.")),
     el("div", {class: "foot"}, el("button", {class: "primary", onclick: async () => {

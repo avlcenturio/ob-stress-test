@@ -591,7 +591,7 @@ class MeasuredRequests:
         else:
             conns = _conn_log.pop(gevent.getcurrent(), [])
             if is_api_request(request["request_type"], request["name"]):
-                record_live_completion()
+                record_live_completion(request.get("exception") is not None)
                 if started is None and run.get("phase") == "warmup":
                     record_warmup_response(request.get("response"), request["response_time"], conns, request["start_time"])
 
@@ -964,12 +964,29 @@ def _log_context():
         return {}
     return {"run_id": os.path.basename(run["dir"]), "profile_id": getattr(cfg, "tid", None),
             "profile_name": (getattr(cfg, "t", None) or {}).get("profile_name"), "phase": run.get("phase") or "run",
-            "user": run.get("started_by") or ""}
+            "user": run.get("started_by") or "", "slow_ms": _slow_ms()}
+
+
+def slow_calls(limit=15):
+    """Endpoints with successful calls slower than the response-time benchmark, most often first."""
+    return sorted(timeline.get("slow", {}).values(), key=lambda x: -x["count"])[:limit]
+
+
+def _slow_ms():
+    """Calls slower than the profile's response-time benchmark are always logged."""
+    t = getattr(cfg, "t", None) or {}
+    if run.get("slow_ms_for") is not t:
+        try:
+            run["slow_ms"] = float(core.profile_benchmark_limits(t)["benchmark_avg_ms"])
+        except Exception:  # noqa: BLE001
+            run["slow_ms"] = float(core.BENCHMARK_AVG_MS)
+        run["slow_ms_for"] = t
+    return run["slow_ms"]
 
 
 ob_logs.run_context = _log_context
 # Per-second detail for the report: requests, errors by status code and per-endpoint timings (API calls only)
-timeline = {"secs": {}, "errors": {}, "phases": {}, "rtt": []}
+timeline = {"secs": {}, "errors": {}, "phases": {}, "rtt": [], "slow": {}}
 
 # Connection setup (DNS + TCP, then TLS) is timed inside urllib3 and attributed to the request that opened it.
 _conn_log = {}   # greenlet -> [(started_epoch, tcp_ms, tls_ms), ...]
@@ -1025,22 +1042,25 @@ def prune_live_completions(bucket):
         _live_completions.popleft()
 
 
-def record_live_completion():
+def record_live_completion(failed=False):
     bucket = int(time.time() * 10)
     prune_live_completions(bucket)
     if _live_completions and _live_completions[-1][0] == bucket:
         _live_completions[-1][1] += 1
+        _live_completions[-1][2] += int(failed)
     else:
-        _live_completions.append([bucket, 1])
+        _live_completions.append([bucket, 1, int(failed)])
 
 
-def live_rps(now):
+def live_rps(now, failures=False):
+    """API requests (or failures) completed per second over the last LIVE_RPS_WINDOW seconds: the live
+    counter and the throughput chart both show this, so they always agree."""
     started = run.get("warmup_started") or run.get("load_started")
     if started is None:
         return 0.0
     prune_live_completions(int(now * 10))
     elapsed = min(LIVE_RPS_WINDOW, max(1, now - started))
-    return round(sum(count for _, count in _live_completions) / elapsed, 2)
+    return round(sum(row[2 if failures else 1] for row in _live_completions) / elapsed, 2)
 
 
 def warmup_second():
@@ -1115,7 +1135,7 @@ def record_timeline(request_type, name, response_time, response_length, response
     conns = _conn_log.pop(gevent.getcurrent(), [])
     if not run["dir"] or not is_api_request(request_type, name):
         return
-    record_live_completion()
+    record_live_completion(exception is not None)
     sec = int(time.time())
     b = timeline["secs"].setdefault(sec, {"n": 0, "codes": {}, "ep": {}})
     b["n"] += 1
@@ -1132,6 +1152,12 @@ def record_timeline(request_type, name, response_time, response_length, response
         e["count"] += 1
         e["last"] = sec
         e["endpoints"][name] = e["endpoints"].get(name, 0) + 1
+    elif response_time and response_time > _slow_ms():
+        s = timeline["slow"].setdefault(f"{request_type} {name}", {"method": request_type, "name": name, "count": 0,
+                                                                   "max_ms": 0.0, "first": sec, "last": sec})
+        s["count"] += 1
+        s["last"] = sec
+        s["max_ms"] = max(s["max_ms"], round(float(response_time), 1))
 
 
 def _record_phases(name, response_time, response, exception, conns, start_time):
@@ -1195,11 +1221,22 @@ def _write_timeline(prefix):
     with open(f"{prefix}_timeline.json", "w") as fh:
         json.dump({"version": 2, "secs": secs, "errors": timeline["errors"], "phases": phases,
                    "rtt": timeline["rtt"], "notices": timeline.get("notices", []),
+                   "slow": slow_calls(), "slow_ms": _slow_ms(),
                    "warmup": warmup_dashboard(time.time())}, fh, separators=(",", ":"))
 
 
 def _is_worker(environment):
     return isinstance(environment.runner, WorkerRunner)
+
+
+def wall_rate(entry, per_sec):
+    """Locust's current_rps / current_fail_per_sec, but over the 10 s before *now* (ending 2 s ago, like Locust).
+    Locust anchors that window to the last completed request, so when responses stop arriving (a slow or
+    stalled server) it keeps repeating the old rate; this one falls to what is really completing."""
+    now = int(time.time())
+    start = max(now - 12, int(entry.stats.start_time or 0))
+    secs = range(start, now - 2)
+    return sum(per_sec.get(t, 0) for t in secs) / len(secs) if len(secs) > 0 else 0.0
 
 
 def _sample(environment):
@@ -1210,7 +1247,7 @@ def _sample(environment):
             v = total.get_current_response_time_percentile(p) if total.use_response_times_cache else None
             return v if v is not None else (total.get_response_time_percentile(p) if total.num_requests else "")
         run["history"].append([int(time.time()), environment.runner.user_count, "", "Aggregated",
-                               round(total.current_rps or 0, 2), round(total.current_fail_per_sec or 0, 2),
+                               live_rps(time.time()), live_rps(time.time(), failures=True),
                                pct(0.5), pct(0.95), pct(0.99)])
         gevent.sleep(1)
 
@@ -1318,17 +1355,19 @@ def add_run_status(environment, **_):
         endpoints = sorted(({"method": e.method, "name": e.name, "requests": e.num_requests,
                              "failures": e.num_failures,
                              "avg_ms": e.avg_response_time if e.num_requests else None,
-                             "p95_ms": pct(e, 0.95), "rps": round(e.current_rps or 0, 2)}
+                             "p95_ms": pct(e, 0.95), "rps": round(wall_rate(e, e.num_reqs_per_sec), 2)}
                             for e in st.entries.values()), key=lambda x: x["name"])
         errors = sorted(({"method": e.method, "name": e.name, "error": str(e.error)[:400], "count": e.occurrences}
                          for e in st.errors.values()), key=lambda x: -x["count"])
         seconds = [(sec, b["n"], b["codes"], b["ep"], [b.get("wn", 0), b.get("w", 0.0)])
                    for sec, b in sorted(timeline["secs"].items())]
-        traffic = core.dashboard_traffic(endpoints, errors, seconds, timeline["errors"], history_limit=900)
+        # First load: the whole run. Later polls: the last 15 minutes, merged into what the page already has.
+        limit = 900 if since else None
+        traffic = core.dashboard_traffic(endpoints, errors, seconds, timeline["errors"], history_limit=limit)
         timing = core.dashboard_timing({
-            "secs": seconds[-910:],
+            "secs": seconds[-910:] if since else seconds,
             "phases": timeline["phases"], "rtt": timeline["rtt"],
-        }, history_limit=900)
+        }, history_limit=limit)
         benchmarks = core.dashboard_benchmarks(cfg.suites, core.run_context(cfg.t, rid)) if cfg.ready else {}
         cur95 = tot.get_current_response_time_percentile(0.95) if tot.use_response_times_cache else None
         now = time.time()
@@ -1357,16 +1396,17 @@ def add_run_status(environment, **_):
             "users": r.user_count if r else 0, "target_users": getattr(r, "target_user_count", None),
             "user_tps": getattr(cfg, "tps", None),
             "total": {"requests": tot.num_requests, "failures": tot.num_failures,
-                      "rps": round(tot.current_rps or 0, 2), "fail_per_s": round(tot.current_fail_per_sec or 0, 2),
+                      "rps": round(wall_rate(tot, tot.num_reqs_per_sec), 2),
+                      "fail_per_s": round(wall_rate(tot, tot.num_fail_per_sec), 2),
                       "avg_ms": round(tot.avg_response_time) if tot.num_requests else None,
                       "p95_ms": round(cur95) if cur95 is not None else pct(tot, 0.95)},
-            "endpoints": endpoints, "errors": errors[:15],
+            "endpoints": endpoints, "errors": errors[:15], "slow": slow_calls(), "slow_ms": _slow_ms(),
             "traffic": traffic, "benchmarks": benchmarks, "timing": timing,
-            "benchmark_rps": tot.current_rps if benchmark_ready and r and r.state == "running" and traffic["requests"] else None,
+            "benchmark_rps": wall_rate(tot, tot.num_reqs_per_sec) if benchmark_ready and r and r.state == "running" and traffic["requests"] else None,
             "schema": schema,
             "notices": [n[1] for n in timeline.get("notices", [])][-10:],
             "history": [[h[0], h[1], h[4], h[5], *[v if v != "" else None for v in h[6:9]]]
-                        for h in run["history"] if h[0] > since][-900:],
+                        for h in run["history"] if h[0] > since][-900 if since else 0:],
         }
 
     def _functional_status(which="functional"):
@@ -1394,6 +1434,7 @@ def start_run_record(environment, **_):
     ob_logs.attach_run(os.path.basename(run["dir"]))
     run["history"] = []
     timeline["secs"], timeline["errors"], timeline["phases"], timeline["rtt"] = {}, {}, {}, []
+    timeline["slow"] = {}
     timeline["notices"] = []
     _conn_log.clear()
     _live_completions.clear()
