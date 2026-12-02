@@ -347,11 +347,14 @@ html.result-full-open{overflow:hidden}
 .charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 @media(max-width:880px){.charts{grid-template-columns:minmax(0,1fr)}}
 .load-chart-head:has(.rt-pick){flex-wrap:wrap}
-.rt-head{display:flex;align-items:center;gap:8px}
-.rt-head .seg button{height:30px;padding:0 10px;font-size:13px}
+.load-chart-head:has(.rt-pick) h2{flex:1 1 0;min-width:0}
+.rt-head{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+.rt-head .seg{border-radius:7px}
+.rt-head .seg button{height:26px;padding:0 8px;font-size:12px}
+.rt-head .chart-icon.rt-reserve{visibility:hidden;pointer-events:none}
 .rt-pick{flex-basis:100%;display:flex}
 .rt-pick:has(.rt-endpoint[hidden]){display:none}
-.rt-endpoint{height:32px;width:100%;max-width:340px;font-size:13px}
+.rt-endpoint{height:32px;width:auto;min-width:200px;max-width:260px;font-size:13px;padding-inline-start:12px;padding-inline-end:36px;background-position:right 14px center;text-overflow:ellipsis}
 .load-chart-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;border-bottom:1px solid var(--line)}
 .load-chart-head h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 10px;margin:0;font-size:15px}
 .load-chart-head h2 small{font-size:13px;color:var(--muted);font-weight:400}
@@ -1031,7 +1034,7 @@ function rtControls() {
 
 function loadChartCard(id, title, note) {
   const expand = chartIcon("Expand " + title, "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5", () => openLoadChart(id), true);
-  expand.hidden = id === "chRt" && rtView.mode === "bars";
+  if (id === "chRt") expand.classList.toggle("rt-reserve", rtView.mode === "bars");
   return el("section", {class: "card"},
     el("div", {class: "load-chart-head"}, el("h2", {}, title, note || id === "chRt" ? el("small", {}, note) : ""),
       ...(id === "chRt" ? (([seg, pick]) => [el("div", {class: "rt-head"}, seg, expand), pick])(rtControls()) : [expand])),
@@ -1041,7 +1044,7 @@ function loadChartCard(id, title, note) {
 function openLoadChart(id) {
   const dialog = $("#loadChartDialog"), box = $("#loadChartLarge");
   const [title, baseNote] = LOAD_CHARTS[id];
-  const note = id === "chRt" && rtView.mode === "line" ? (rtView.endpoint || "all endpoints") + " · average per second" : baseNote;
+  const note = id === "chRt" && rtView.mode === "line" ? (rtView.endpoint ? rtView.endpoint + " · " : "") + "average per second" : baseNote;
   dialog.dataset.chart = id;
   $("#loadChartDialogTitle").replaceChildren(title, note ? el("small", {}, note) : "");
   box.className = id === "chRt" && rtView.mode === "bars" ? "endpoint-bars" : "chart";
@@ -1605,7 +1608,7 @@ function renderEndpointChart(box, st) {
   const target = st.benchmarks.avg_ms;
   const endpoints = st.endpoints.filter(e => e.http_4xx != null && e.requests > 0 && e.avg_ms != null)
     .sort((a, b) => b.avg_ms - a.avg_ms || a.name.localeCompare(b.name) || a.method.localeCompare(b.method));
-  if (box.id === "chRt") box.previousElementSibling.querySelector(".chart-icon").hidden = endpoints.length < 2;
+  if (box.id === "chRt") box.previousElementSibling.querySelector(".chart-icon").classList.toggle("rt-reserve", endpoints.length < 2);
   if (box.id === "chRt") box.previousElementSibling.querySelector("h2 small")?.replaceChildren("average per endpoint");
   const key = JSON.stringify([target, st.state === "finished", endpoints.map(e => [e.name, e.method, e.avg_ms, e.requests])]);
   if (box.dataset.key === key) {
@@ -1778,8 +1781,8 @@ function syncRtControls(box, st) {
     ...names.map(n => el("option", {value: n}, n)));
   pick.value = rtView.endpoint;
   if (rtView.mode === "line") {
-    card.querySelector(".chart-icon").hidden = false;
-    card.querySelector("h2 small")?.replaceChildren(rtView.endpoint ? "average per second, one endpoint" : "average per second, all endpoints");
+    card.querySelector(".chart-icon").classList.remove("rt-reserve");
+    card.querySelector("h2 small")?.replaceChildren("average per second");
   }
 }
 
